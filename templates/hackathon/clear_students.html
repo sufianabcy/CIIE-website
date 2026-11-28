@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ back }}">{% include "ui/icon.html" with name="arrow-left" %}Back</a>
+<header class="tool-head">
+  <div><span class="eyebrow">{{ event.title }}</span><h1 class="heading-3">{{ title }}</h1></div>
+</header>
+{% include "hackathon/_manage_nav.html" %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <form method="post" class="form-card">{% csrf_token %}
+      <div class="alert alert-danger">This cannot be undone. It will delete from <strong>{{ event.title }}</strong>:</div>
+      <ul>
+        <li>{{ counts.students }} student{{ counts.students|pluralize }}</li>
+        <li>{{ counts.teams }} team{{ counts.teams|pluralize }}</li>
+        <li>{{ counts.marks }} mark{{ counts.marks|pluralize }} and {{ counts.allocations }} judging allocation{{ counts.allocations|pluralize }}</li>
+        <li>{{ counts.check_ins }} check-in{{ counts.check_ins|pluralize }} and {{ counts.results }} result{{ counts.results|pluralize }}</li>
+      </ul>
+      <p>Faculty, supervisors, volunteers, rooms, rounds and the rubric stay as they are. Student accounts that are also in
+         other events stay too. Faculty will need to be allocated to rooms again once the new teams are in.</p>
+      <div class="mb-3">
+        <label class="form-label" for="confirm">Type {{ word }} to confirm</label>
+        <input class="form-control" id="confirm" name="confirm" autocomplete="off" required>
+      </div>
+      <button class="btn btn-primary" type="submit">Remove everything</button>
+      <a class="btn btn-quiet" href="{{ back }}">Cancel</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

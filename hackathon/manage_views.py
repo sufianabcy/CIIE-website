@@ -119,6 +119,7 @@ def students(request, slug):
     details = {d.person_id: d.values for d in event.person_details.all()}
     rows = []
     regs = list(_student_regs(event))
+    regs_exist = bool(regs) or event.teams.exists()
     no_team = request.GET.get("no_team") == "1"
     if no_team:
         regs = [r for r in regs if not hasattr(r, "team_membership")]
@@ -143,6 +144,8 @@ def students(request, slug):
                  intro="Each student's team is shown here; change it on the student's page.",
                  extra_url=reverse("hackathon_login_details", args=[event.slug, "students"]) if can_send else None,
                  extra_label="Email login details",
+                 danger_url=_url(event, "students_clear") if is_admin(request.user) and regs_exist else None,
+                 danger_label="Remove all students and teams",
                  bulk={"url": _url(event, "students_bulk"), "teams": _teams_by_number(event) if can_edit else None, "rooms": None,
                        "actions": ([("team", "Put in a team", ""),
                                     ("remove", "Remove from this hackathon", "Remove the N ticked students from this hackathon?")]
@@ -237,6 +240,36 @@ def student_remove(request, slug, pk):
     else:
         messages.success(request, f"{registration.person.display_name} is no longer registered.")
     return redirect("hackathon_manage_students", slug)
+
+
+CLEAR_WORD = "REMOVE ALL"
+
+
+@never_cache
+@login_required
+def students_clear(request, slug):
+    """Admins only: wipe every student and team of this hackathon, after typing a phrase."""
+    from . import bulk
+
+    event = overseen_event(request, slug)
+    if not is_admin(request.user):
+        raise PermissionDenied
+    back = _url(event, "students")
+    if request.method == "POST":
+        if request.POST.get("confirm", "").strip().upper() != CLEAR_WORD:
+            messages.error(request, f"Nothing was removed. Type {CLEAR_WORD} exactly to confirm.")
+        else:
+            done = bulk.clear_students_and_teams(event)
+            messages.success(
+                request,
+                f"Removed {done['students']} students, {done['teams']} teams, {done['marks']} marks and "
+                f"{done['allocations']} judging allocations. Faculty, rounds and the rubric were kept.",
+            )
+            return redirect(back)
+    return render(request, "hackathon/clear_students.html", _ctx(
+        request, event, "students", title="Remove all students and teams", back=back,
+        counts=bulk.clear_counts(event), word=CLEAR_WORD,
+    ))
 
 
 # --- Teams --------------------------------------------------------------------------------
