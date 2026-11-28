@@ -1206,7 +1206,36 @@ def allocations(request, slug):
     return _list(request, event, "allocations", "Allocations", ["Round", "Room", "Faculty", "Team", "How", "Marks"], rows,
                  intro="Allocate automatically (juries, and how many teams each), or pick faculty and their teams yourself. "
                        "Remove single allocations in the list below.",
+                 danger_url=_url(event, "allocations_clear") if can_edit and rows else None,
+                 danger_label="Remove all allocations",
                  **extra)
+
+
+@never_cache
+@login_required
+def allocations_clear(request, slug):
+    """Remove (reset) every allocation of the hackathon, after typing a phrase."""
+    from . import bulk
+
+    event = overseen_event(request, slug)
+    require(request.user, event, "can_edit_allocations")
+    can_marks = allowed(request.user, event, "can_change_marks")
+    back = _url(event, "allocations")
+    if request.method == "POST":
+        if request.POST.get("confirm", "").strip().upper() != CLEAR_WORD:
+            messages.error(request, f"Nothing was removed. Type {CLEAR_WORD} exactly to confirm.")
+        else:
+            include = can_marks and request.POST.get("include_marked") == "1"
+            done = bulk.clear_allocations(event, include_marked=include)
+            text = f"{done['removed']} allocation{'s' if done['removed'] != 1 else ''} removed."
+            if done["total"] - done["removed"]:
+                text += f" {done['total'] - done['removed']} with marks were kept."
+            messages.success(request, text)
+            return redirect(back)
+    return render(request, "hackathon/clear_allocations.html", _ctx(
+        request, event, "allocations", title="Remove all allocations", back=back,
+        counts=bulk.allocation_counts(event), can_marks=can_marks, word=CLEAR_WORD,
+    ))
 
 
 @login_required

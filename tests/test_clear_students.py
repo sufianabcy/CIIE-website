@@ -70,3 +70,22 @@ def test_button_on_students_tab_for_admins(client, marked, admin):
     client.force_login(admin)
     page = client.get(reverse("hackathon_manage_students", args=[marked["event"].slug]))
     assert b"Remove all students and teams" in page.content
+
+
+def test_remove_all_allocations(client, marked, admin):
+    from hackathon.models import Assignment
+
+    event = marked["event"]
+    clear = reverse("hackathon_manage_allocations_clear", args=[event.slug])
+    total = Assignment.objects.filter(round__event=event).count()
+    assert total > 0
+    client.force_login(admin)
+    assert b"Remove all allocations" in client.get(reverse("hackathon_manage_allocations", args=[event.slug])).content
+    client.post(clear, {"confirm": "nope", "include_marked": "1"})
+    assert Assignment.objects.filter(round__event=event).count() == total
+    client.post(clear, {"confirm": "REMOVE ALL"})  # every allocation here has marks, so none go
+    assert Assignment.objects.filter(round__event=event).count() == total
+    client.post(clear, {"confirm": "REMOVE ALL", "include_marked": "1"})
+    assert not Assignment.objects.filter(round__event=event).exists()
+    assert Team.objects.filter(event=event).count() == 2
+    assert EventFaculty.objects.filter(event=event).count() == 2

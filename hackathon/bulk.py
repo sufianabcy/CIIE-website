@@ -300,3 +300,24 @@ def clear_students_and_teams(event) -> dict:
     taken = Reg.objects.filter(event=event, status=Reg.Status.CONFIRMED, source__in=list(Reg.SEAT_SOURCES)).count()
     Event.objects.filter(pk=event.pk).update(seats_taken=taken)
     return {**counts, "accounts": accounts}
+
+
+# --- Reset allocations -------------------------------------------------------------------------------
+
+
+def allocation_counts(event) -> dict:
+    """Judging allocations of this hackathon, split by whether the judge has already entered marks."""
+    all_ = Assignment.objects.filter(round__event=event)
+    marked = all_.filter(scores__isnull=False).distinct().count()
+    return {"total": all_.count(), "marked": marked, "unmarked": all_.count() - marked}
+
+
+@transaction.atomic
+def clear_allocations(event, include_marked: bool) -> dict:
+    """Remove every faculty-to-team allocation. Ones with marks are removed (with their marks) only if include_marked."""
+    counts = allocation_counts(event)
+    qs = Assignment.objects.filter(round__event=event)
+    if not include_marked:
+        qs = qs.filter(scores__isnull=True)
+    qs.delete()
+    return {**counts, "removed": counts["total"] if include_marked else counts["unmarked"]}
