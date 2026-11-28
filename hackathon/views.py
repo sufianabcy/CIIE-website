@@ -522,20 +522,21 @@ def mark(request, pk):
     if ids is not None and assignment.team_id not in ids:
         raise Http404("This team did not advance to this round.")
     criteria = round_.criteria.all()
-    scores = {s.criterion_id: s.marks for s in assignment.scores.all()}
+    given = {s.criterion_id: s for s in assignment.scores.all()}
+    scores = {pk: s.marks for pk, s in given.items()}
     settings_row = rubric.settings_for(round_.event)
     final = not Round.objects.filter(event=round_.event, position__gt=round_.position).exists()
     extras = {
         "prompts": rubric.prompts(round_), "red_flags": settings_row.red_flags, "self_score_max": settings_row.self_score_max,
         "recommendations": settings_row.recommendations if final else [], "allow_override": round_.allow_override,
     }
-    form = MarksForm(request.POST or None, criteria=criteria, scores=scores, assignment=assignment, extras=extras)
+    form = MarksForm(request.POST or None, criteria=criteria, scores=given, assignment=assignment, extras=extras)
     is_open = round_.is_open()
     if request.method == "POST" and form.is_valid():
         submitting = "submit" in request.POST
         if not submitting or form.require_all():
             try:
-                services.save_marks(assignment, form.marks(), form.cleaned_data["remarks"], submitting, form.extra_values())
+                services.save_ratings(assignment, form.ratings(), form.cleaned_data["remarks"], submitting, form.extra_values())
             except (services.MarkingClosed, ValidationError) as exc:
                 messages.error(request, " ".join(exc.messages) if isinstance(exc, ValidationError) else str(exc))
                 return redirect("hackathon_mark", assignment.pk)
@@ -752,8 +753,8 @@ def change_marks(request, slug, pk):
     if not (can_change or can_reopen):
         raise PermissionDenied
     criteria = list(assignment.round.criteria.all())
-    scores = {s.criterion_id: s.marks for s in assignment.scores.all()}
-    form = ChangeMarksForm(request.POST or None, criteria=criteria, scores=scores, assignment=assignment)
+    given = {s.criterion_id: s for s in assignment.scores.all()}
+    form = ChangeMarksForm(request.POST or None, criteria=criteria, scores=given, assignment=assignment)
     if request.method == "POST":
         reopening = request.POST.get("action") == "reopen"
         require(request.user, event, "can_reopen_marks" if reopening else "can_change_marks")
@@ -763,7 +764,7 @@ def change_marks(request, slug, pk):
                     services.reopen_marks(assignment, request.user, form.cleaned_data["reason"])
                     messages.success(request, f"Reopened: {assignment.faculty} can change these marks again while the round is open.")
                 else:
-                    services.change_marks(assignment, request.user, form.marks(), form.cleaned_data["reason"], form.cleaned_data["remarks"])
+                    services.change_marks(assignment, request.user, form.ratings(), form.cleaned_data["reason"], form.cleaned_data["remarks"])
                     messages.success(request, "Marks changed. The reason is recorded and appears in the marks Excel.")
                 return redirect("hackathon_marks", slug)
             except ValidationError as exc:

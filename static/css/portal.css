@@ -1235,6 +1235,35 @@ a.mark-row .icon { color: var(--muted); }
   .mark-actions .mark-buttons { margin-top: 10px !important; }
   .mark-actions .mark-buttons .btn { flex: 1; justify-content: center; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
 }
+.mark-stars { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.star-rating { display: inline-flex; gap: 2px; }
+.star-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.star { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0; border-radius: var(--r-lg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.star svg { width: 30px; height: 30px; fill: transparent; stroke: var(--line-strong); stroke-width: 1.6; stroke-linejoin: round; transition: fill var(--t-fast) var(--ease), stroke var(--t-fast) var(--ease), transform 150ms var(--ease); }
+.star-input:focus-visible + .star { box-shadow: 0 0 0 3px var(--focus); }
+.star:active svg { transform: scale(.88); }
+.star-rating:has(.star-input:nth-of-type(1):checked) .star:nth-of-type(-n+1) svg,
+.star-rating:has(.star-input:nth-of-type(2):checked) .star:nth-of-type(-n+2) svg,
+.star-rating:has(.star-input:nth-of-type(3):checked) .star:nth-of-type(-n+3) svg,
+.star-rating:has(.star-input:nth-of-type(4):checked) .star:nth-of-type(-n+4) svg,
+.star-rating:has(.star-input:nth-of-type(5):checked) .star:nth-of-type(-n+5) svg { fill: var(--accent-text); stroke: var(--accent-text); }
+.star-input:checked + .star svg { fill: var(--accent-text); stroke: var(--accent-text); }
+@media (hover: hover) {
+  fieldset:not([disabled]) .star-rating:hover .star svg { fill: var(--accent-text); stroke: var(--accent-text); opacity: .55; }
+  fieldset:not([disabled]) .star-rating:hover .star:hover ~ .star svg { fill: transparent; stroke: var(--line-strong); opacity: 1; }
+}
+fieldset[disabled] .star { cursor: default; }
+.star-marks { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+.star-marks strong { font-size: 18px; font-weight: 600; min-width: 2ch; text-align: right; }
+.star-marks span { font-size: 14px; color: var(--muted); white-space: nowrap; }
+.star-marks .tag:empty { display: none; }
+.star-note { max-width: 240px; text-align: right; }
+@media (max-width: 767.98px) {
+  .mark-stars { align-items: flex-start; }
+  .star { width: 48px; height: 48px; }
+  .star svg { width: 34px; height: 34px; }
+  .star-note { text-align: left; max-width: none; }
+}
 .mark-total { display: flex; align-items: baseline; justify-content: space-between; padding: var(--s-200); border-radius: var(--r-2xl); background: var(--surface-2); }
 .mark-total > span { font-weight: 600; color: var(--muted); }
 .mark-total strong { font-size: 24px; line-height: 32px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }

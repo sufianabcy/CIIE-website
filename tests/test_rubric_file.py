@@ -13,6 +13,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
+from tests.marking import typed_marks
 from hackathon import rubric, rubric_file, services
 from hackathon.models import Round, Score
 from tests.test_hackathon import admin_user, hack, make_faculty, setup  # noqa: F401
@@ -113,7 +114,7 @@ def test_a_round_with_marks_is_locked_and_nothing_is_imported(client, setup, adm
     a = setup["faculty"][0]
     services.allocate_room(round1, a, setup["rooms"][0])
     idea, demo = round1.criteria.all()
-    services.save_marks(a.assignments.first(), {idea: 5, demo: 10}, "", False)
+    typed_marks(a.assignments.first(), {idea: 5, demo: 10}, "", False)
     assert Score.objects.exists()
     client.force_login(admin_user)
     page = preview(client, event, sample()).content.decode()
@@ -134,7 +135,7 @@ def test_reimporting_the_same_file_after_marks_exist_is_allowed(setup):
     a = setup["faculty"][0]
     services.allocate_room(round1, a, setup["rooms"][0])
     first = round1.criteria.first()
-    services.save_marks(a.assignments.first(), {first: 30}, "", False)
+    typed_marks(a.assignments.first(), {first: 30}, "", False)
     result = import_sample(event)  # no round changes, so nothing is locked
     assert not result["locked"] and Score.objects.filter(criterion=first).exists()
     changed = sample()

@@ -13,6 +13,7 @@ from openpyxl import Workbook, load_workbook
 
 from events.exports import build_export
 from events.models import Event, Question
+from tests.marking import typed_marks
 from hackathon import services
 from hackathon.models import Assignment, Criterion, EventFaculty, Room, Round, Score, Supervisor, Team, TeamMember
 from people.models import Person
@@ -379,15 +380,16 @@ def test_marks_only_while_the_round_is_open_then_submit_locks(client, setup):
 
     mine = a.assignments.get(round=round1, team__name="Alpha")
     url = reverse("hackathon_mark", args=[mine.pk])
-    assert b"The most for this is 10." in client.post(url, {f"c_{idea.pk}": "11", "save": "1"}).content
-    client.post(url, {f"c_{idea.pk}": "8", "save": "1"})
+    assert b"Choose from 1 to 5 stars." in client.post(url, {f"c_{idea.pk}": "11", "save": "1"}).content
+    client.post(url, {f"c_{idea.pk}": "4", "save": "1"})
     assert mine.scores.get().marks == Decimal("8")
-    assert b"Give marks before submitting" in client.post(url, {f"c_{idea.pk}": "8", "submit": "1"}).content
-    client.post(url, {f"c_{idea.pk}": "8", f"c_{demo.pk}": "15.5", "remarks": "Good", "submit": "1"})
+    assert b"Choose stars before submitting" in client.post(url, {f"c_{idea.pk}": "4", "submit": "1"}).content
+    assert not mine.scores.filter(criterion=demo).exists()  # an unrated criterion is not stored as zero
+    client.post(url, {f"c_{idea.pk}": "4", f"c_{demo.pk}": "4", "remarks": "Good", "submit": "1"})
     mine.refresh_from_db()
-    assert mine.submitted_at and mine.total() == Decimal("23.5")
+    assert mine.submitted_at and mine.total() == Decimal("24")
     client.post(url, {f"c_{idea.pk}": "1", f"c_{demo.pk}": "1", "save": "1"})
-    assert mine.total() == Decimal("23.5")
+    assert mine.total() == Decimal("24")
 
     # After the round closes, drafts can't be changed either.
     beta = a.assignments.get(round=round1, team__name="Beta")
@@ -396,7 +398,7 @@ def test_marks_only_while_the_round_is_open_then_submit_locks(client, setup):
     assert not beta.scores.exists()
     services.open_round_now(round1)
     client.post(reverse("hackathon_mark", args=[beta.pk]), {f"c_{idea.pk}": "5", "save": "1"})
-    assert beta.scores.get().marks == 5
+    assert beta.scores.get().marks == 10
 
 
 # --- Supervisors and admins -----------------------------------------------------
@@ -438,25 +440,26 @@ def test_admin_changes_a_submitted_mark_with_a_recorded_reason(client, setup, ad
     services.allocate_room(round1, a, setup["rooms"][0])
     assignment = a.assignments.get(team__name="Alpha")
     idea, demo = round1.criteria.all()
-    services.save_marks(assignment, {idea: 3, demo: 10}, "ok", submit=True)
+    typed_marks(assignment, {idea: 3, demo: 10}, "ok", submit=True)
     client.force_login(admin_user)
     url = reverse("hackathon_change_marks", args=[event.slug, assignment.pk])
     assert client.get(url).status_code == 200
-    no_reason = client.post(url, {f"c_{idea.pk}": "9", f"c_{demo.pk}": "10", "remarks": "ok", "action": "change"})
+    no_reason = client.post(url, {f"c_{idea.pk}": "5", "remarks": "ok", "action": "change"})
     assert no_reason.status_code == 200 and assignment.scores.get(criterion=idea).marks == 3
-    client.post(url, {f"c_{idea.pk}": "9", f"c_{demo.pk}": "10", "remarks": "ok", "reason": "Typo by judge", "action": "change"})
-    assert assignment.scores.get(criterion=idea).marks == 9
+    client.post(url, {f"c_{idea.pk}": "5", "remarks": "ok", "reason": "Typo by judge", "action": "change"})
+    assert assignment.scores.get(criterion=idea).marks == 10
+    assert assignment.scores.get(criterion=demo).marks == 10  # not re-rated: the typed-in mark stays
     change = MarkChange.objects.get(assignment=assignment)
-    assert (change.changed_by, change.reason, change.before["Idea"], change.after["Idea"]) == (admin_user, "Typo by judge", 3, 9)
+    assert (change.changed_by, change.reason, change.before["Idea"], change.after["Idea"]) == (admin_user, "Typo by judge", 3, 10)
     rows = sheet(build_export(event, "marks", admin_user)[1], "R1 Round 1")
     header = next(r for r in rows if r[0] == "Team no")
     row = next(r for r in rows if r[1] == "Alpha")
-    assert row[header.index("Idea (/10)")] == 9
+    assert row[header.index("Idea (/10)")] == 10 and row[header.index("Idea stars")] == 5
     log = sheet(build_export(event, "marks", admin_user)[1], "Mark changes")
     assert [log[1][log[0].index(h)] for h in ("What", "Round", "Team", "Faculty", "Reason")] == [
         "Marks changed", "Round 1", "Alpha", "Dr. A", "Typo by judge"]
     # Reopening is recorded too, and lets the faculty member edit again.
-    client.post(url, {f"c_{idea.pk}": "9", f"c_{demo.pk}": "10", "reason": "Judge asked", "action": "reopen"})
+    client.post(url, {f"c_{idea.pk}": "5", "reason": "Judge asked", "action": "reopen"})
     assignment.refresh_from_db()
     assert assignment.submitted_at is None and assignment.changes.first().kind == MarkChange.Kind.REOPENED
 
@@ -485,7 +488,7 @@ def test_marks_export_final_rounds_and_rubric(setup, admin_user):
     services.allocate_room(round1, b, setup["rooms"][0])
     for faculty, marks in ((a, (8, 12)), (b, (6, 16))):
         assignment = faculty.assignments.get(team__name="Alpha")
-        services.save_marks(assignment, {idea: marks[0], demo: marks[1]}, "ok", submit=True)
+        typed_marks(assignment, {idea: marks[0], demo: marks[1]}, "ok", submit=True)
     _, content = build_export(event, "marks", admin_user)
     names = load_workbook(BytesIO(content)).sheetnames
     assert names[:5] == ["Final", "R1 Round 1", "R2 Round 2", "Rubric", "Mark changes"]
@@ -622,11 +625,11 @@ def test_marks_show_only_after_publishing_and_only_own_submitted_marks(client, s
     services.allocate_room(round1, b, r1)
     services.allocate_room(round1, setup["faculty"][0].__class__.objects.create(
         event=event, person=Person.objects.create_user(email="d@kluniversity.in", full_name="Dr. D")), r2)
-    services.save_marks(a.assignments.get(team__name="Alpha"), {idea: 8, demo: 12}, "", submit=True)
-    services.save_marks(b.assignments.get(team__name="Alpha"), {idea: 6, demo: 15}, "", submit=True)
-    services.save_marks(a.assignments.get(team__name="Beta"), {idea: 9.75, demo: 19.25}, "", submit=True)
+    typed_marks(a.assignments.get(team__name="Alpha"), {idea: 8, demo: 12}, "", submit=True)
+    typed_marks(b.assignments.get(team__name="Alpha"), {idea: 6, demo: 15}, "", submit=True)
+    typed_marks(a.assignments.get(team__name="Beta"), {idea: 9.75, demo: 19.25}, "", submit=True)
     gamma = Assignment.objects.get(team__name="Gamma")
-    services.save_marks(gamma, {idea: 3.25, demo: 4.75}, "", submit=True)
+    typed_marks(gamma, {idea: 3.25, demo: 4.75}, "", submit=True)
     client.force_login(_student(setup["teams"]["Alpha"]))
     url = reverse("my_hackathon", args=[event.slug])
     hidden = client.get(url).content
@@ -650,7 +653,7 @@ def test_marks_show_only_after_publishing_and_only_own_submitted_marks(client, s
     client.force_login(_student(setup["teams"]["Beta"]))
     b_beta = b.assignments.get(team__name="Beta")
     services.open_round_now(round1)
-    services.save_marks(b_beta, {idea: 1, demo: 1}, "", submit=False)
+    typed_marks(b_beta, {idea: 1, demo: 1}, "", submit=False)
     beta = client.get(url).content
     assert b"29 / 30" in beta and b"Average of" not in beta
 
@@ -893,7 +896,7 @@ def test_each_switch_allows_then_forbids(client, setup, sup, admin_user):
     services.allocate_room(round1, a, r1)
     assignment = a.assignments.get(team__name="Alpha")
     idea, demo = round1.criteria.all()
-    services.save_marks(assignment, {idea: 5, demo: 5}, "", submit=True)
+    typed_marks(assignment, {idea: 5, demo: 5}, "", submit=True)
     alpha = setup["teams"]["Alpha"]
     applicant = Person.objects.create_user(email="applicant@example.com", full_name="App")
     FacultyRequest.objects.create(person=applicant, full_name="App", employee_id="X1", department="CSE", designation="AP", phone="9000000000", event=event)
@@ -907,8 +910,8 @@ def test_each_switch_allows_then_forbids(client, setup, sup, admin_user):
         "can_edit_allocations": lambda: client.post(reverse("hackathon_allocate", args=[slug]), {"round": round1.pk, "faculty": b.pk, "room": r1.pk, "action": "allocate"}),
         "can_edit_rounds": lambda: client.post(reverse("hackathon_round_action", args=[slug, round1.pk, "open"])),
         "can_download": lambda: client.get(reverse("event_export", args=[slug, "teams"])),
-        "can_change_marks": lambda: client.post(reverse("hackathon_change_marks", args=[slug, assignment.pk]), {f"c_{idea.pk}": "6", f"c_{demo.pk}": "5", "reason": "fix", "action": "change"}),
-        "can_reopen_marks": lambda: client.post(reverse("hackathon_change_marks", args=[slug, assignment.pk]), {f"c_{idea.pk}": "6", f"c_{demo.pk}": "5", "reason": "judge asked", "action": "reopen"}),
+        "can_change_marks": lambda: client.post(reverse("hackathon_change_marks", args=[slug, assignment.pk]), {f"c_{idea.pk}": "3", "reason": "fix", "action": "change"}),
+        "can_reopen_marks": lambda: client.post(reverse("hackathon_change_marks", args=[slug, assignment.pk]), {f"c_{idea.pk}": "3", "reason": "judge asked", "action": "reopen"}),
         "can_publish": lambda: client.post(reverse("hackathon_jury_switch", args=[slug]), {"show": "1"}),
         "can_make_logins": lambda: client.post(reverse("hackathon_logins", args=[slug]), {"which": "all", "expires_at": expiry}),
         "can_import": lambda: wizard(client, slug, "faculty", xlsx([["Name", "Email"], ["Dr. Z", "z@kluniversity.in"]])),

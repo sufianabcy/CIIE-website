@@ -1,0 +1,23 @@
+{% comment %}One rubric criterion as 1 to 5 stars. Context: row (from MarksForm.rows), show_details, saved_bands (optional).{% endcomment %}
+{% with c=row.criterion field=row.field %}
+<div class="mark-field" data-max="{{ row.max }}" data-stars>
+  <div>
+    <span class="form-label mb-0 d-block" id="{{ field.auto_id }}_label">{{ c.label }}{% if c.tag %} <span class="tag">{{ c.tag }}</span>{% endif %}</span>
+    {% if show_details %}
+      {% if c.description %}<div class="caption-2 text-secondary">{{ c.description }}</div>{% endif %}
+      {% if c.strong_text or c.weak_text %}<div class="mark-descriptors">
+        {% if c.strong_text %}<div class="caption-2"><strong>Strong:</strong> {{ c.strong_text }}</div>{% endif %}
+        {% if c.weak_text %}<div class="caption-2"><strong>Weak:</strong> {{ c.weak_text }}</div>{% endif %}
+      </div>{% endif %}
+    {% endif %}
+    {% for e in field.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+  </div>
+  <div class="mark-stars">
+    <div class="star-rating" role="radiogroup" aria-labelledby="{{ field.auto_id }}_label">
+      {% for n, worth in row.stars %}<input class="star-input" type="radio" name="{{ field.html_name }}" id="{{ field.auto_id }}_{{ n }}" value="{{ n }}" data-marks="{{ worth }}"{% if row.chosen == n %} checked{% endif %}><label class="star" for="{{ field.auto_id }}_{{ n }}" title="{{ n }} of 5: {{ worth }} marks"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8l2.84 5.75 6.35.92-4.6 4.48 1.09 6.32L12 17.27l-5.68 2.99 1.09-6.32-4.6-4.48 6.35-.92z"/></svg><span class="visually-hidden">{{ n }} star{{ n|pluralize }}, {{ worth }} marks</span></label>{% endfor %}
+    </div>
+    <div class="star-marks"><strong data-star-marks{% if row.typed_marks %} data-typed="{{ row.marks }}"{% endif %}>{{ row.marks|default:"–" }}</strong><span>/ {{ row.max }}</span> <span class="tag" data-band>{% for k, v in saved_bands.items %}{% if k == c.pk %}{{ v }}{% endif %}{% endfor %}</span></div>
+    {% if row.typed_marks %}<div class="caption-2 text-secondary star-note">Given as marks before star ratings. Choose stars to replace them.</div>{% endif %}
+  </div>
+</div>
+{% endwith %}

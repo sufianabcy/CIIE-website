@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import EventFaculty, Room, Round
+from .models import STAR_SCALE, EventFaculty, Room, Round, marks_for_rating
 
 
 def plain_number(value):
@@ -57,18 +57,20 @@ class MoveTeamForm(forms.Form):
 
 class MarksForm(forms.Form):
     def __init__(self, *args, criteria, scores, assignment, extras=None, **kwargs):
-        """extras: {"prompts": [...], "red_flags": [...], "self_score_max": N, "recommendations": [...] (final round),
-        "allow_override": bool}. Without extras the form has just the marks and remarks."""
+        """scores: {criterion id: Score}. extras: {"prompts": [...], "red_flags": [...], "self_score_max": N,
+        "recommendations": [...] (final round), "allow_override": bool}. Without extras the form has just the star
+        ratings and remarks. Faculty give 1 to 5 stars per criterion; the marks are worked out on the server."""
         super().__init__(*args, **kwargs)
         self.criteria = list(criteria)
+        self.scores = scores
         self.extras = extras or {}
         for c in self.criteria:
-            self.fields[f"c_{c.pk}"] = forms.DecimalField(
-                label=c.label, help_text=c.description, required=False, min_value=0, max_value=c.max_marks,
-                max_digits=6, decimal_places=2, initial=plain_number(scores.get(c.pk)),
-                error_messages={"max_value": f"The most for this is {plain_number(c.max_marks)}.",
-                                "min_value": "Marks can't be below 0."},
-                widget=forms.NumberInput(attrs={"class": "form-control", "step": "0.5", "inputmode": "decimal", "style": "max-width:8rem"}),
+            given = scores.get(c.pk)
+            self.fields[f"c_{c.pk}"] = forms.TypedChoiceField(
+                label=c.label, help_text=c.description, required=False, coerce=int, empty_value=None,
+                choices=[(n, f"{n} star{'s' if n > 1 else ''}") for n in range(1, STAR_SCALE + 1)],
+                initial=given.rating if given else None, widget=forms.RadioSelect,
+                error_messages={"invalid_choice": f"Choose from 1 to {STAR_SCALE} stars."},
             )
         self.fields["remarks"] = forms.CharField(
             required=False, max_length=2000, initial=assignment.remarks,
@@ -115,15 +117,33 @@ class MarksForm(forms.Form):
         return out
 
     def rows(self):
-        return [(c, self[f"c_{c.pk}"]) for c in self.criteria]
+        """Per criterion: the criterion, its field, the stars chosen (1-5 or None), what each star count is worth, the
+        marks now showing and the stored score (whose marks may predate star ratings)."""
+        out = []
+        for c in self.criteria:
+            field = self[f"c_{c.pk}"]
+            try:
+                chosen = int(field.value())
+            except (TypeError, ValueError):
+                chosen = None
+            if chosen not in range(1, STAR_SCALE + 1):
+                chosen = None
+            score = self.scores.get(c.pk)
+            stars = [(n, plain_number(marks_for_rating(n, c.max_marks))) for n in range(1, STAR_SCALE + 1)]
+            shown = stars[chosen - 1][1] if chosen else (plain_number(score.marks) if score else None)
+            out.append({"criterion": c, "field": field, "chosen": chosen, "stars": stars, "marks": shown,
+                        "max": plain_number(c.max_marks), "score": score,
+                        "typed_marks": bool(score and score.rating is None and not chosen)})
+        return out
 
-    def marks(self):
+    def ratings(self):
         return {c: self.cleaned_data.get(f"c_{c.pk}") for c in self.criteria}
 
     def require_all(self):
-        missing = [c for c in self.criteria if self.cleaned_data.get(f"c_{c.pk}") is None]
+        """Before submitting, every criterion needs stars (or marks it already has). Unrated never means zero."""
+        missing = [c for c in self.criteria if self.cleaned_data.get(f"c_{c.pk}") is None and c.pk not in self.scores]
         for c in missing:
-            self.add_error(f"c_{c.pk}", "Give marks before submitting.")
+            self.add_error(f"c_{c.pk}", "Choose stars before submitting.")
         return not missing
 
 

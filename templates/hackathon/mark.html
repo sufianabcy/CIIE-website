@@ -10,11 +10,16 @@
       for (var i = 0; i < bands.length; i++) if (pct >= bands[i].min) return bands[i].name;
       return bands.length ? bands[bands.length - 1].name : "";
     }
+    function marksIn(row) {
+      var picked = row.querySelector(".star-input:checked");
+      if (picked) return parseFloat(picked.dataset.marks);
+      var typed = row.querySelector("[data-typed]");
+      return typed ? parseFloat(typed.dataset.typed) : NaN;
+    }
     function update() {
       var total = 0, max = 0, any = false;
       document.querySelectorAll(".mark-field").forEach(function (row) {
-        var input = row.querySelector("input"), m = parseFloat(row.dataset.max);
-        var v = input && input.value !== "" ? parseFloat(input.value) : NaN;
+        var m = parseFloat(row.dataset.max), v = marksIn(row);
         row.querySelector("[data-band]").textContent = band(v, m);
         if (!isNaN(v)) { total += v; any = true; }
         max += m;
@@ -22,7 +27,7 @@
       var tb = document.querySelector("[data-total-band]");
       if (tb) tb.textContent = any ? band(total, max) : "";
     }
-    document.addEventListener("input", update);
+    document.addEventListener("change", update);
     update();
   })();
 </script>
@@ -73,19 +78,8 @@
     {% endif %}
     <form method="post" class="form-card" novalidate data-marks>{% csrf_token %}
       <fieldset {% if not editable %}disabled{% endif %}>
-      {% for c, field in form.rows %}
-        <div class="mark-field" data-max="{{ c.max_marks.normalize }}">
-          <div>
-            <label class="form-label mb-0" for="{{ field.id_for_label }}">{{ c.label }}{% if c.tag %} <span class="tag">{{ c.tag }}</span>{% endif %}</label>
-            {% if c.description %}<div class="caption-2 text-secondary">{{ c.description }}</div>{% endif %}
-            {% if c.strong_text or c.weak_text %}<div class="mark-descriptors">
-              {% if c.strong_text %}<div class="caption-2"><strong>Strong:</strong> {{ c.strong_text }}</div>{% endif %}
-              {% if c.weak_text %}<div class="caption-2"><strong>Weak:</strong> {{ c.weak_text }}</div>{% endif %}
-            </div>{% endif %}
-            {% for e in field.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
-          </div>
-          <div class="mark-input">{{ field }}<span>/ {{ c.max_marks.normalize }}</span> <span class="tag" data-band>{% for k, v in saved_bands.items %}{% if k == c.pk %}{{ v }}{% endif %}{% endfor %}</span></div>
-        </div>
+      {% for row in form.rows %}
+        {% include "hackathon/_star_rating.html" with show_details=True %}
       {% empty %}
         <p class="text-secondary">The rubric for this round isn't ready yet.</p>
       {% endfor %}

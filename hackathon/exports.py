@@ -203,17 +203,18 @@ def marks_workbook(event, wb):
         prompts = rubric.prompts(r)
         headers = ["Team no", "Team", "Room", "Evaluator", "Employee ID"]
         for c in criteria:
-            headers += [f"{c.label} (/{c.max_marks.normalize():f})", f"{c.label} band"]
+            headers += [f"{c.label} (/{c.max_marks.normalize():f})", f"{c.label} stars", f"{c.label} band"]
         headers += ["Total", "Out of", "Band"] + prompts + ["Red flags", "Self-score", "Recommendation", "Recommends advancing anyway",
                                                             "Remarks", "Status", "Submitted at"]
         lines = []
         for a in (a for a in assignments if a.round_id == r.pk):
             marks = {s.criterion_id: s.marks for s in a.scores.all()}
+            stars = {s.criterion_id: s.rating for s in a.scores.all()}
             total = sum(marks.values(), Decimal(0)) if marks else None
             cells = [a.team.number, a.team.name, a.team.room.name if a.team.room else "", a.faculty.person.display_name,
                      a.faculty.person.employee_id]
             for c in criteria:
-                cells += [_num(marks.get(c.pk)), rubric.band_for(event, marks.get(c.pk), c.max_marks)]
+                cells += [_num(marks.get(c.pk)), stars.get(c.pk), rubric.band_for(event, marks.get(c.pk), c.max_marks)]
             cells += [_num(total), _num(r.out_of), rubric.band_for(event, total, r.out_of)]
             cells += [(a.comments or {}).get(p, "") for p in prompts]
             cells += [", ".join(a.red_flags or []), _num(a.self_score), a.recommendation, "Yes" if a.advance_anyway else "",
