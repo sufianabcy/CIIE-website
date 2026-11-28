@@ -4,11 +4,15 @@ Faculty lists. Anything with allocations, marks or attendance is kept and listed
 from dataclasses import dataclass, field
 
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 
 from registrations.models import Registration
 from registrations.services import RegistrationError, cancel
 
-from .models import Assignment, EventFaculty, Room, Team, TeamMember, clean_team_name
+from .models import (
+    Assignment, Attendance, AttendanceRequest, EventFaculty, PersonDetails, Room, RoundOutcome, SessionMark, Team,
+    TeamMember, clean_team_name,
+)
 from .services import TeamError, _team_is_used, clean_student_id, find_team, size_limits
 
 REPLACE_KINDS = ("students", "teams", "faculty")
@@ -233,3 +237,66 @@ def remove_faculty(roles) -> tuple[int, int]:
             role.delete()
             removed += 1
     return removed, off
+
+
+# --- Clear everything --------------------------------------------------------------------------------
+
+
+def clear_counts(event) -> dict:
+    """What "Remove all students and teams" would delete, for the confirmation page."""
+    from checkin.models import CheckIn
+    from results.models import Result
+    from .models import Score
+
+    regs = Registration.objects.filter(event=event, person__kind="student")
+    assignments = Assignment.objects.filter(team__event=event)
+    return {
+        "students": regs.count(),
+        "teams": Team.objects.filter(event=event).count(),
+        "marks": Score.objects.filter(assignment__in=assignments).count(),
+        "allocations": assignments.count(),
+        "check_ins": CheckIn.objects.filter(registration__in=regs).count(),
+        "results": Result.objects.filter(registration__in=regs).count(),
+    }
+
+
+@transaction.atomic
+def clear_students_and_teams(event) -> dict:
+    """Delete every team and every student of this hackathon, with their marks, judging allocations, attendance,
+    check-ins and results. Faculty, supervisors, volunteers, rooms, rounds and the rubric stay. A student's account
+    is deleted only when nothing else uses it (no other event, no staff or faculty role)."""
+    from checkin.models import CheckIn, ScanLog
+    from django.contrib.auth import get_user_model
+    from registrations.models import Registration as Reg
+    from results.models import Result
+
+    counts = clear_counts(event)
+    regs = Reg.objects.filter(event=event, person__kind="student")
+    person_ids = list(regs.values_list("person_id", flat=True))
+    Assignment.objects.filter(team__event=event).delete()  # marks and the mark log go with them
+    Attendance.objects.filter(team__event=event).delete()
+    RoundOutcome.objects.filter(team__event=event).delete()
+    SessionMark.objects.filter(registration__in=regs).delete()
+    AttendanceRequest.objects.filter(registration__in=regs).delete()
+    ScanLog.objects.filter(registration__in=regs).delete()
+    CheckIn.objects.filter(registration__in=regs).delete()
+    Result.objects.filter(registration__in=regs).delete()
+    PersonDetails.objects.filter(event=event, person_id__in=person_ids).delete()
+    Team.objects.filter(event=event).delete()  # members go with them
+    regs.delete()
+    accounts = 0
+    for person in get_user_model().objects.filter(pk__in=person_ids):
+        if (person.is_staff or person.is_superuser or person.kind != "student" or person.registrations.exists()
+                or person.faculty_roles.exists() or person.supervisor_roles.exists() or person.volunteer_roles.exists()):
+            continue
+        try:
+            with transaction.atomic():
+                person.delete()
+        except ProtectedError:
+            continue
+        accounts += 1
+    from events.models import Event
+
+    taken = Reg.objects.filter(event=event, status=Reg.Status.CONFIRMED, source__in=list(Reg.SEAT_SOURCES)).count()
+    Event.objects.filter(pk=event.pk).update(seats_taken=taken)
+    return {**counts, "accounts": accounts}
