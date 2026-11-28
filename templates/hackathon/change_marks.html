@@ -15,12 +15,10 @@
     <form method="post" class="form-card" novalidate data-marks>{% csrf_token %}
       {% for e in form.non_field_errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}
       <fieldset {% if not can_change %}disabled{% endif %}>
-      {% for c, field in form.rows %}
-        <div class="mark-field" data-max="{{ c.max_marks.normalize }}">
-          <div><label class="form-label mb-0" for="{{ field.id_for_label }}">{{ c.label }}</label>{% for e in field.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}</div>
-          <div class="mark-input">{{ field }}<span>/ {{ c.max_marks.normalize }}</span></div>
-        </div>
+      {% for row in form.rows %}
+        {% include "hackathon/_star_rating.html" %}
       {% endfor %}
+      {% if form.rows %}<div class="mark-total mt-3"><span>Total</span><strong><span data-marks-total>0</span> / {{ assignment.round.out_of.normalize }}</strong></div>{% endif %}
       <div class="mt-4 mb-3"><label class="form-label" for="{{ form.remarks.id_for_label }}">Remarks</label>{{ form.remarks }}</div>
       </fieldset>
       <div class="mb-3"><label class="form-label" for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>{{ form.reason }}{% for e in form.reason.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>

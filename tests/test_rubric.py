@@ -5,6 +5,7 @@ from django.contrib.messages import get_messages
 from django.urls import reverse
 
 from events.exports import build_export
+from tests.marking import typed_marks
 from hackathon import rubric, services
 from hackathon.forms import MarksForm
 from hackathon.models import Assignment, Round, RoundOutcome, RubricSettings, Score
@@ -28,7 +29,7 @@ def eliminate(event):
 
 
 def submit(assignment, marks, **extras):
-    services.save_marks(assignment, marks, "", True, extras or None)
+    typed_marks(assignment, marks, "", True, extras or None)
 
 
 # --- Builder ---------------------------------------------------------------------------------------
@@ -79,7 +80,7 @@ def test_rubric_locks_once_marks_exist_and_only_an_admin_unlocks(client, setup, 
     round1 = setup["rounds"][0]
     services.allocate_room(round1, a, setup["rooms"][0])
     idea, demo = round1.criteria.all()
-    services.save_marks(a.assignments.first(), {idea: 5, demo: None}, "", False)
+    typed_marks(a.assignments.first(), {idea: 5, demo: None}, "", False)
     assert rubric.is_locked(round1)
     client.force_login(admin_user)
     url = reverse("hackathon_manage_round_edit", args=[event.slug, round1.pk])
@@ -125,12 +126,12 @@ def test_marksheet_checks_range_and_carries_prompts_flags_self_score(client, set
     page = client.get(url).content.decode()
     assert "One strength to tell the team" in page and "Copied idea" in page and "out of 50" in page
     assert "Recommendation" not in page  # only in the final round
-    too_high = client.post(url, {f"c_{idea.pk}": "11", f"c_{demo.pk}": "5", "save": "1"})
+    too_high = client.post(url, {f"c_{idea.pk}": "6", f"c_{demo.pk}": "5", "save": "1"})
     assert too_high.status_code == 200 and not Score.objects.filter(assignment=assignment).exists()
-    client.post(url, {f"c_{idea.pk}": "9", f"c_{demo.pk}": "18", "comment_0": "Great problem", "comment_1": "Test pricing",
+    client.post(url, {f"c_{idea.pk}": "5", f"c_{demo.pk}": "4", "comment_0": "Great problem", "comment_1": "Test pricing",
                       "red_flags": ["No users met"], "self_score": "40", "submit": "1"})
     assignment.refresh_from_db()
-    assert assignment.is_submitted and assignment.total() == 27
+    assert assignment.is_submitted and assignment.total() == 26  # 5 stars of 10 + 4 stars of 20
     assert assignment.comments == {"One strength to tell the team": "Great problem", "One thing the team must test next": "Test pricing"}
     assert assignment.red_flags == ["No users met"] and assignment.self_score == 40
     assert rubric.band_for(event, 9, idea.max_marks) == "Strong"

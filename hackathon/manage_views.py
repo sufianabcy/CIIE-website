@@ -1024,7 +1024,7 @@ class BaseCriterionFormSet(forms.BaseInlineFormSet):
                 raise ValidationError(f"Faculty already gave marks for \"{form.instance.label}\", so it can't be deleted.")
         for form in self.forms:
             if form.instance.pk and form.cleaned_data and not form.cleaned_data.get("DELETE"):
-                top = form.instance.scores.order_by("-marks").values_list("marks", flat=True).first()
+                top = form.instance.scores.filter(rating__isnull=True).order_by("-marks").values_list("marks", flat=True).first()
                 if top is not None and form.cleaned_data.get("max_marks") is not None and form.cleaned_data["max_marks"] < top:
                     form.add_error("max_marks", f"A faculty member already gave {top.normalize():f}.")
 

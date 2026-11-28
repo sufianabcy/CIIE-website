@@ -14,6 +14,7 @@ from openpyxl import load_workbook
 
 from events.exports import build_export
 from events.models import Event
+from tests.marking import typed_marks
 from hackathon import rubric_file, services
 from hackathon.models import Room, Round, RoundOutcome, Supervisor, Team, TeamMember
 from people.models import Person
@@ -75,7 +76,7 @@ def marked(make_event, admin_user):
                 continue
             assignment = judge.assignments.get(round=round_, team=teams[number])
             comments = {PROMPTS[0]: f"Good point {number}", PROMPTS[1]: f"Next step {number}"}
-            services.save_marks(assignment, dict(zip(criteria, marks)), "", True, {"comments": comments, **extras})
+            typed_marks(assignment, dict(zip(criteria, marks)), "", True, {"comments": comments, **extras})
         for team in teams.values():
             RoundOutcome.objects.create(round=round_, team=team, advanced=True, decided_by=admin_user)
     return {"event": event, "teams": teams, "judges": judges, "rounds": rounds}

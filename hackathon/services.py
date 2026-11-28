@@ -9,7 +9,6 @@ import datetime
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth.models import Group
@@ -25,7 +24,7 @@ from registrations.models import Registration
 from registrations.services import RegistrationError, register
 
 from .models import (
-    Assignment, EventFaculty, Room, Round, Score, Supervisor, Team, TeamMember, clean_team_name, clean_team_number, member_conflict,
+    STAR_SCALE, Assignment, EventFaculty, Room, Round, Score, Supervisor, Team, TeamMember, clean_team_name, clean_team_number, member_conflict,
     room_conflict,
 )
 
@@ -1079,28 +1078,50 @@ class MarkingClosed(Exception):
     pass
 
 
+def _check_ratings(assignment, ratings: dict):
+    """Every rating a whole number of stars from 1 to 5 for a criterion of this round, whatever page or tool sent it.
+    Marks are never taken from the page: Score works them out from the stars and the criterion's maximum."""
+    for criterion, value in ratings.items():
+        if criterion.round_id != assignment.round_id:
+            raise ValidationError("That criterion belongs to another round.")
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= STAR_SCALE:
+            raise ValidationError(f"{criterion.label}: choose from 1 to {STAR_SCALE} stars.")
+
+
+def _put_ratings(assignment, ratings: dict):
+    """Store the stars given. A criterion left without stars keeps what it had (nothing, or marks typed in before
+    star ratings): an unrated criterion never counts as zero."""
+    for criterion, value in ratings.items():
+        if value is None:
+            continue
+        score = Score.objects.filter(assignment=assignment, criterion=criterion).first() or Score(assignment=assignment, criterion=criterion)
+        score.criterion, score.rating = criterion, value
+        score.save()
+
+
+def unrated(assignment) -> list:
+    """The round's criteria this marksheet has nothing for yet."""
+    given = set(assignment.scores.values_list("criterion_id", flat=True))
+    return [c for c in assignment.round.criteria.all() if c.pk not in given]
+
+
 @transaction.atomic
-def _check_marks(marks: dict):
-    """Every mark between 0 and its criterion's maximum, whatever page or tool sent it."""
-    for criterion, value in marks.items():
-        if value is not None and not 0 <= Decimal(value) <= criterion.max_marks:
-            raise ValidationError(f"{criterion.label}: marks must be from 0 to {criterion.max_marks.normalize():f}.")
-
-
-def save_marks(assignment, marks: dict, remarks: str, submit: bool, extras: dict | None = None):
-    """Faculty saving their own marks. marks: {criterion: Decimal or None}. extras: comments, red flags, self-score,
-    recommendation and "advance anyway" from the marksheet."""
+def save_ratings(assignment, ratings: dict, remarks: str, submit: bool, extras: dict | None = None):
+    """Faculty saving their own marksheet. ratings: {criterion: 1-5 stars or None}. extras: comments, red flags,
+    self-score, recommendation and "advance anyway" from the marksheet. Submitting needs every criterion rated."""
     assignment = Assignment.objects.select_for_update().select_related("round").get(pk=assignment.pk)
     if assignment.is_submitted:
         raise MarkingClosed("These marks are already submitted. Ask an admin if something needs changing.")
     if not assignment.round.is_open():
         raise MarkingClosed(f"Marking for {assignment.round} is closed.")
-    _check_marks(marks)
-    for criterion, value in marks.items():
-        if value is None:
-            Score.objects.filter(assignment=assignment, criterion=criterion).delete()
-        else:
-            Score.objects.update_or_create(assignment=assignment, criterion=criterion, defaults={"marks": Decimal(value)})
+    _check_ratings(assignment, ratings)
+    _put_ratings(assignment, ratings)
+    if submit:
+        missing = unrated(assignment)
+        if missing:
+            raise ValidationError("Rate every criterion before submitting: " + ", ".join(c.label for c in missing) + ".")
     assignment.remarks = remarks
     for key, value in (extras or {}).items():
         setattr(assignment, key, value if value is not None or key == "self_score" else getattr(assignment, key))
@@ -1202,8 +1223,9 @@ def _marks_by_label(assignment):
 
 
 @transaction.atomic
-def change_marks(assignment, by, marks: dict, reason: str, remarks=None):
-    """Overwrite marks for one allocation, recording who, when, why, and before/after. marks: {criterion: value or None}."""
+def change_marks(assignment, by, ratings: dict, reason: str, remarks=None):
+    """Re-rate one allocation, recording who, when, why, and the marks before and after.
+    ratings: {criterion: 1-5 stars or None}; None leaves that criterion as it was."""
     from .models import MarkChange
 
     reason = (reason or "").strip()
@@ -1211,15 +1233,8 @@ def change_marks(assignment, by, marks: dict, reason: str, remarks=None):
         raise ValidationError("Give a reason for changing these marks.")
     assignment = Assignment.objects.select_for_update().get(pk=assignment.pk)
     before = _marks_by_label(assignment)
-    for criterion, value in marks.items():
-        if criterion.round_id != assignment.round_id:
-            raise ValidationError("That criterion belongs to another round.")
-        if value is None:
-            Score.objects.filter(assignment=assignment, criterion=criterion).delete()
-        else:
-            if value < 0 or value > criterion.max_marks:
-                raise ValidationError(f"{criterion.label}: between 0 and {criterion.max_marks.normalize():f}.")
-            Score.objects.update_or_create(assignment=assignment, criterion=criterion, defaults={"marks": Decimal(value)})
+    _check_ratings(assignment, ratings)
+    _put_ratings(assignment, ratings)
     if remarks is not None:
         assignment.remarks = remarks
         assignment.save(update_fields=["remarks", "updated_at"])

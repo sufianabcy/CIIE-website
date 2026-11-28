@@ -146,24 +146,24 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     assert sheet.index('id="bands"') > sheet.index("</title>") and "function band(" in sheet.split("</title>", 1)[1]
     assert "Sample: keep going" not in sheet  # recommendations are only for the final round
 
-    client.post(url, marks_post(assignment, ["48", "30"], red_flags="Sample flag one.", self_score="15"))
+    client.post(url, marks_post(assignment, ["4", "3"], red_flags="Sample flag one.", self_score="15"))
     assignment.refresh_from_db()
     assert assignment.submitted_at is None and assignment.self_score == 15 and assignment.red_flags == ["Sample flag one."]
-    assert sorted(Score.objects.filter(assignment=assignment).values_list("marks", flat=True)) == [30, 48]
+    assert sorted(Score.objects.filter(assignment=assignment).values_list("marks", flat=True)) == [24, 48]  # 4 of 5 stars out of 60, 3 of 5 out of 40
     assert assignment.comments == {PROMPTS[0]: "A clear sample point", PROMPTS[1]: "A sample next step"}
-    response = client.post(url, marks_post(assignment, ["50", "30"], submit=True, self_score="15"), follow=True)
+    response = client.post(url, marks_post(assignment, ["4", "4"], submit=True, self_score="15"), follow=True)
     assert "submitted" in response.content.decode()
     assignment.refresh_from_db()
     assert assignment.submitted_at is not None and assignment.total() == 80
     locked = client.get(url).content.decode()
     assert "Submitted" in locked and "<fieldset disabled>" in locked
-    client.post(url, marks_post(assignment, ["10", "10"], submit=True))
+    client.post(url, marks_post(assignment, ["1", "1"], submit=True))
     assert assignment.total() == 80  # locked: unchanged
 
     # Bala signs in the same way and marks Team 2.
     first_sign_in(client, "bala.judge@kluniversity.in", passwords["bala.judge@kluniversity.in"])
     other = bala.assignments.get()
-    client.post(reverse("hackathon_mark", args=[other.pk]), marks_post(other, ["30", "20"], submit=True))
+    client.post(reverse("hackathon_mark", args=[other.pk]), marks_post(other, ["2", "3"], submit=True))
     other.refresh_from_db()
     assert other.is_submitted
 
@@ -188,7 +188,7 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     header = final[0]
     by_team = {r[header.index("Team")]: r for r in final[1:]}
     assert by_team["Rockets"][header.index("Round 1 (out of 100)")] == 80
-    assert by_team["Team 2"][header.index("Round 1 (out of 100)")] == 50
+    assert by_team["Team 2"][header.index("Round 1 (out of 100)")] == 48
     assert by_team["Rockets"][header.index("Rank")] == 1 and by_team["Rockets"][header.index("Team no")] == "1"
     assert by_team["Rockets"][header.index("Red flags")] == 0  # the draft's flag was unticked before submitting
 
@@ -225,9 +225,9 @@ def test_self_registered_faculty_is_approved_then_marks(client, event, ready, ad
     client.force_login(applicant)
     assert "Flow Hack" in client.get(reverse("staff_home")).content.decode()
     assignment = role.assignments.get()
-    client.post(reverse("hackathon_mark", args=[assignment.pk]), marks_post(assignment, ["40", "30"], submit=True))
+    client.post(reverse("hackathon_mark", args=[assignment.pk]), marks_post(assignment, ["3", "4"], submit=True))
     assignment.refresh_from_db()
-    assert assignment.is_submitted and assignment.total() == 70
+    assert assignment.is_submitted and assignment.total() == 68
 
 
 def test_faculty_who_is_also_a_student(client, event, ready, django_capture_on_commit_callbacks):
@@ -257,7 +257,7 @@ def test_faculty_who_is_also_a_student(client, event, ready, django_capture_on_c
     judge_page = client.get(reverse("hackathon_judge_event", args=[event.slug])).content.decode()
     assert "Team 1" in judge_page and "Team 2" not in judge_page
     assignment = role.assignments.get()
-    client.post(reverse("hackathon_mark", args=[assignment.pk]), marks_post(assignment, ["30", "20"], submit=True))
+    client.post(reverse("hackathon_mark", args=[assignment.pk]), marks_post(assignment, ["2", "3"], submit=True))
     assignment.refresh_from_db()
     assert assignment.is_submitted
 
@@ -291,7 +291,7 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
     url = reverse("hackathon_mark", args=[later.pk])
     page = client.get(url).content.decode()
     assert "<fieldset disabled>" in page and "opens" in page
-    response = client.post(url, marks_post(later, ["10", "10"]), follow=True)
+    response = client.post(url, marks_post(later, ["5", "5"]), follow=True)
     assert "is closed" in response.content.decode()
     assert not Score.objects.filter(assignment=later).exists()
     # A faculty member made inactive loses access too.
@@ -299,23 +299,28 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
     assert client.get(reverse("hackathon_mark", args=[a.assignments.filter(round=round1).get().pk])).status_code == 404
 
 
-def test_marks_above_the_maximum_are_refused_and_shown_plainly(client, event, ready):
+def test_star_ratings_outside_1_to_5_are_refused_and_marks_are_never_taken_from_the_page(client, event, ready):
     role = services.add_faculty(event, Person.objects.create_user(email="max.judge@kluniversity.in", full_name="Dr. Max Judge"))[0]
     services.allocate_room(ready["round"], role, ready["rooms"][0])
     assignment = role.assignments.get()
     client.force_login(role.person)
     url = reverse("hackathon_mark", args=[assignment.pk])
-    page = client.post(url, marks_post(assignment, ["61", "10"])).content.decode()  # criterion A is out of 60
-    assert "The most for this is 60." in page and not Score.objects.filter(assignment=assignment).exists()
-    page = client.post(url, marks_post(assignment, ["-1", "10"])).content.decode()
-    assert "Marks can&#x27;t be below 0." in page or "Marks can't be below 0." in page
+    for bad in ("6", "0", "-1", "2.5", "48"):
+        page = client.post(url, marks_post(assignment, [bad, "3"])).content.decode()
+        assert "Choose from 1 to 5 stars." in page, bad
+        assert not Score.objects.filter(assignment=assignment).exists()
     criterion = assignment.round.criteria.first()
-    with pytest.raises(ValidationError):
-        services.save_marks(assignment, {criterion: 61}, "", False)
-    client.post(url, marks_post(assignment, ["20", "10"]))
+    for bad in (6, 0, 2.5, "4", True):
+        with pytest.raises(ValidationError):
+            services.save_ratings(assignment, {criterion: bad}, "", False)
+    # A "marks" value sent alongside is ignored: the server works the marks out from the stars.
+    client.post(url, marks_post(assignment, ["2", "3"], marks="60", **{f"marks_{criterion.pk}": "60"}))
+    score = Score.objects.get(assignment=assignment, criterion=criterion)
+    assert (score.rating, score.marks) == (2, 24)
     page = client.get(url).content.decode()
-    assert 'value="20"' in page and 'value="20.00"' not in page  # shown as typed, so it fits the box
-    assert 'max="60' in page  # the box knows its maximum
+    assert page.count('type="radio"') == 10 and 'type="number" name="c_' not in page
+    assert f'id="id_c_{criterion.pk}_2" value="2" data-marks="24" checked' in page  # the saved stars come back chosen
+    assert 'data-marks="60"' in page and 'data-marks="12"' in page  # each star shows its marks: 1 star of 60 is 12
 
 
 def test_passwords_need_at_least_8_characters(client, make_person):

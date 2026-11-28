@@ -355,25 +355,33 @@
   }, true);
 })();
 
-// Faculty marking: add up the marks as they are typed.
+// Faculty marking: 1 to 5 stars per criterion. Each star carries the marks the server works out for it; picking one
+// shows its marks beside the stars and adds up the total. The server works the marks out again on saving.
 (function () {
   "use strict";
   var form = document.querySelector("form[data-marks]");
   if (!form) return;
   var out = form.querySelector("[data-marks-total]");
-  if (!out) return;
-  var box = out.closest(".mark-total");
-  function sum() {
-    var total = 0, over = false;
-    form.querySelectorAll(".mark-field").forEach(function (row) {
-      var input = row.querySelector("input");
-      var v = parseFloat(input && input.value);
-      var max = parseFloat(row.getAttribute("data-max"));
-      if (!isNaN(v)) { total += v; if (!isNaN(max) && v > max) over = true; }
-    });
-    out.textContent = Math.round(total * 100) / 100;
-    if (box) box.classList.toggle("is-over", over);
+  var box = out && out.closest(".mark-total");
+  function marksIn(row) {
+    var picked = row.querySelector(".star-input:checked");
+    var shown = row.querySelector("[data-star-marks]");
+    if (picked) {
+      if (shown) shown.textContent = picked.getAttribute("data-marks");
+      return parseFloat(picked.getAttribute("data-marks"));
+    }
+    var typed = row.querySelector("[data-typed]");
+    return typed ? parseFloat(typed.getAttribute("data-typed")) : NaN;
   }
-  form.addEventListener("input", sum);
+  function sum() {
+    var hundredths = 0;
+    form.querySelectorAll(".mark-field").forEach(function (row) {
+      var v = marksIn(row);
+      if (!isNaN(v)) hundredths += Math.round(v * 100);
+    });
+    if (out) out.textContent = hundredths / 100;
+    if (box) box.classList.remove("is-over");
+  }
+  form.addEventListener("change", sum);
   sum();
 })();

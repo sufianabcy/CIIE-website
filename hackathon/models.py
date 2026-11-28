@@ -5,14 +5,14 @@ one event here. Students are registrations, grouped into teams; a student who
 isn't in a team yet is listed under "Not in a team" (never put in a made-up team).
 """
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import re
 
 import pghistory
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Func, Q, Value
 from django.db.models.functions import Lower, Trim
@@ -36,6 +36,15 @@ def team_number_order(team) -> tuple:
     """Sort key: numbered teams first, by number (2 before 10), then the rest by name."""
     number = team.number or ""
     return (not number, int(number) if number.isdigit() else float("inf"), number.lower(), team.name.lower())
+
+
+STAR_SCALE = 5  # faculty rate each criterion from 1 to 5 stars
+
+
+def marks_for_rating(rating, max_marks) -> Decimal:
+    """Marks for a star rating: rating / 5 x the criterion's maximum, to 2 decimals (halves round up).
+    4 stars out of 10 is 8; 1 star out of 12.25 is 2.45."""
+    return (Decimal(rating) * Decimal(str(max_marks)) / STAR_SCALE).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 # The same normalisation in SQL, so the database itself refuses "Team  A" next to "team a".
@@ -329,10 +338,19 @@ class Criterion(models.Model):
         return f"{self.label} (out of {self.max_marks.normalize():f})"
 
     def clean(self):
+        # Star ratings follow the maximum; only marks typed in before star ratings hold it up.
         if self.pk and self.max_marks is not None:
-            highest = self.scores.aggregate(m=models.Max("marks"))["m"]
+            highest = self.scores.filter(rating__isnull=True).aggregate(m=models.Max("marks"))["m"]
             if highest is not None and highest > self.max_marks:
                 raise ValidationError({"max_marks": f"A faculty member already gave {highest.normalize():f}. The maximum cannot go below that."})
+
+    def save(self, *args, **kwargs):
+        before = Criterion.objects.filter(pk=self.pk).values_list("max_marks", flat=True).first() if self.pk else None
+        super().save(*args, **kwargs)
+        if before is not None and before != self.max_marks:
+            for score in self.scores.filter(rating__isnull=False):
+                score.criterion = self
+                score.save(update_fields=["marks", "updated_at"])
 
 
 def room_conflict(round_id, faculty_id, team, exclude_pk=None) -> str:
@@ -431,6 +449,11 @@ class Assignment(models.Model):
 class Score(models.Model):
     assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="scores")
     criterion = models.ForeignKey(Criterion, on_delete=models.PROTECT, related_name="scores")
+    # Stars given (1 to 5). Marks are always worked out from them here, never taken from the page. Empty only on
+    # marks typed in before star ratings, which stay as they were.
+    rating = models.PositiveSmallIntegerField(
+        "stars", null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(STAR_SCALE)]
+    )
     marks = models.DecimalField(max_digits=6, decimal_places=2)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -438,7 +461,14 @@ class Score(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["assignment", "criterion"], name="hackathon_score_unique"),
             models.CheckConstraint(condition=Q(marks__gte=0), name="hackathon_score_not_negative"),
+            models.CheckConstraint(condition=Q(rating__isnull=True) | Q(rating__gte=1, rating__lte=STAR_SCALE),
+                                   name="hackathon_score_rating_1_to_5"),
         ]
+
+    def save(self, *args, **kwargs):
+        if self.rating is not None:
+            self.marks = marks_for_rating(self.rating, self.criterion.max_marks)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.criterion.label}: {self.marks}"
