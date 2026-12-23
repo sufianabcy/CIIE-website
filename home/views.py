@@ -2,12 +2,13 @@
 event for whoever runs it."""
 
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 
 from access.rules import Rights
 from access.selectors import event_for
 from events.exports import files_for
+from events.models import Event
 from events.selectors import places
 from events.services import needs_a_yes
 from registrations.selectors import events_of
@@ -38,3 +39,10 @@ def event_home(request, slug):
         "event": event, "can": rights, "stops": stops_of(event, rights), "later": coming_later(event), "files": files_for(event, rights),
         "needs_a_yes": needs_a_yes(event, request.user), "have_a_place": places(event).exists(),
     })
+
+
+@login_required
+def event_by_number(request, pk):
+    """From the old address of an event, which had its number, to its page. Tells the name only to those who may open it."""
+    event = event_for(request.user, get_object_or_404(Event, pk=pk).slug)
+    return redirect("event_home", event.slug)

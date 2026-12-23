@@ -3,6 +3,8 @@ from django.contrib.auth.decorators import login_required
 from django.urls import include, path
 from django.views.generic import RedirectView
 
+from home.views import event_by_number
+
 admin.site.site_header = "KL-CIIE event portal"
 admin.site.site_title = "KL-CIIE admin"
 admin.site.index_title = "Admin home"
@@ -15,6 +17,10 @@ install_admin_home()
 
 urlpatterns = [
     path("admin/sql/", RedirectView.as_view(pattern_name="admin:sqlconsole_sqlrun_changelist")),
+    # Events were made and changed on these admin pages once: some people have the addresses saved.
+    path("admin/events/event/", RedirectView.as_view(pattern_name="manage")),
+    path("admin/events/event/add/", RedirectView.as_view(pattern_name="event_new")),
+    path("admin/events/event/<int:pk>/change/", event_by_number),
     path("admin/", admin.site.urls),
     # people.urls comes first so the one-box sign-in replaces allauth's pages.
     path("", include("people.urls")),

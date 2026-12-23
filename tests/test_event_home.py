@@ -91,6 +91,15 @@ def test_whoever_doesnt_run_the_event_has_no_such_page(run, client, make_person)
     assert reverse("signin") in client.get(page)["Location"]
 
 
+def test_the_old_addresses_of_events_in_the_admin_lead_to_the_new_pages(run, client, organiser, make_person):
+    event, old = run("ideathon"), "/admin/events/event/"
+    client.force_login(organiser)
+    assert client.get(old)["Location"] == reverse("manage") and client.get(f"{old}add/")["Location"] == reverse("event_new")
+    assert client.get(f"{old}{event.pk}/change/")["Location"] == reverse("event_home", args=[event.slug])
+    client.force_login(make_person())
+    assert client.get(f"{old}{event.pk}/change/").status_code == 403  # and nobody else learns the event's name
+
+
 # --- Where each one stands ----------------------------------------------------------------------------
 
 
