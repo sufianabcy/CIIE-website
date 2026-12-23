@@ -126,7 +126,7 @@ def test_a_leader_cant_fill_the_event_with_names(ideathon, make_person):
     assert bring_teammate(leader, {"email": "ravi@example.com"}, may_add=True).person == here_already
 
 
-def test_the_page_of_the_event_leads_to_the_questions(client, make_event, make_person, organiser):
+def test_my_events_and_the_page_of_the_event_lead_to_the_questions(client, make_event, make_person, organiser):
     """At an event without teams there is no other page of theirs."""
     session = make_event(kind="session", title="Rust", kl_only=False)
     asha = make_person()
@@ -137,7 +137,9 @@ def test_the_page_of_the_event_leads_to_the_questions(client, make_event, make_p
     session.blocks = [*session.blocks, "questions"]
     session.save()
     Question.objects.create(event=session, key="food", label="Veg or not?", kind=Question.Kind.SHORT_TEXT, required=True)
-    assert "The organisers have 1 question for you" in page()
+    asked = "The organisers have 1 question for you"
+    my_events = lambda: client.get(reverse("my_events")).content.decode()  # noqa: E731
+    assert asked in page() and asked in my_events()
     place.answers = {"food": "Veg"}
     place.save()
-    assert "Your answers from sign-up" in page() and "question for you" not in page()
+    assert "Your answers from sign-up" in page() and asked not in page() and asked not in my_events()

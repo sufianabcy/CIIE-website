@@ -26,8 +26,10 @@ def _welcome(registration) -> str:
     """What someone reads right after signing up."""
     event = registration.event
     if event.has("teams") and registration.is_in_a_team:
+        mates = registration.team_membership.team.members.count() > 1
+        told = " Teammates who had no place yet have one now, and an email." if mates else ""
         later = "Your room and the times" if event.has("rooms") else "The times of the rounds"
-        return f"Your team is in. We emailed your teammates. {later} will show here."
+        return f"Your team is in.{told} {later} will show here."
     if event.has("teams"):
         return "You have a place. " + ("The organisers put people in teams." if locked_reason(event) else
                                        "You can start a team here, or a leader can add you to theirs.")

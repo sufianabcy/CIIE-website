@@ -29,6 +29,7 @@
         <span>{% include "ui/icon.html" with name="clock" %}{{ next_up.event.starts_at|date:"D j M, g:i A" }}</span>
         {% if next_up.event.venue %}<span>{% include "ui/icon.html" with name="pin" %}{{ next_up.event.venue }}</span>{% endif %}
       </div>
+      {% if next_up.unanswered %}<p class="mt-3 mb-0">{% include "registrations/_questions_left.html" with event=next_up.event left=next_up.unanswered %}</p>{% endif %}
     </div>
     <div class="nt-side">
       <div>
@@ -45,7 +46,7 @@
   <ul class="reg-list mb-5">
     {% for r in upcoming %}
       <li class="reg-row">
-        <span><a class="r-title" href="{{ r.event.get_absolute_url }}">{{ r.event.title }}</a><br><span class="caption-2 text-secondary">{{ r.event.starts_at|date:"D j M, g:i A" }}{% if r.event.venue %} · {{ r.event.venue }}{% endif %}</span></span>
+        <span><a class="r-title" href="{{ r.event.get_absolute_url }}">{{ r.event.title }}</a><br><span class="caption-2 text-secondary">{{ r.event.starts_at|date:"D j M, g:i A" }}{% if r.event.venue %} · {{ r.event.venue }}{% endif %}</span>{% if r.unanswered %}<br><span class="small">{% include "registrations/_questions_left.html" with event=r.event left=r.unanswered %}</span>{% endif %}</span>
         <span class="d-flex gap-2">
           {% include "registrations/_home_button.html" with registration=r look="btn-quiet btn-sm" %}
         </span>

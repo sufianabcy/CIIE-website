@@ -65,7 +65,7 @@
           {% if "teams" in event.blocks or "pass" in event.blocks %}{% include "registrations/_home_button.html" with look="btn-primary btn-lg w-100" %}
           {% elif can_cancel %}<form method="post" action="{% url 'cancel_registration' registration.pass_code %}" onsubmit="return confirm('Cancel your place at {{ event.title|escapejs }}?');">{% csrf_token %}<button class="btn btn-quiet w-100" type="submit">Cancel my place</button></form>
           {% else %}<p class="mb-0 body-5">{{ event.starts_at|date:"D j M, g:i A" }}{% if event.venue %}, {{ event.venue }}{% endif %}</p>{% endif %}
-          {% if questions %}<p class="small text-center mt-3 mb-0"><a href="{% url 'my_answers' event.slug %}">{% if unanswered %}The organisers have {{ unanswered|length }} question{{ unanswered|length|pluralize }} for you{% else %}Your answers from sign-up{% endif %}</a></p>{% endif %}
+          {% if questions %}<p class="small text-center mt-3 mb-0">{% if unanswered %}{% include "registrations/_questions_left.html" with left=unanswered %}{% else %}<a href="{% url 'my_answers' event.slug %}">Your answers from sign-up</a>{% endif %}</p>{% endif %}
         {% elif open_now %}
           <a class="btn btn-primary btn-lg w-100 btn-arrow" href="{% url 'register' event.slug %}">Register for free {% include "ui/icon.html" with name="arrow-right" %}</a>
           <p class="small text-secondary text-center mt-2 mb-0">Takes about a minute.{% if not user.is_authenticated %} You'll sign in, or register, first.{% endif %}</p>

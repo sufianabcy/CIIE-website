@@ -1,0 +1,2 @@
+{% comment %}The link for someone who still has to answer the organisers' questions. event; left: the questions.{% endcomment %}
+{% if left %}<a href="{% url 'my_answers' event.slug %}">The organisers have {{ left|length }} question{{ left|length|pluralize }} for you</a>{% endif %}

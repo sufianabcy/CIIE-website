@@ -9,6 +9,7 @@ from results.models import Result
 from results.selectors import prizes
 from teams.services import locked_reason
 
+from .answers import unanswered
 from .models import Registration
 
 Status, Source = Event.Status, Registration.Source
@@ -67,6 +68,8 @@ def events_of(person) -> dict:
     """What someone takes part in: the next event, the others that are coming, the ones behind them, and their results.
     With nothing ahead, a few events they could join."""
     ahead = list(coming_up(person))
+    for place in ahead:
+        place.unanswered = unanswered(place, place.event.questions_asked())
     return {
         "next_up": ahead[0] if ahead else None,
         "upcoming": ahead[1:],
