@@ -84,7 +84,6 @@ def test_preview_then_confirm_imports_the_whole_rubric(client, hack, admin_user)
 
 
 def test_download_then_import_gives_the_same_rubric(client, hack, admin_user, make_event):
-    from events.models import Event
 
     import_sample(hack)
     client.force_login(admin_user)

@@ -4,6 +4,7 @@ from django.views.generic import RedirectView
 from . import views
 
 urlpatterns = [
+    path("events/starters/", views.starters, name="event_starters"),
     path("manage/<slug:slug>/people/", views.people, name="event_people"),
     path("manage/<slug:slug>/people/add/", views.add, name="event_people_add"),
     path("manage/<slug:slug>/people/give/", views.give, name="event_give_job"),

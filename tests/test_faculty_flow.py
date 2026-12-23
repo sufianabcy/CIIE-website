@@ -20,7 +20,6 @@ from openpyxl import Workbook, load_workbook
 
 from access.models import EventJob
 from access.services import give_job
-from events.models import Event
 from hackathon import rubric_file, services
 from hackathon.models import Assignment, FacultyRequest, Room, Round, RoundOutcome, Score, Team, TeamMember
 from people.models import Person

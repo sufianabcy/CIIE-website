@@ -2,87 +2,56 @@
 {% block title %}Run events{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
+<div class="page-mid">
 <header class="tool-head">
   <div>
-    <span class="eyebrow">Organisers</span>
     <h1 class="heading-2">Run events</h1>
-    <p>Everything for the day: the door, live counts, judging, the report and the Excel files.</p>
+    <p>Open an event to see everything it needs, from its page on the website to the report.</p>
   </div>
-  {% if user.is_portal_admin %}<a class="btn btn-quiet" href="{% url 'faculty_requests' %}">{% include "ui/icon.html" with name="gavel" %}Faculty requests</a>{% endif %}
-  {% if user.is_portal_admin %}<a class="btn btn-ink" href="{% url 'admin:events_event_add' %}">{% include "ui/icon.html" with name="plus" %}New event</a>{% endif %}
+  {% if work.starts_events %}<a class="btn btn-ink" href="{% url 'event_new' %}">{% include "ui/icon.html" with name="plus" %}New event</a>{% endif %}
 </header>
+{% if user.is_portal_admin %}
+<nav class="link-row mb-4" aria-label="For admins">
+  <a href="{% url 'event_kinds' %}">{% include "ui/icon.html" with name="list" %}Kinds of event</a>
+  <a href="{% url 'event_starters' %}">{% include "ui/icon.html" with name="users" %}Who may start events</a>
+  <a href="{% url 'faculty_requests' %}">{% include "ui/icon.html" with name="gavel" %}Faculty requests</a>
+</nav>
+{% endif %}
 
-{% if events %}
-<div class="run-list">
-  {% for e in events %}
-  <article class="run-card" id="event-{{ e.slug }}">
-    <div class="run-main">
-      <div class="date-block" aria-hidden="true">
-        <span class="m">{{ e.starts_at|date:"M" }}</span>
-        <span class="d">{{ e.starts_at|date:"j" }}</span>
-        <span class="w">{{ e.starts_at|date:"D" }}</span>
-      </div>
-      <div class="run-title">
-        <div class="tags mb-2">
-          {% if e.is_hackathon %}<span class="tag tag-amber">hackathon</span>{% endif %}
-          {% if e.is_practice %}<span class="tag tag-blue">practice</span>{% endif %}
-          {% if e.status != 'published' %}<span class="tag">{{ e.get_status_display }}</span>{% endif %}
-          {% if e.is_over %}<span class="tag">Finished</span>{% endif %}
-        </div>
-        <h2 class="heading-6 mb-1"><a href="{{ e.get_absolute_url }}">{{ e.title }}</a></h2>
-        <div class="meta"><span>{% include "ui/icon.html" with name="clock" %}{{ e.starts_at|date:"D j M Y, g:i A" }}</span></div>
-      </div>
-      <dl class="run-nums">
-        <div><dt>Registered</dt><dd>{{ e.registered }}</dd></div>
-        {% if e.has_one_list %}<div><dt>Checked in</dt><dd>{{ e.checked_in }}</dd></div>{% endif %}
-      </dl>
-    </div>
-    <div class="run-links">
-      {% if e.has_one_list %}
-      <div>
-        <div class="run-k">On the day</div>
-        <div class="link-row">
-          {% if e.can.take_attendance %}<a href="{% url 'door' e.slug %}">{% include "ui/icon.html" with name="scan" %}Door</a>
-          <a href="{% url 'door_walk_in' e.slug %}">{% include "ui/icon.html" with name="user" %}Walk-in desk</a>{% endif %}
-          <a href="{% url 'door_counts' e.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>
-          <a href="{% url 'door_list' e.slug %}">{% include "ui/icon.html" with name="printer" %}Door list</a>
-        </div>
-      </div>
-      {% endif %}
-      <div>
-        <div class="run-k">Set up and after</div>
-        <div class="link-row">
-          {% if e.can.edit_event %}<a href="{% url 'admin:events_event_change' e.pk %}">{% include "ui/icon.html" with name="gear" %}Setup</a>{% endif %}
-          <a href="{% url 'event_people' e.slug %}">{% include "ui/icon.html" with name="users" %}Who does what</a>
-          <form method="post" action="{% url 'event_toggle_registration' e.slug %}" class="d-inline">{% csrf_token %}<input type="hidden" name="open" value="{{ e.registration_enabled|yesno:'0,1' }}"><button class="btn btn-link btn-sm p-0" type="submit">{{ e.registration_enabled|yesno:"Close registration,Open registration" }}</button></form>
-          {% if e.is_hackathon %}<a href="{% url 'hackathon_dashboard' e.slug %}">{% include "ui/icon.html" with name="gavel" %}Hackathon</a>{% endif %}
-          {% if user.is_portal_admin %}<a href="{% url 'hackathon_invites' e.slug %}">{% include "ui/icon.html" with name="mail" %}Sign-in invites</a>{% endif %}
-          {% if e.can.edit_event %}<a href="{% url 'admin:results_result_changelist' %}?event__id__exact={{ e.pk }}">{% include "ui/icon.html" with name="trophy" %}Results</a>
-          <a href="{% url 'event_report' e.slug %}">{% include "ui/icon.html" with name="clipboard" %}Report</a>{% endif %}
-        </div>
-      </div>
-      {% if e.can.download %}
-      <div>
-        <div class="run-k">Excel files</div>
-        <div class="link-row">
-          <a href="{% url 'event_export' e.slug 'registrations' %}">{% include "ui/icon.html" with name="download" %}Registrations</a>
-          {% if e.has_one_list %}<a href="{% url 'event_export' e.slug 'attendance' %}">{% include "ui/icon.html" with name="download" %}Attendance</a>{% endif %}
-          <a href="{% url 'event_export' e.slug 'results' %}">{% include "ui/icon.html" with name="download" %}Results</a>
-          {% if "teams" in e.blocks %}<a href="{% url 'event_export' e.slug 'teams' %}">{% include "ui/icon.html" with name="download" %}Teams</a>
-          {% if e.can.see_marks %}<a href="{% url 'event_export' e.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Marks</a>{% endif %}{% endif %}
-          {% if e.has_one_list %}<a href="{% url 'event_export' e.slug 'attendance-handoff' %}">{% include "ui/icon.html" with name="download" %}Hand-off</a>{% endif %}
-        </div>
-      </div>
-      {% endif %}
-    </div>
-  </article>
+{% for title, events in groups %}{% if events %}
+<h2 class="heading-6 mb-3">{{ title }}</h2>
+<ul class="run-list">
+  {% for event in events %}
+  <li data-testid="event">
+    <a class="run-row" href="{% if event in waiting %}{% url 'event_check' event.slug %}{% else %}{% url 'event_home' event.slug %}{% endif %}">
+      <span class="date-block" aria-hidden="true">
+        <span class="m">{{ event.starts_at|date:"M" }}</span>
+        <span class="d">{{ event.starts_at|date:"j" }}</span>
+        <span class="w">{{ event.starts_at|date:"D" }}</span>
+      </span>
+      <span class="run-text">
+        <strong>{{ event.title }}</strong>
+        <span class="d-flex flex-wrap gap-1"><span class="tag">{{ event.kind.name }}</span>{% include "events/_stage.html" with stage=event.stage %}{% if event.is_practice %}<span class="tag tag-blue">Practice</span>{% endif %}</span>
+        <span class="meta">
+          <span><span class="visually-hidden">{{ event.starts_at|date:"D j M" }}, </span>{% include "ui/icon.html" with name="clock" %}{% if event.is_over %}{{ event.starts_at|date:"j M Y" }}{% else %}{{ event.starts_at|date:"g:i A" }}{% endif %}</span>
+          <span>{% include "ui/icon.html" with name="users" %}{{ event.registered }} signed up{% if event.checked_in %}, {{ event.checked_in }} came{% endif %}</span>
+        </span>
+      </span>
+      {% if event in waiting %}<span class="btn btn-primary btn-sm">Yes or no?</span>{% else %}{% include "ui/icon.html" with name="arrow-right" %}{% endif %}
+    </a>
+  </li>
   {% endfor %}
-</div>
-{% else %}
+</ul>
+{% endif %}{% endfor %}
+{% if all_past %}<a class="btn btn-quiet" href="?past=all">Show all {{ all_past }}</a>{% endif %}
+
+{% if not has_events %}
 <div class="empty-state">
   <div class="empty-icon">{% include "ui/icon.html" with name="calendar" %}</div>
   <h2 class="heading-5">No events yet</h2>
-  <p>Make the first one with New event.</p>
+  <p>Make the first one: it takes four short pages, and nobody else sees it before you publish it.</p>
+  <a class="btn btn-primary" href="{% url 'event_new' %}">New event</a>
 </div>
 {% endif %}
+</div>
 {% endblock %}

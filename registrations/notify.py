@@ -35,9 +35,10 @@ def participant_context(registration) -> dict:
 
 
 def notify_added(registration) -> bool:
-    """Queue "you've been added to <event>" the first time this person is added to it. True if queued."""
+    """Queue "you've been added to <event>" the first time this person is added to it, but not while the event is a draft.
+    True if queued."""
     person = registration.person
-    if registration.added_email_at or not person.email:
+    if registration.event.is_draft or registration.added_email_at or not person.email:
         return False
     ctx = participant_context(registration)
     enqueue_email(

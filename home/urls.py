@@ -5,6 +5,7 @@ from . import views
 
 urlpatterns = [
     path("me/", views.my_events, name="my_events"),
+    path("manage/<slug:slug>/", views.event_home, name="event_home"),
     # The addresses of the pages that became this one: some people have them in an email or a bookmark.
     path("me/events/", RedirectView.as_view(pattern_name="my_events")),
     path("faculty/", RedirectView.as_view(pattern_name="my_events")),

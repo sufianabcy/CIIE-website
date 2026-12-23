@@ -4,7 +4,6 @@ import pytest
 from django.urls import reverse
 
 from access.services import give_job
-from events.models import Event
 from hackathon import services
 from hackathon.models import Team, TeamMember
 from people.models import Person

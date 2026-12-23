@@ -1,4 +1,4 @@
-"""Who does what at each event: one row for each job that a person has at an event."""
+"""Who does what at each event: one row for each job that a person has at an event. And who may start new events."""
 
 from datetime import timedelta
 
@@ -91,3 +91,20 @@ class EventJob(models.Model):
         if self.job == self.Job.ORGANISER:
             return action == RUN_EVENT or FOLLOWS.get(action, action) in self.parts_on
         return action in self.parts_on
+
+
+@pghistory.track(pghistory.InsertEvent(), pghistory.DeleteEvent())
+class EventStarter(models.Model):
+    """Someone who may start new events, besides the admins. They become the organiser of each one they start."""
+
+    person = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="starts_events")
+    given_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["person__full_name"]
+        verbose_name = "person who may start events"
+        verbose_name_plural = "people who may start events"
+
+    def __str__(self):
+        return self.person.display_name

@@ -23,7 +23,7 @@ class ReadOnlyAdmin(admin.ModelAdmin):
 @admin.register(CheckIn)
 class CheckInAdmin(ReadOnlyAdmin):
     list_display = ["checked_in_at", "person", "event", "method", "gate", "checked_in_by", "undone_at"]
-    list_filter = ["event", "method", "gate", ("undone_at", admin.EmptyFieldListFilter)]
+    list_filter = [("event", admin.RelatedOnlyFieldListFilter), "method", "gate", ("undone_at", admin.EmptyFieldListFilter)]
     search_fields = ["registration__person__full_name", "registration__person__student_id", "registration__pass_code"]
     list_select_related = ["registration__person", "event", "checked_in_by"]
     actions = ["undo_selected"]
@@ -48,6 +48,6 @@ class CheckInAdmin(ReadOnlyAdmin):
 @admin.register(ScanLog)
 class ScanLogAdmin(ReadOnlyAdmin):
     list_display = ["created_at", "event", "outcome", "raw_input", "gate", "scanned_by"]
-    list_filter = ["event", "outcome", "gate"]
+    list_filter = [("event", admin.RelatedOnlyFieldListFilter), "outcome", "gate"]
     search_fields = ["raw_input"]
     list_select_related = ["event", "scanned_by"]

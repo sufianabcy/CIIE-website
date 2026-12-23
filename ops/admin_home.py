@@ -1,6 +1,6 @@
-"""The admin home page as a task dashboard: one Create event button, what needs attention, quick actions,
+"""The admin home page as a task dashboard: one New event button, what needs attention, quick actions,
 recent events, then every table in a few task groups (with a quick search). Technical tables are for
-superusers only, under "Advanced".
+superusers only, under "Advanced". Events themselves are made and changed on the website's own pages.
 
 The look comes from templates/admin/base_site.html and static/css/admin.css (the frontend's), plus
 static/css/admin-layout.css for this page's layout.
@@ -16,7 +16,7 @@ from django.utils import timezone
 
 # Task groups: title, one-line description, tables ("app_label.ModelName") in order.
 GROUPS = [
-    ("Events", "Events, their registrations and results.", ["events.Event", "registrations.Registration", "results.Result", "checkin.CheckIn", "checkin.ScanLog"]),
+    ("Events", "Events, their registrations and results.", ["registrations.Registration", "results.Result", "checkin.CheckIn", "checkin.ScanLog"]),
     ("People", "Everyone's account: students, faculty and admins.", ["people.Person"]),
     ("Email", "The email queue: sent, waiting and failed.", ["mailer.OutboxEmail"]),
     ("Settings", "Portal switches and backups.", ["ops.SiteSettings", "ops.BackupRun"]),
@@ -39,8 +39,16 @@ def _key(app_label, model):
     return f"{app_label}.{model}"
 
 
-def _grouped(app_list, superuser):
-    models = {}
+def event_pages(user) -> list[tuple[str, str]]:
+    """The website's own pages about events: [(name, address)]. They come first in the group Events."""
+    pages = [("All events", reverse("manage"))]
+    if user.is_portal_admin:
+        pages += [("Kinds of event", reverse("event_kinds")), ("Who may start events", reverse("event_starters"))]
+    return pages
+
+
+def _grouped(app_list, user):
+    models, superuser = {}, user.is_superuser
     for app in app_list:
         for m in app["models"]:
             key = _key(app["app_label"], m["object_name"])
@@ -49,8 +57,10 @@ def _grouped(app_list, superuser):
     groups = []
     for title, note, keys in GROUPS:
         items = [models.pop(k) for k in keys if k in models and (superuser or k not in TECHNICAL)]
-        if items:
-            groups.append({"title": title, "note": note, "links": [(m["name"], m.get("admin_url"), m.get("add_url")) for m in items]})
+        links = [(name, url, None) for name, url in event_pages(user)] if title == "Events" else []
+        links += [(m["name"], m.get("admin_url"), m.get("add_url")) for m in items]
+        if links:
+            groups.append({"title": title, "note": note, "links": links})
     advanced = sorted(((m["name"], m.get("admin_url"), m.get("add_url")) for m in models.values()), key=lambda x: x[0]) if superuser else []
     return groups, advanced
 
@@ -75,6 +85,7 @@ def _age(dt, now):
 
 
 def home_context(request, app_list):
+    from access.rules import may_start_events
     from access.selectors import events_where
     from events.models import Event, EventKind
     from hackathon.models import FacultyRequest
@@ -91,13 +102,12 @@ def home_context(request, app_list):
         events.filter(ends_at__gte=now - timedelta(days=7)).order_by("starts_at").select_related("kind")
         .annotate(registered=Count("registrations", filter=Q(registrations__status=Registration.Status.CONFIRMED)))[:8]
     )
-    groups, advanced = _grouped(app_list, user.is_superuser)
+    groups, advanced = _grouped(app_list, user)
     hack_group = _hackathon_group(user, events.filter(kind=EventKind.HACKATHON).order_by("-starts_at"))
     if hack_group:
         groups.insert(2, hack_group)
 
-    can_add_event = user.has_perm("events.add_event") and user.is_portal_admin
-    add_url = reverse("admin:events_event_add")
+    can_add_event, add_url = may_start_events(user), reverse("event_new")
     attention = []
     if user.is_portal_admin:
         backup = BackupRun.objects.filter(ok=True).order_by("-started_at").first()
@@ -105,6 +115,7 @@ def home_context(request, app_list):
         stuck = OutboxEmail.objects.filter(status=OutboxEmail.Status.QUEUED, created_at__lt=now - STUCK_AFTER).count()
         week_end = now + timedelta(days=7)
         attention = [
+            {"label": "Events waiting for your yes", "value": Event.objects.waiting().count(), "url": reverse("manage"), "alert": True},
             {"label": "Faculty requests waiting", "value": FacultyRequest.objects.filter(status=FacultyRequest.Status.PENDING).count(),
              "url": reverse("faculty_requests"), "alert": True},
             {"label": "Emails failed or stuck", "value": failed + stuck,
@@ -112,7 +123,7 @@ def home_context(request, app_list):
             {"label": "Last good backup", "value": _age(backup.started_at if backup else None, now),
              "url": reverse("admin:ops_backuprun_changelist"), "alert": not backup or now - backup.started_at > timedelta(days=2)},
             {"label": "Events this week", "value": Event.objects.filter(starts_at__lt=week_end, ends_at__gte=now).count(),
-             "url": reverse("admin:events_event_changelist")},
+             "url": reverse("manage")},
         ]
         sent, limit = current_budget().sent_last_day, settings.MAIL_DAILY_CAP
         if sent >= limit - settings.MAIL_CODE_RESERVE:  # on a busy day: when they are used up, nobody new can get a code
@@ -136,13 +147,13 @@ def home_context(request, app_list):
         status_url = None
     return {
         "groups": groups, "advanced": advanced, "recent": recent, "actions": actions, "attention": attention,
-        "can_add_event": can_add_event, "add_event_url": add_url + "?kind=normal", "status_url": status_url,
+        "can_add_event": can_add_event, "add_event_url": add_url, "status_url": status_url,
     }
 
 
 def _may_open(request):
     """Admins, and organisers who may edit an event: they see the pages for that event only (access/backends.py)."""
-    return request.user.is_active and (request.user.is_staff or request.user.has_perm("events.change_event"))
+    return request.user.is_active and (request.user.is_staff or request.user.has_perm("results.view_result"))
 
 
 def _superuser_only(model_admin):

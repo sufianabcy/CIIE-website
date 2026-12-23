@@ -4,10 +4,9 @@ from django.contrib.auth.backends import BaseBackend
 
 from .selectors import events_where
 
-# The admin's pages for an event: its details and questions, who registered, who came, and its results.
+# The admin's pages about an event: who registered, who came, and its results.
 # Each of those pages lists only the events that this person may edit.
 EVENT_PAGES = frozenset({
-    "events.view_event", "events.change_event", "events.view_question", "events.add_question", "events.change_question",
     "registrations.view_registration", "checkin.view_checkin", "checkin.view_scanlog",
     "results.view_result", "results.add_result", "results.change_result",
 })

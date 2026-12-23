@@ -97,6 +97,18 @@
     });
   });
 
+  // The end of an event: two hours after its start, until someone picks another time.
+  document.querySelectorAll("[data-two-hours-after]").forEach(function (end) {
+    var start = document.getElementById(end.getAttribute("data-two-hours-after"));
+    var filledIn = "";
+    start.addEventListener("change", function () {
+      var at = new Date(start.value);
+      if (isNaN(at) || end.value !== filledIn) return;
+      at.setMinutes(at.getMinutes() + 120 - at.getTimezoneOffset());
+      end.value = filledIn = at.toISOString().slice(0, 16);
+    });
+  });
+
   // On a laptop, the first box of a short form is ready to type in. On a phone, the keys would cover half of the page.
   var shortForm = finePointer && document.querySelector("[data-short-form]");
   if (shortForm) {

@@ -10,7 +10,7 @@ has switched on for them (access/parts.py). Whether someone is a student or a fa
 
 from django.core.exceptions import PermissionDenied
 
-from .models import EventJob
+from .models import EventJob, EventStarter
 from .parts import ORGANISER_PARTS, RUN_EVENT, VOLUNTEER_PARTS
 
 ACTIONS = {RUN_EVENT, *ORGANISER_PARTS, *VOLUNTEER_PARTS}
@@ -21,6 +21,11 @@ GIVEN_WITH = {EventJob.Job.VOLUNTEER: "give_jobs", EventJob.Job.JUDGE: "add_judg
 
 def is_admin(person) -> bool:
     return bool(person.is_authenticated and person.is_portal_admin)
+
+
+def may_start_events(person) -> bool:
+    """Admins, and the people an admin put on the list."""
+    return is_admin(person) or (person.is_authenticated and EventStarter.objects.filter(person=person).exists())
 
 
 def check_known(action: str) -> None:

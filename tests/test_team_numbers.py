@@ -16,7 +16,6 @@ from openpyxl.styles import PatternFill
 
 from access.services import give_job
 from events.exports import build_export
-from events.models import Event
 from hackathon import services
 from hackathon.models import Round, Team, TeamMember
 from people.models import Person

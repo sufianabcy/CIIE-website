@@ -18,21 +18,31 @@ def test_dashboard_counts_what_needs_attention(client, admin_user, make_person, 
     OutboxEmail.objects.create(to_email="c@example.com", subject="x", text_body="x")  # just queued: not stuck
     make_event(title="This week", starts_at=timezone.now() + timedelta(days=2), ends_at=timezone.now() + timedelta(days=2, hours=3))
     make_event(title="Later", starts_at=timezone.now() + timedelta(days=30), ends_at=timezone.now() + timedelta(days=30, hours=3))
+    make_event(title="Asked", kind="pitching", status=Event.Status.DRAFT, asked_at=timezone.now(),
+               starts_at=timezone.now() + timedelta(days=40), ends_at=timezone.now() + timedelta(days=40, hours=3))
     client.force_login(admin_user)
     response = client.get(HOME)
     attention = {a["label"]: a["value"] for a in response.context["attention"]}
-    assert attention == {"Faculty requests waiting": 1, "Emails failed or stuck": 2, "Last good backup": "never", "Events this week": 1}
+    assert attention == {"Events waiting for your yes": 1, "Faculty requests waiting": 1, "Emails failed or stuck": 2, "Last good backup": "never",
+                         "Events this week": 1}
     body = response.content.decode()
-    assert "+ Create event" in body and "Create a hackathon" in body and "Find a person" in body and "SQL console" in body
-    assert "This week" in body and "Later" in body
+    assert "+ New event" in body and "Create a hackathon" in body and "Find a person" in body and "SQL console" in body
+    assert "This week" in body and "Later" in body and "Asked" in body and "Waiting for a yes" in body
 
 
 def test_empty_home_says_what_to_do_first(client, admin_user):
     client.force_login(admin_user)
     body = client.get(HOME).content.decode()
-    assert "No events yet." in body
-    empty_list = client.get(reverse("admin:events_event_changelist")).content.decode()
-    assert "No events yet." in empty_list and "?kind=hackathon" in empty_list
+    assert "No events yet." in body and f'href="{reverse("event_new")}"' in body
+
+
+def test_events_are_run_on_the_website_and_the_admin_leads_there(client, admin_user, organiser, event):
+    for person, pages in ((admin_user, ("manage", "event_kinds", "event_starters")), (organiser, ("manage",))):
+        client.force_login(person)
+        body = client.get(HOME).content.decode()
+        assert reverse("event_home", args=[event.slug]) in body
+        for name in ("manage", "event_kinds", "event_starters"):
+            assert (f'href="{reverse(name)}"' in body) == (name in pages), (person, name)
 
 
 def test_technical_tables_are_for_superusers_only(client, admin_user, superuser):
@@ -52,35 +62,3 @@ def test_organisers_see_their_events_without_admin_counts(client, organiser, eve
     response = client.get(HOME)
     assert response.context["attention"] == [] and not response.context["can_add_event"]
     assert event.title.encode() in response.content
-
-
-def test_creating_an_event_is_one_short_screen_then_the_details(client, admin_user):
-    client.force_login(admin_user)
-    add = client.get(reverse("admin:events_event_add") + "?kind=hackathon")
-    body = add.content.decode()
-    assert 'name="title"' in body and 'name="description"' not in body and 'name="slug"' not in body
-    assert 'value="hackathon" selected' in body or 'value="hackathon" checked' in body or "selected>Hackathon" in body
-    response = client.post(reverse("admin:events_event_add"), {
-        "title": "Code Sprint", "kind": "hackathon", "status": "draft",
-        "starts_at_0": "2026-12-20", "starts_at_1": "09:00", "ends_at_0": "2026-12-20", "ends_at_1": "18:00", "venue": "R&D",
-    })
-    event = Event.objects.get(title="Code Sprint")
-    assert response["Location"] == reverse("admin:events_event_change", args=[event.pk])
-    assert event.slug == "code-sprint" and event.is_hackathon
-    change = client.get(response["Location"]).content.decode()
-    assert "Open hackathon page" in change and reverse("hackathon_dashboard", args=[event.slug]) in change
-    assert "Save and continue editing" not in change and "Save and add another" not in change
-    assert "Run the door" not in change and "show_jury_to_students" in change
-
-
-def test_short_link_hint_shows_all_its_words(client, admin_user, event):
-    """Hints are printed as HTML, so a word in <angle brackets> would vanish from the page."""
-    client.force_login(admin_user)
-    change = client.get(reverse("admin:events_event_change", args=[event.pk])).content.decode()
-    assert "The last part of the event's web address, after /e/." in change and "/e/<" not in change
-
-
-def test_normal_event_form_has_no_hackathon_section(client, admin_user, event):
-    client.force_login(admin_user)
-    change = client.get(reverse("admin:events_event_change", args=[event.pk])).content.decode()
-    assert "show_jury_to_students" not in change and "Run the door" in change

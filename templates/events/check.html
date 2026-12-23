@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% comment %}The last page of a new event. decides: an admin looks at an event that waits for a yes. needs_a_yes: this organiser has to ask for one.{% endcomment %}
+{% block title %}{% if decides %}Yes or no?{% else %}All good?{% endif %} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  {% include "home/_back.html" %}
+  {% if not decides and not event.asked_at %}{% include "ui/steps.html" with now=4 of=4 %}{% endif %}
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{% if decides %}Yes or no?{% elif event.asked_at %}Waiting for a yes{% else %}All good?{% endif %}</h1>
+      <p>{% if decides %}{{ event.asked_by.display_name|default:"An organiser" }} wants to put this event on the website. Nobody else sees it before you say yes.
+        {% elif event.asked_at %}You asked on {{ event.asked_at|date:"D j M, g:i A" }}. An admin looks at it, and you get an email. Until then you can still change it.
+        {% elif needs_a_yes %}Look at it once more. Then ask an admin: a big event goes on the website when an admin says yes.
+        {% else %}Look at it once more. Nobody sees it before you publish it.{% endif %}</p>
+    </div>
+  </header>
+  {% if event.sent_back_note %}<div class="alert alert-warning"><strong>An admin wants this changed first:</strong> {{ event.sent_back_note }}</div>{% endif %}
+
+  <div class="form-card">
+    <ul class="answers">
+      {% for answer in answers %}
+      <li>
+        <span class="answer-mark{% if answer.warning %} is-warning{% endif %}">{% if answer.warning %}{% include "ui/icon.html" with name="warning" %}{% else %}{% include "ui/icon.html" with name="check-circle" %}{% endif %}</span>
+        <div>
+          <h2>{{ answer.title }}</h2>
+          {% for line in answer.lines %}{% if line %}<p>{{ line }}</p>{% endif %}{% endfor %}
+          {% if answer.warning %}<p class="answer-warning">{{ answer.warning }}</p>{% endif %}
+        </div>
+        <a class="btn btn-quiet btn-sm" href="{% url answer.page event.slug %}" aria-label="Change: {{ answer.title }}">Change</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if decides and event.description %}<div class="event-description mb-4">{{ event.description|linebreaks }}</div>{% endif %}
+    {% if not event.asked_at or decides %}
+    <form method="post" action="{% if needs_a_yes %}{% url 'event_ask' event.slug %}{% else %}{% url 'event_publish' event.slug %}{% endif %}">
+      {% csrf_token %}
+      <button class="btn btn-primary btn-lg w-100" type="submit">{% if decides %}Yes, put it on the website{% elif needs_a_yes %}Ask for a yes{% else %}Publish it{% endif %}</button>
+    </form>
+    {% endif %}
+    {% if not decides %}<a class="btn btn-quiet w-100 mt-2" href="{% url 'event_home' event.slug %}">{% if event.asked_at %}Go to the event{% else %}Not yet, keep it as a draft{% endif %}</a>{% endif %}
+  </div>
+
+  {% if decides %}
+  <form class="form-card mt-4" method="post" action="{% url 'event_send_back' event.slug %}" novalidate data-validate>
+    {% csrf_token %}
+    <h2 class="heading-5">Not yet?</h2>
+    {% include "ui/field.html" with field=send_back.note %}
+    <button class="btn btn-quiet w-100" type="submit">Send it back with this note</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

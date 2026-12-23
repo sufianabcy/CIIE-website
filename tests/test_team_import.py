@@ -5,7 +5,6 @@ from django.db import IntegrityError, transaction
 from django.urls import reverse
 from openpyxl import Workbook, load_workbook
 
-from events.models import Event
 from hackathon.models import FieldDefinition, ImportMapping, ImportUpload, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration

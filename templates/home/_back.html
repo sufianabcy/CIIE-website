@@ -1,0 +1,2 @@
+{% comment %}From one of an event's pages for organisers back to the one that shows them all: home/event.html{% endcomment %}
+<a class="back-link" href="{% url 'event_home' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}{{ event.title }}</a>

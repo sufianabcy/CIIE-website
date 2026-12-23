@@ -1,0 +1,2 @@
+{% comment %}Where an event is, as a small tag. stage: Event.stage.{% endcomment %}
+<span class="tag{% if stage == 'open' %} tag-green{% elif stage == 'waiting' %} tag-amber{% elif stage == 'listed' or stage == 'closed' %} tag-blue{% elif stage == 'cancelled' %} tag-red{% endif %}">{{ stage.label }}</span>

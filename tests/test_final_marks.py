@@ -13,7 +13,6 @@ from openpyxl import load_workbook
 
 from access.services import change_job, give_job
 from events.exports import build_export
-from events.models import Event
 from tests.marking import typed_marks
 from hackathon import rubric_file, services
 from hackathon.models import Room, Round, RoundOutcome, Team, TeamMember

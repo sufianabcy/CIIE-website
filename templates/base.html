@@ -1,4 +1,4 @@
-{% load static %}<!doctype html>
+{% load static ui %}<!doctype html>
 <html lang="en" data-bs-theme="light"{% block html_attrs %}{% endblock %}>
 <head>
   <meta charset="utf-8">
@@ -45,7 +45,7 @@
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="scroll-progress" data-progress aria-hidden="true"></div>
   {% if site.banner_text %}<div class="site-banner" role="status">{{ site.banner_text }}</div>{% endif %}
-  {% with page=request.resolver_match.url_name %}
+  {% with page=request.resolver_match.url_name runs=request.path|is_under:"/manage/ /events/new/ /events/kinds/ /events/starters/" %}
   {% block navbar %}
   <header class="site-header">
     <nav class="nav-bar" aria-label="Main">
@@ -60,7 +60,7 @@
         {% if user.is_authenticated %}
           <li><a href="{% url 'my_events' %}" {% if page == 'my_events' or page == 'pass' or page == 'my_hackathon' or page == 'hackathon_judge_event' or page == 'hackathon_mark' or page == 'hackathon_volunteer_today' or page == 'hackathon_mentor_event' or page == 'attendance_take' %}aria-current="page"{% endif %}>My events</a></li>
           {% if work.runs_events %}
-            <li><a href="{% url 'manage' %}" {% if page == 'manage' or page == 'event_report' or page == 'event_people' or page == 'hackathon_dashboard' %}aria-current="page"{% endif %} data-testid="menu-run-events">Run events</a></li>
+            <li><a href="{% url 'manage' %}" {% if runs %}aria-current="page"{% endif %} data-testid="menu-run-events">Run events</a></li>
           {% endif %}
         {% endif %}
       </ul>
@@ -106,7 +106,7 @@
       <li style="--i:3"><a href="{% url 'home' %}#faq">FAQ {% include "ui/icon.html" with name="arrow-right" %}</a></li>
       {% if user.is_authenticated %}
         <li style="--i:4"><a href="{% url 'my_events' %}" {% if page == 'my_events' %}aria-current="page"{% endif %}>My events {% include "ui/icon.html" with name="arrow-right" %}</a></li>
-        {% if work.runs_events %}<li style="--i:5"><a href="{% url 'manage' %}" {% if page == 'manage' %}aria-current="page"{% endif %}>Run events {% include "ui/icon.html" with name="arrow-right" %}</a></li>{% endif %}
+        {% if work.runs_events %}<li style="--i:5"><a href="{% url 'manage' %}" {% if runs %}aria-current="page"{% endif %}>Run events {% include "ui/icon.html" with name="arrow-right" %}</a></li>{% endif %}
       {% endif %}
     </ul>
     <ul class="menu-small">

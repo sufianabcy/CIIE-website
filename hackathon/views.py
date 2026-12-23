@@ -18,6 +18,7 @@ from access.models import EventJob
 from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, events_where
 from access.services import give_job
+from events.models import Event
 from people.finder import find
 from people.navigation import next_page
 from registrations.models import Registration
@@ -46,7 +47,7 @@ def _download(filename, content):
 def dashboard(request, slug):
     event = event_for(request.user, slug)
     if not event.is_hackathon:
-        raise Http404
+        return redirect("event_home", slug)
     rounds = list(Round.objects.filter(event=event).prefetch_related("criteria"))
     rooms = list(Room.objects.filter(event=event).annotate(team_count=Count("teams")))
     allocations = (
@@ -565,6 +566,7 @@ def _own_registration(request, slug) -> Registration:
     """The place that whoever is asking has at this event, if it is one with teams."""
     return get_object_or_404(
         Registration.objects.select_related("event", "person"),
+        ~Q(event__status=Event.Status.DRAFT),
         event__slug=slug, event__blocks__contains=["teams"], person=request.user, status=Registration.Status.CONFIRMED,
     )
 
@@ -782,7 +784,6 @@ def add_faculty(request, slug):
 
 
 def _invite_event(request, slug):
-    from events.models import Event
 
     event = get_object_or_404(Event, slug=slug)
     if is_admin(request.user) or (event.has("teams") and can(request.user, "email_people", event)):
@@ -820,6 +821,9 @@ def invites(request, slug):
     status = _invite_status(event)
     if request.method == "POST":
         action = request.POST.get("action")
+        if event.is_draft:
+            messages.error(request, "The event isn't on the website yet, so nobody hears of it.")
+            return redirect("hackathon_invites", slug)
         if not request.POST.get("confirm"):
             messages.error(request, "Tick the box to confirm before sending.")
             return redirect("hackathon_invites", slug)

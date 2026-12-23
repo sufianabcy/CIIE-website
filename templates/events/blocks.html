@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% comment %}What one event has: a switch for each block. kind: the kind whose blocks are shown, or that the event has.{% endcomment %}
+{% block title %}What it has · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  {% include "home/_back.html" %}
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">What it has</h1>
+      <p>Each switch is one thing this event can have. What you switch off is only hidden: it comes back when you switch it on again.</p>
+    </div>
+  </header>
+  <form class="form-card" method="post" novalidate>
+    {% csrf_token %}<input type="hidden" name="kind" value="{{ kind.slug }}">
+    {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+    <div class="field">
+      <div class="form-label">Kind of event: <strong>{{ kind.name }}</strong></div>
+      <div class="d-flex flex-wrap gap-2">{% for other in kinds %}{% if other != kind %}<a class="btn btn-quiet btn-sm" href="?kind={{ other.slug }}">Make it: {{ other.name }}</a>{% endif %}{% endfor %}</div>
+      <div class="form-text">{% if is_new_set %}<strong>The switches are set for this kind. Press Save to keep them.</strong>{% else %}Another kind sets the switches below. Nothing changes until you press Save.{% endif %}</div>
+    </div>
+    <fieldset class="switches"><legend>Who can come</legend>{% include "ui/switch.html" with field=form.kl_only %}</fieldset>
+    <fieldset class="switches"><legend>What it has</legend>{% for field in form.switches %}{% include "ui/switch.html" %}{% endfor %}</fieldset>
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  </form>
+</div>
+{% endblock %}

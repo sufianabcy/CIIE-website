@@ -2,7 +2,7 @@
 {% block title %}{{ title }} import · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'hackathon_dashboard' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}{{ event.title }}</a>
+{% include "home/_back.html" %}
 <header class="tool-head">
   <div>
     <span class="eyebrow">{{ title }} import · {{ item.filename }}</span>
@@ -104,7 +104,8 @@
         {% if replace_keep %}<div class="mt-2"><strong>Kept anyway:</strong><ul class="mb-0">{% for name, why in replace_keep %}<li>{{ name }}: {{ why }}</li>{% endfor %}</ul></div>{% endif %}
       </div>
       {% endif %}
-      {% if new_people %}<label class="d-flex gap-2 align-items-center mt-3"><input type="checkbox" name="email_new" value="1" checked class="form-check-input"> Email the {{ new_people }} {{ new_people|pluralize:"person,people" }} new to this event that they've been added</label>{% endif %}
+      {% if new_people and event.is_draft %}<p class="mt-3 mb-0">The event isn't on the website yet, so the {{ new_people }} new {{ new_people|pluralize:"person doesn't,people don't" }} get an email now.</p>
+      {% elif new_people %}<label class="d-flex gap-2 align-items-center mt-3"><input type="checkbox" name="email_new" value="1" checked class="form-check-input"> Email the {{ new_people }} {{ new_people|pluralize:"person,people" }} new to this event that they've been added</label>{% endif %}
     </section>
     {% endif %}
 

@@ -1,22 +1,22 @@
 """The cards at the top of My events: one for each thing that someone's jobs at events ask of them."""
 
 from dataclasses import dataclass
-from datetime import timedelta
 
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.formats import date_format
 
 from access.models import EventJob
+from access.rules import is_admin
 from access.selectors import events_where
 from events.models import Event
 from events.selectors import with_counts
 from hackathon.selectors import JudgedRound, open_sessions, rounds_to_judge, teams_to_mentor
 
+from .words import is_on, moment
+
 EVENTS_SHOWN = 3  # of the ones someone runs; the others are on Run events
 CLASSROOMS_SHOWN = 3  # with an attendance link that works now; when there are more, one card opens the list of them
 TEAMS_NAMED = 3  # when a mentor has more, the card only says how many
-SOON = timedelta(hours=2)
 NO_TEAMS = "The organisers still have to give you teams."
 
 
@@ -40,7 +40,7 @@ class Card:
 
 def cards_for(person) -> list[Card]:
     """What waits for them now comes first, then the rest by the day of the event."""
-    cards = _run_events(person)
+    cards = _say_yes(person) + _run_events(person)
     jobs = person.jobs.current().exclude(event__status=Event.Status.CANCELLED).select_related("event").prefetch_related("rooms")
     for job in jobs:
         if job.job == EventJob.Job.JUDGE:
@@ -57,7 +57,7 @@ def cards_for(person) -> list[Card]:
 
 def _give_marks(job) -> list[Card]:
     event, rounds = job.event, rounds_to_judge(job)
-    card = Card("Give marks", event, "star-four", reverse("hackathon_judge_event", args=[event.slug]), "See my teams", _when(event.starts_at))
+    card = Card("Give marks", event, "star-four", reverse("hackathon_judge_event", args=[event.slug]), "See my teams", moment(event.starts_at))
     if not rounds:
         card.note = NO_TEAMS
         return [] if event.is_over else [card]
@@ -65,11 +65,11 @@ def _give_marks(job) -> list[Card]:
     card.note = " · ".join([shown.round.name, *shown.rooms])
     card.done, card.total, card.counted = shown.done, len(shown.assignments), "teams marked"
     if shown.round.state == "open":
-        card.state = f"Open until {_when(shown.round.closes_at)}" if shown.round.closes_at else "Open now"
+        card.state = f"Open until {moment(shown.round.closes_at)}" if shown.round.closes_at else "Open now"
         if not shown.finished:
             card.now, card.button = True, "Give marks"
     elif shown.round.state == "upcoming":
-        card.state = f"Opens {_when(shown.round.opens_at)}"
+        card.state = f"Opens {moment(shown.round.opens_at)}"
     else:
         card.state = "Closed" if shown.round.state == "closed" else "Not open yet"
         card.over = event.is_over
@@ -89,7 +89,7 @@ def _round_to_show(rounds) -> JudgedRound:
 def _look_after_rooms(job) -> list[Card]:
     event, today = job.event, reverse("hackathon_volunteer_today", args=[job.event.slug])
     rooms = ", ".join(room.name for room in job.rooms.all())
-    card = Card("Look after my rooms", event, "door", today, "Open my rooms", _when(event.starts_at),
+    card = Card("Look after my rooms", event, "door", today, "Open my rooms", moment(event.starts_at),
                 note=rooms or "An organiser still has to give you rooms.", over=event.is_over)
     sessions = open_sessions(job.person, event)
     if len(sessions) > CLASSROOMS_SHOWN:
@@ -99,15 +99,15 @@ def _look_after_rooms(job) -> list[Card]:
 
 def _take_attendance(session) -> Card:
     return Card("Take attendance", session.event, "clipboard", reverse("attendance_take", args=[session.token]), "Take attendance",
-                f"Open until {_when(session.expires_at)}", note=f"{session.room.name} · {session.name}", now=True)
+                f"Open until {moment(session.expires_at)}", note=f"{session.room.name} · {session.name}", now=True)
 
 
 def _tick_names(job) -> list[Card]:
     if not job.allows("take_attendance"):
         return []
     event = with_counts(Event.objects).get(pk=job.event_id)
-    return [Card("Tick names", event, "clipboard", reverse("door", args=[event.slug]), "Tick names", _when(event.starts_at), note=event.venue,
-                 now=_is_on(event), done=event.checked_in, total=event.registered, counted="are here")]
+    return [Card("Tick names", event, "clipboard", reverse("door", args=[event.slug]), "Tick names", moment(event.starts_at), note=event.venue,
+                 now=is_on(event), done=event.checked_in, total=event.registered, counted="are here")]
 
 
 # --- Mentors ----------------------------------------------------------------------------------------
@@ -119,33 +119,34 @@ def _mentor_teams(job) -> list[Card]:
         return []
     note = ", ".join(teams) if len(teams) <= TEAMS_NAMED else f"{len(teams)} teams"
     return [Card("Mentor my teams", event, "users", reverse("hackathon_mentor_event", args=[event.slug]), "Open my teams",
-                 _when(event.starts_at), note=note or NO_TEAMS, over=event.is_over)]
+                 moment(event.starts_at), note=note or NO_TEAMS, over=event.is_over)]
 
 
 # --- Organisers and admins --------------------------------------------------------------------------
 
 
+def _say_yes(person) -> list[Card]:
+    """For admins: the events that wait for a yes."""
+    if not is_admin(person):
+        return []
+    return [Card("Say yes or no", event, "question", reverse("event_check", args=[event.slug]), "Look at it", moment(event.starts_at),
+                 note=f"{event.asked_by.display_name if event.asked_by else 'An organiser'} asked {moment(event.asked_at)}", now=True)
+            for event in Event.objects.waiting().select_related("asked_by")]
+
+
 def _run_events(person) -> list[Card]:
     """The next events they run. An admin runs all of them, without having a job there."""
     ahead = events_where(person).filter(ends_at__gte=timezone.now()).exclude(status=Event.Status.CANCELLED).order_by("starts_at")
-    cards = []
-    for event in with_counts(ahead)[:EVENTS_SHOWN]:
-        url = reverse("hackathon_dashboard", args=[event.slug]) if event.is_hackathon else f"{reverse('manage')}#event-{event.slug}"
-        draft = "Draft, not on the website yet · " if event.status == Event.Status.DRAFT else ""
-        cards.append(Card("Run the event", event, "gear", url, "Open", _when(event.starts_at), note=f"{draft}{event.registered} signed up", now=_is_on(event)))
-    return cards
+    if is_admin(person):
+        ahead = ahead.filter(asked_at=None)  # the ones that wait have a card of their own
+    return [Card("Run the event", event, "gear", reverse("event_home", args=[event.slug]), "Open", moment(event.starts_at),
+                 note=f"{_not_out_yet(event)}{event.registered} signed up", now=is_on(event) or bool(event.sent_back_note))
+            for event in with_counts(ahead)[:EVENTS_SHOWN]]
 
 
-# --- Words for days and times -----------------------------------------------------------------------
-
-
-def _is_on(event) -> bool:
-    """It is going on, or about to start."""
-    return not event.is_over and event.starts_at <= timezone.now() + SOON
-
-
-def _when(moment) -> str:
-    """"today, 5:30 PM", or with the date when it is another day."""
-    local, today = timezone.localtime(moment), timezone.localdate()
-    day = {today: "today", today + timedelta(days=1): "tomorrow"}.get(local.date()) or date_format(local, "D j M")
-    return f"{day}, {date_format(local, 'g:i A')}"
+def _not_out_yet(event) -> str:
+    if not event.is_draft:
+        return ""
+    if event.asked_at:
+        return "Waiting for an admin's yes · "
+    return "An admin wants something changed first · " if event.sent_back_note else "Draft, not on the website yet · "

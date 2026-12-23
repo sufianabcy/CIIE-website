@@ -128,9 +128,3 @@ a.home-panel.status-row:hover { background: var(--darkened-bg); }
   .admin-home .admin-search { max-width: none; }
 }
 
-/* ---------- Event form ---------- */
-.event-form-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
-.event-form-links a { padding: 7px 14px; border: 1px solid var(--hairline-color); border-radius: 999px; background: var(--kl-surface); font-size: 13px; font-weight: 600; text-decoration: none; }
-.event-form-links a:hover { background: var(--darkened-bg); }
-.event-form-links a.primary { background: var(--button-bg); color: var(--button-fg); border-color: transparent; }
-.event-form-links a.primary:hover { background: var(--button-hover-bg); }

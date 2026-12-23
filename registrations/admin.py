@@ -9,7 +9,7 @@ from .services import RegistrationError, cancel
 @admin.register(Registration)
 class RegistrationAdmin(admin.ModelAdmin):
     list_display = ["person", "event", "status", "source", "pass_code_display", "created_at", "checked_in"]
-    list_filter = ["event", "status", "source"]
+    list_filter = [("event", admin.RelatedOnlyFieldListFilter), "status", "source"]
     search_fields = ["person__full_name", "person__email", "person__student_id", "person__phone", "pass_code"]
     list_select_related = ["person", "event"]
     readonly_fields = [

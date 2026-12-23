@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{% if is_new %}Add a kind{% else %}{{ form.instance.name }}{% endif %} · Kinds of event{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'event_kinds' %}">{% include "ui/icon.html" with name="arrow-left" %}Kinds of event</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <h1 class="heading-3">{% if is_new %}Add a kind{% else %}{{ form.instance.name }}{% endif %}</h1>
+      <p>New events of this kind start with what you switch on here.</p>
+    </div>
+  </header>
+  <form class="form-card" method="post" novalidate data-validate>
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+    {% include "ui/field.html" with field=form.name %}
+    {% include "ui/field.html" with field=form.summary %}
+    <fieldset class="switches"><legend>Who can come</legend>{% include "ui/switch.html" with field=form.kl_only %}</fieldset>
+    <fieldset class="switches"><legend>What it has</legend>{% for field in form.switches %}{% include "ui/switch.html" %}{% endfor %}</fieldset>
+    <fieldset class="switches"><legend>This kind</legend>{% include "ui/switch.html" with field=form.is_offered %}</fieldset>
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  </form>
+</div>
+{% endblock %}

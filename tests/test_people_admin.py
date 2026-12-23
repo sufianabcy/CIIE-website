@@ -178,7 +178,6 @@ def test_a_race_at_save_time_becomes_a_message(client, admin_user, monkeypatch):
 
 
 def test_portal_forms_turn_clashes_into_form_errors(client, admin_user, make_person, make_event):
-    from events.models import Event
     from hackathon.models import Room, Team
     from registrations.services import register
 

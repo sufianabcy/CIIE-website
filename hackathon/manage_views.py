@@ -24,6 +24,7 @@ from access.models import EventJob
 from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, own_password_only
 from access.services import change_job, give_job, remove_job
+from events.fields import MomentInput
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
 from registrations.models import Registration
@@ -747,9 +748,9 @@ class RoundForm(forms.ModelForm):
         fields = ["name", "position", "opens_at", "closes_at", "release_marks_at", "focus", "suggested_questions",
                   "total_marks", "weight", "min_total", "key_criterion", "key_min_band", "allow_override"]
         widgets = {
-            "opens_at": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
-            "closes_at": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
-            "release_marks_at": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+            "opens_at": MomentInput,
+            "closes_at": MomentInput,
+            "release_marks_at": MomentInput,
             "focus": forms.Textarea(attrs={"rows": 2}),
             "suggested_questions": forms.Textarea(attrs={"rows": 3}),
         }

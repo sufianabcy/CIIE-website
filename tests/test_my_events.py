@@ -221,12 +221,12 @@ def test_organisers_and_admins_see_the_next_events_they_run(client, on, make_eve
     Event.objects.filter(pk=in_days[2].pk).update(status=Event.Status.DRAFT)
     assert said(organiser) == [("Run the event", "Going on", True), ("Run the event", "In 2 days", False), ("Run the event", "In 3 days", False)]
     first, draft, normal = cards_for(organiser)
-    assert (first.url, first.note) == (reverse("hackathon_dashboard", args=[going_on.slug]), "1 signed up")
+    assert (first.url, first.note) == (reverse("event_home", args=[going_on.slug]), "1 signed up")
     assert draft.note == "Draft, not on the website yet · 0 signed up"
     client.force_login(organiser)
     page = client.get(reverse("my_events")).content.decode()
-    assert f'href="{reverse("manage")}#event-{normal.event.slug}"' in page and "All the events you run" in page
-    assert f'id="event-{normal.event.slug}"' in client.get(reverse("manage")).content.decode()
+    assert reverse("event_home", args=[normal.event.slug]) in page and "All the events you run" in page
+    assert reverse("event_new") not in page  # only admins, and whoever is on the list, start events
     assert {title for _, title, _ in said(admin_user)} == {"Going on", others.title, "In 2 days"}  # every event, without a job there
     # A day without events still leads to the ones behind them.
     Event.objects.update(starts_at=now - timedelta(days=3), ends_at=now - timedelta(days=2))

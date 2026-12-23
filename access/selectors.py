@@ -1,7 +1,5 @@
 """Which events someone has work at, which parts of the site that opens for them, and whose password is theirs alone."""
 
-from collections import defaultdict
-
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -11,7 +9,7 @@ from people.models import Person
 
 from .models import EventJob
 from .parts import FOLLOWS, RUN_EVENT, VOLUNTEER_PARTS
-from .rules import Rights, check_known, is_admin, must
+from .rules import check_known, is_admin, may_start_events, must
 
 
 def events_where(person, action: str = RUN_EVENT):
@@ -39,17 +37,6 @@ def event_for(person, slug: str, action: str = RUN_EVENT, block: str = "") -> Ev
     return event
 
 
-def with_rights(person, events) -> list[Event]:
-    """These events, each with .can: what this person may do there. One look at the jobs, however many events there are."""
-    events = list(events)
-    jobs = defaultdict(list)
-    for row in person.jobs.current().filter(event__in=events):
-        jobs[row.event_id].append(row)
-    for event in events:
-        event.can = Rights(person, event, jobs[event.pk])
-    return events
-
-
 def own_password_only(people, by) -> dict[int, str]:
     """{person id: why} for those of these people who don't get a new password from this person.
 
@@ -74,5 +61,6 @@ class Work:
     def __init__(self, person):
         admin = is_admin(person)
         organises = list(person.jobs.current().organisers().values_list("parts", flat=True)) if person.is_authenticated else []
-        self.runs_events = admin or bool(organises)
+        self.starts_events = may_start_events(person)
+        self.runs_events = self.starts_events or bool(organises)
         self.edits_events = admin or any("edit_event" in parts for parts in organises)

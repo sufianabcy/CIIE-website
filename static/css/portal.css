@@ -618,8 +618,8 @@ main#main.main-flush { padding-top: 0; }
 .stat-card .stat-label { font-size: 14px; line-height: 20px; color: var(--muted); }
 .step-num { width: 32px; height: 32px; border-radius: var(--r-full); display: inline-grid; place-items: center; background: var(--invert-bg); color: var(--invert-text); font-size: 14px; font-weight: 600; flex: none; }
 .link-row { display: flex; flex-wrap: wrap; gap: var(--s-75); }
-.link-row a { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r-full); border: 1px solid var(--line); font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-2); text-decoration: none; background: var(--surface); transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
-.link-row a:hover { background: var(--surface-2); border-color: var(--line-strong); color: var(--text); }
+.link-row a, .link-row button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r-full); border: 1px solid var(--line); font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-2); text-decoration: none; background: var(--surface); transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
+.link-row a:hover, .link-row button:hover { background: var(--surface-2); border-color: var(--line-strong); color: var(--text); }
 .link-row a .icon { width: 14px; height: 14px; vertical-align: 0; }
 .prose { font-size: 17px; line-height: 28px; color: var(--text-2); }
 .prose h2 { font-size: 24px; line-height: 32px; margin-top: var(--s-500); margin-bottom: var(--s-100); }
@@ -1106,22 +1106,6 @@ a.stat-card:hover { border-color: var(--line-strong); }
 .choice input { width: 18px; height: 18px; margin: 0; accent-color: var(--blue); flex: none; }
 .choice:has(input:checked) { border-color: var(--blue); background: rgba(193, 18, 31, .08); }
 .choice:has(input:focus-visible) { box-shadow: 0 0 0 4px var(--focus); }
-
-/* Run events list */
-.run-list { display: grid; gap: var(--s-200); }
-.run-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-3xl); padding: var(--s-300); display: grid; gap: var(--s-300); }
-.run-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-200) var(--s-300); }
-.run-title { flex: 1 1 240px; min-width: 0; }
-.run-title h2 a { color: var(--text); text-decoration: none; }
-.run-title h2 a:hover { text-decoration: underline; }
-.run-title .tags:empty { display: none; }
-.run-nums { display: flex; gap: var(--s-100); margin: 0; }
-.run-nums > div { min-width: 112px; padding: 10px 16px; border-radius: var(--r-2xl); background: var(--surface-2); }
-.run-nums dt { font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.run-nums dd { margin: 2px 0 0; font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.run-links { display: grid; gap: var(--s-200); padding-top: var(--s-200); border-top: 1px dashed var(--line-strong); }
-@media (min-width: 992px) { .run-links { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.run-k { font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
 
 /* Door scanner */
 body.door main#main { padding-top: calc(var(--nav-h) + 40px); }

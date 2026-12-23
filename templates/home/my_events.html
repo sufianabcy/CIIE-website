@@ -11,7 +11,12 @@
 {% if cards or work.runs_events %}
 <section class="mb-5" aria-label="What you do at events" data-testid="my-jobs">
   {% if cards %}<div class="job-cards">{% for card in cards %}{% include "home/_card.html" %}{% endfor %}</div>{% endif %}
-  {% if work.runs_events %}<a class="btn btn-quiet mt-3" href="{% url 'manage' %}">All the events you run</a>{% endif %}
+  {% if work.runs_events %}
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <a class="btn btn-quiet" href="{% url 'manage' %}">All the events you run</a>
+    {% if work.starts_events %}<a class="btn btn-quiet" href="{% url 'event_new' %}">{% include "ui/icon.html" with name="plus" %}Make an event</a>{% endif %}
+  </div>
+  {% endif %}
 </section>
 {% endif %}
 
@@ -67,8 +72,10 @@
       <li class="reg-row">
         <span><span class="r-title">{{ r.event.title }}</span><br><span class="caption-2 text-secondary">{{ r.event.starts_at|date:"j M Y" }}</span></span>
         <span class="d-flex align-items-center gap-2">
-          {% if r.is_confirmed %}{% include "registrations/_home_button.html" with registration=r look="btn-quiet btn-sm" %}{% endif %}
-          {% if not r.is_confirmed %}<span class="tag">Cancelled</span>{% elif r.active_checkin %}<span class="tag tag-blue">Attended</span>{% else %}<span class="tag">Registered</span>{% endif %}
+          {% if r.event.status == "cancelled" %}<span class="tag">Event cancelled</span>
+          {% elif not r.is_confirmed %}<span class="tag">Cancelled</span>
+          {% else %}{% include "registrations/_home_button.html" with registration=r look="btn-quiet btn-sm" %}
+          {% if r.active_checkin %}<span class="tag tag-blue">Attended</span>{% else %}<span class="tag">Registered</span>{% endif %}{% endif %}
         </span>
       </li>
     {% endfor %}

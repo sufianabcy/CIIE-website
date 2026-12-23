@@ -96,7 +96,6 @@ def test_rubric_locks_once_marks_exist_and_only_an_admin_unlocks(client, setup, 
 
 
 def test_copy_rubric_from_another_hackathon(setup, make_event):
-    from events.models import Event
 
     source = setup["event"]
     settings_row = rubric.settings_for(source)

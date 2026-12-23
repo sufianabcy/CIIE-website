@@ -2,7 +2,7 @@
 {% block title %}Report: {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'manage' %}">{% include "ui/icon.html" with name="arrow-left" %}Run events</a>
+{% include "home/_back.html" %}
 <header class="tool-head">
   <div>
     <span class="eyebrow">Event report</span>
@@ -10,7 +10,7 @@
     <p>Counts come from check-ins, never typed in. Status: <strong class="text-body">{{ event.get_report_status_display }}</strong>{% if event.is_practice %} <span class="tag tag-blue ms-1">practice event, keep out of reports</span>{% endif %}</p>
   </div>
   <div class="tool-actions">
-    <a class="btn btn-quiet btn-sm" href="{% url 'admin:events_event_change' event.pk %}">{% include "ui/icon.html" with name="gear" %}Edit report fields</a>
+    <a class="btn btn-quiet btn-sm" href="{% url 'event_report_details' event.slug %}">{% include "ui/icon.html" with name="gear" %}Change what it says</a>
     {% if event.has_one_list %}<a class="btn btn-quiet btn-sm" href="{% url 'door_counts' event.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>{% endif %}
   </div>
 </header>
@@ -19,7 +19,7 @@
   <div class="stat-card stat-blue"><div class="stat-value">{{ numbers.attended }}</div><div class="stat-label">attended</div></div>
   <div class="stat-card"><div class="stat-value">{{ numbers.kl_attended }}</div><div class="stat-label">KL students attended</div></div>
   <div class="stat-card"><div class="stat-value">{{ numbers.registered_online }}</div><div class="stat-label">registered online</div></div>
-  <div class="stat-card"><div class="stat-value">{{ numbers.results_published }}</div><div class="stat-label">results published</div></div>
+  {% if "winners" in event.blocks %}<div class="stat-card"><div class="stat-value">{{ numbers.results_published }}</div><div class="stat-label">results published</div></div>{% endif %}
 </div>
 
 <div class="row g-4">
@@ -28,7 +28,7 @@
       <h2 class="panel-title">{% if missing %}{% include "ui/icon.html" with name="warning" %}Still missing{% else %}{% include "ui/icon.html" with name="check-circle" %}Nothing missing{% endif %}</h2>
       {% if missing %}
         <ul class="missing-list">{% for m in missing %}<li>{{ m }}</li>{% endfor %}</ul>
-        <a class="btn btn-primary btn-sm mt-3" href="{% url 'admin:events_event_change' event.pk %}">Fill in report fields</a>
+        <a class="btn btn-primary btn-sm mt-3" href="{% url 'event_report_details' event.slug %}">Fill it in</a>
       {% else %}
         <p class="text-secondary mb-0">Every field the report needs is filled in.</p>
       {% endif %}
@@ -47,11 +47,11 @@
         <tr><th>Student lead</th><td>{{ event.student_lead_name|default:"-" }} {% if event.student_lead_id %}({{ event.student_lead_id }}){% endif %}</td></tr>
         <tr><th>Registered online</th><td>{{ numbers.registered_online }}</td></tr>
         <tr><th>Attended</th><td>{{ numbers.attended }} (KL students: {{ numbers.kl_attended }})</td></tr>
-        <tr><th>How they were checked in</th><td>Scans {{ numbers.scanned }}, search {{ numbers.found_by_search }}, walk-ins {{ numbers.walk_ins }}, manual adds {{ numbers.manual_adds }}, outage backfill {{ numbers.backfilled }}</td></tr>
-        <tr><th>Results published</th><td>{{ numbers.results_published }}</td></tr>
+        <tr><th>How they were checked in</th><td>{% if "pass" in event.blocks %}Scans {{ numbers.scanned }}, search{% else %}Found by name{% endif %} {{ numbers.found_by_search }}, walk-ins {{ numbers.walk_ins }}, manual adds {{ numbers.manual_adds }}, outage backfill {{ numbers.backfilled }}</td></tr>
+        {% if "winners" in event.blocks %}<tr><th>Results published</th><td>{{ numbers.results_published }}</td></tr>{% endif %}
       </table>
     </div>
-    <p class="caption-2 text-secondary mt-3">A scan proves a pass was shown, not that its owner attended, so the report calls them scans.</p>
+    {% if "pass" in event.blocks %}<p class="caption-2 text-secondary mt-3">A scan proves a pass was shown, not that its owner attended, so the report calls them scans.</p>{% endif %}
   </div>
 </div>
 {% endblock %}

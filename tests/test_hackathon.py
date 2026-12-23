@@ -95,7 +95,7 @@ def setup(hack, make_person):
 def test_events_are_normal_by_default_and_hackathon_pages_need_a_hackathon(client, event, admin_user):
     assert event.kind_id == EventKind.NORMAL and not event.is_hackathon
     client.force_login(admin_user)
-    assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 404
+    assert client.get(reverse("hackathon_dashboard", args=[event.slug]))["Location"] == reverse("event_home", args=[event.slug])
     assert client.get(reverse("event_export", args=[event.slug, "marks"])).status_code == 404
 
 
@@ -806,11 +806,10 @@ def test_hackathons_have_no_door(client, hack, admin_user, make_person):
     assert client.post(reverse("door_scan", args=[hack.slug]), {"q": reg.pass_code}).status_code == 404
     for kind in ("attendance", "attendance-handoff"):
         assert client.get(reverse("event_export", args=[hack.slug, kind])).status_code == 404
-    manage = client.get(reverse("manage")).content.decode()
-    assert reverse("door", args=[hack.slug]) not in manage and reverse("door_list", args=[hack.slug]) not in manage
-    assert reverse("event_export", args=[hack.slug, "attendance"]) not in manage
-    admin_page = client.get(reverse("admin:events_event_change", args=[hack.pk])).content.decode()
-    assert reverse("event_people", args=[hack.slug]) in admin_page and reverse("door", args=[hack.slug]) not in admin_page
+    home = client.get(reverse("event_home", args=[hack.slug])).content.decode()
+    assert reverse("event_people", args=[hack.slug]) in home
+    assert reverse("door", args=[hack.slug]) not in home and reverse("door_list", args=[hack.slug]) not in home
+    assert reverse("event_export", args=[hack.slug, "attendance"]) not in home
     registrations = sheet(build_export(hack, "registrations", admin_user)[1], "Registrations")
     assert registrations[0][0] == "Registration ID"
 
@@ -831,8 +830,7 @@ def test_normal_events_keep_passes_and_the_door(client, event, admin_user, make_
     for name in ("door", "door_walk_in", "door_counts", "door_list"):
         assert client.get(reverse(name, args=[event.slug])).status_code == 200, name
     assert client.get(reverse("event_export", args=[event.slug, "attendance"])).status_code == 200
-    assert reverse("door", args=[event.slug]) in client.get(reverse("manage")).content.decode()
-    assert reverse("door", args=[event.slug]) in client.get(reverse("admin:events_event_change", args=[event.pk])).content.decode()
+    assert reverse("door", args=[event.slug]) in client.get(reverse("event_home", args=[event.slug])).content.decode()
     assert sheet(build_export(event, "registrations", admin_user)[1], "Registrations")[0][0] == "Pass code"
 
 

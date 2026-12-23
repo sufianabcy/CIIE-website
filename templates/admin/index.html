@@ -14,7 +14,7 @@ Every page is in the side menu (templates/admin/nav_sidebar.html); "Everything e
       <h1>Admin home</h1>
       <p class="home-sub">{% if attention %}Red cards need you first. Every page is in the menu.{% else %}Your events are below. Every page you can open is in the menu.{% endif %}</p>
     </div>
-    {% if can_add_event %}<a class="btn-create" href="{{ add_event_url }}">+ Create event</a>{% endif %}
+    {% if can_add_event %}<a class="btn-create" href="{{ add_event_url }}">+ New event</a>{% endif %}
   </div>
 
   {% if attention %}
@@ -39,7 +39,7 @@ Every page is in the side menu (templates/admin/nav_sidebar.html); "Everything e
     <section class="home-panel" aria-labelledby="home-events">
       <div class="panel-head">
         <h2 class="home-title" id="home-events">Recent and upcoming events</h2>
-        {% if recent and perms.events.view_event %}<a class="panel-link" href="{% url 'admin:events_event_changelist' %}">All events</a>{% endif %}
+        {% if recent %}<a class="panel-link" href="{% url 'manage' %}">All events</a>{% endif %}
       </div>
       {% if recent %}
       <ul class="ev-list">
@@ -47,13 +47,12 @@ Every page is in the side menu (templates/admin/nav_sidebar.html); "Everything e
         <li class="ev-row">
           <div class="ev-date" aria-hidden="true"><span>{{ e.starts_at|date:"M" }}</span><strong>{{ e.starts_at|date:"j" }}</strong></div>
           <div class="ev-body">
-            <p class="ev-title"><a href="{% url 'admin:events_event_change' e.pk %}">{{ e.title }}</a> <span class="admin-tag-small{% if e.is_hackathon %} is-hack{% endif %}">{{ e.kind.name }}</span>{% if e.status != 'published' %} <span class="admin-tag-small">{{ e.get_status_display }}</span>{% endif %}</p>
+            <p class="ev-title"><a href="{% url 'event_home' e.slug %}">{{ e.title }}</a> <span class="admin-tag-small{% if e.is_hackathon %} is-hack{% endif %}">{{ e.kind.name }}</span>{% if e.status != 'published' %} <span class="admin-tag-small">{{ e.stage.label }}</span>{% endif %}</p>
             <p class="ev-meta">{{ e.starts_at|date:"D j M, g:i A" }} · {{ e.registered }} registered{% if e.seats %} of {{ e.seats }}{% endif %}</p>
             {% if e.seats %}<span class="ev-bar" aria-hidden="true"><span style="width: {% widthratio e.registered e.seats 100 %}%"></span></span>{% endif %}
           </div>
           <div class="ev-actions">
-            {% if e.is_hackathon %}<a class="btn-soft" href="{% url 'hackathon_dashboard' e.slug %}">Hackathon page</a>{% elif e.has_one_list %}<a class="btn-soft" href="{% url 'door' e.slug %}">Run the door</a>{% endif %}
-            <a class="btn-plain" href="{% url 'admin:events_event_change' e.pk %}">Edit</a>
+            <a class="btn-soft" href="{% url 'event_home' e.slug %}">Open</a>
             <a class="btn-plain" href="{{ e.get_absolute_url }}">Public page</a>
           </div>
         </li>
@@ -63,7 +62,7 @@ Every page is in the side menu (templates/admin/nav_sidebar.html); "Everything e
       <div class="admin-empty">
         <span class="empty-icon">{% include "ui/icon.html" with name="calendar" %}</span>
         <p><strong>No events yet.</strong> Start by creating your first event or hackathon.</p>
-        {% if can_add_event %}<a class="btn-create" href="{{ add_event_url }}">+ Create event</a>{% else %}<p>An admin adds you to the events you run.</p>{% endif %}
+        {% if can_add_event %}<a class="btn-create" href="{{ add_event_url }}">+ New event</a>{% else %}<p>An admin adds you to the events you run.</p>{% endif %}
       </div>
       {% endif %}
     </section>

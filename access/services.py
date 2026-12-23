@@ -1,10 +1,11 @@
-"""Giving someone a job at an event, changing it and taking it away. Nothing else writes to the table of jobs."""
+"""Giving someone a job at an event, changing it and taking it away, and letting someone start events. Nothing else writes to
+the tables of this module."""
 
 from django.db import transaction
 
 from people.services import make_faculty
 
-from .models import EventJob
+from .models import EventJob, EventStarter
 from .parts import PARTS
 
 Job = EventJob.Job
@@ -55,3 +56,12 @@ def change_job(row: EventJob, *, switches=None, is_active=None) -> EventJob:
 def remove_job(row: EventJob) -> None:
     """Take the job away. What they do with it (marks, attendance, the teams they mentor) must be moved or cleared first."""
     row.delete()
+
+
+def let_start_events(person, by=None) -> None:
+    EventStarter.objects.get_or_create(person=person, defaults={"given_by": by})
+
+
+def stop_starting_events(person) -> None:
+    """The events they started stay, and so does their job there."""
+    EventStarter.objects.filter(person=person).delete()

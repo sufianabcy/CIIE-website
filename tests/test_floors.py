@@ -9,7 +9,6 @@ from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 
 from access.services import change_job, give_job
-from events.models import Event
 from hackathon import rooms as room_tools
 from hackathon import services
 from hackathon.models import Assignment, Attendance, Criterion, Room, Round, Score, Team, TeamMember, parse_room_code

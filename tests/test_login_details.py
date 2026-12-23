@@ -6,7 +6,6 @@ import pytest
 from django.urls import reverse
 
 from access.services import change_job, give_job
-from events.models import Event
 from mailer.models import OutboxEmail
 from mailer.services import LOGIN_BODY_REMOVED
 from people.logins import login_states

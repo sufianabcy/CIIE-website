@@ -25,6 +25,7 @@ from access.rules import is_admin
 from access.selectors import event_for
 from access.services import give_job
 from events.exports import _about, _local, _sheet
+from events.fields import MomentInput
 from registrations.models import Registration
 
 from .models import AttendanceRequest, AttendanceSession, Room, SessionMark, TeamMember, team_number_order
@@ -215,7 +216,7 @@ class SessionForm(forms.Form):
     rooms = forms.ModelMultipleChoiceField(label="Classrooms", queryset=Room.objects.none(), widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}),
                                            help_text="One link is made for each classroom you tick.")
     opens_at = forms.DateTimeField(label="Opens", required=False, help_text="Empty: now.",
-                                   widget=forms.DateTimeInput(attrs={"type": "datetime-local", "class": "form-control"}, format="%Y-%m-%dT%H:%M"))
+                                   widget=MomentInput(attrs={"class": "form-control"}))
     minutes = forms.IntegerField(label="Link valid for (minutes)", min_value=1, max_value=24 * 60, initial=60,
                                  widget=forms.NumberInput(attrs={"class": "form-control", "style": "max-width:8rem"}))
 

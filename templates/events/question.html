@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{% if question.pk %}Change a question{% else %}Add a question{% endif %} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'event_questions' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Questions at sign-up</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{% if question.pk %}Change a question{% else %}Add a question{% endif %}</h1>
+      {% if is_locked %}<p>{% if question.pk %}People have answered already. You can fix its words and add answers to pick from, or hide it.{% else %}People have signed up already, so nobody can have to answer a new question.{% endif %}</p>{% endif %}
+    </div>
+  </header>
+  <form class="form-card" method="post" novalidate data-validate>
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+    {% include "ui/field.html" with field=form.label %}
+    {% include "ui/field.html" with field=form.kind %}
+    <div class="choices-only">{% include "ui/field.html" with field=form.options %}</div>
+    {% include "ui/field.html" with field=form.help_text %}
+    <fieldset class="switches">{% include "ui/switch.html" with field=form.required %}{% if form.is_hidden %}{% include "ui/switch.html" with field=form.is_hidden %}{% endif %}</fieldset>
+    {% for error in form.required.errors %}<div class="field-error mb-3">{{ error }}</div>{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  </form>
+  {% if question.pk and not is_locked %}
+  <form class="mt-3" method="post" action="{% url 'event_question_delete' event.slug question.pk %}" onsubmit="return confirm('Delete this question?');">{% csrf_token %}<button class="btn btn-quiet w-100" type="submit">Delete this question</button></form>
+  {% endif %}
+</div>
+{% endblock %}

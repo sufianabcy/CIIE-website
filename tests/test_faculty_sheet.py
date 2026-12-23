@@ -1,5 +1,4 @@
 
-from events.models import Event
 from people.models import Person
 from tests.test_team_import import upload, xlsx
 

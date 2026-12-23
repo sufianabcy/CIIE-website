@@ -7,10 +7,12 @@ from django.db import models
 from django.db.models import F, Q
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from .blocks import BLOCKS
 
 CLOSED_TO_REGISTRATION = "Participants are added by the organisers."
+ADDED_BY_ORGANISERS = "Only people the organisers add"
 
 
 @pghistory.track()
@@ -205,8 +207,24 @@ class Event(models.Model):
         return self.seats is not None and self.seats_taken >= self.seats
 
     @property
+    def is_draft(self) -> bool:
+        """It is not on the website yet, so whoever only takes part in it doesn't see it or hear of it."""
+        return self.status == self.Status.DRAFT
+
+    @property
     def is_over(self) -> bool:
         return self.ends_at < timezone.now()
+
+    @property
+    def when(self) -> str:
+        """"Sat 2 Jan 2027, 5:00 PM to 7:00 PM". Another day at the end is named too."""
+        starts, ends = timezone.localtime(self.starts_at), timezone.localtime(self.ends_at)
+        end = date_format(ends, "g:i A" if ends.date() == starts.date() else "D j M Y, g:i A")
+        return f"{date_format(starts, 'D j M Y, g:i A')} to {end}"
+
+    @property
+    def who_signs_up(self) -> str:
+        return "KL students can sign up on the website" if self.kl_only else "Anyone can sign up on the website"
 
     @property
     def registration_closes(self):
@@ -216,7 +234,6 @@ class Event(models.Model):
         """Whether registration is open now, and if not, why (for the page)."""
         from ops.models import SiteSettings
 
-        site = site or SiteSettings.load()
         now = timezone.now()
         if self.status == self.Status.CANCELLED:
             return False, "This event was cancelled."
@@ -224,7 +241,7 @@ class Event(models.Model):
             return False, CLOSED_TO_REGISTRATION
         if self.status != self.Status.PUBLISHED:
             return False, "Registration has not opened yet."
-        if not site.registration_open:
+        if not (site or SiteSettings.load()).registration_open:
             return False, "Registration is paused for the moment. Please try again later."
         if self.registration_opens_at and now < self.registration_opens_at:
             local = timezone.localtime(self.registration_opens_at)
@@ -239,7 +256,7 @@ class Event(models.Model):
     def stage(self) -> Stage:
         if self.status == self.Status.CANCELLED:
             return self.Stage.CANCELLED
-        if self.status == self.Status.DRAFT:
+        if self.is_draft:
             return self.Stage.WAITING if self.asked_at else self.Stage.DRAFT
         if self.is_over:
             return self.Stage.FINISHED

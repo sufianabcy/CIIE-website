@@ -1,2 +1,2 @@
-{% comment %}"Step 2 of 3", with a bar. now: the step someone is on.{% endcomment %}
-<p class="steps"><span class="steps-bar" aria-hidden="true">{% for n in "123" %}<span{% if forloop.counter <= now %} class="is-done"{% endif %}></span>{% endfor %}</span>Step {{ now }} of 3</p>
+{% load ui %}{% comment %}"Step 2 of 4", with a bar. now: the step someone is on. of: how many there are.{% endcomment %}
+<p class="steps"><span class="steps-bar" aria-hidden="true">{% for n in of|up_to %}<span{% if n <= now %} class="is-done"{% endif %}></span>{% endfor %}</span>Step {{ now }} of {{ of }}</p>

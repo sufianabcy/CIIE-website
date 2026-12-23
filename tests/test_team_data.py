@@ -14,7 +14,6 @@ from django.urls import NoReverseMatch, reverse
 from openpyxl import Workbook
 
 from access.services import give_job
-from events.models import Event
 from hackathon import services
 from hackathon.models import Assignment, Attendance, Round, Team, TeamMember
 from people.models import Person

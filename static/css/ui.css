@@ -4,7 +4,11 @@
 /* One question of a form: ui/field.html */
 .field { margin-bottom: var(--s-200); }
 .field-optional { font-weight: 400; color: var(--muted); }
-.field .choice { flex: 1 1 130px; padding-block: 14px; }
+.field .choice { flex: 1 1 auto; min-width: 130px; padding-block: 14px; }
+.field .choice:has(small) { flex-basis: 240px; align-items: flex-start; }
+.choice strong, .choice small { display: block; }
+.choice strong { font-weight: 600; }
+.choice small { margin-top: 2px; font-size: 14px; color: var(--muted); }
 .password-box { position: relative; }
 .password-box .form-control { padding-right: 80px; }
 .password-box button { position: absolute; top: 0; right: 0; bottom: 0; padding: 0 var(--s-200); border: 0; border-radius: var(--r-xl); background: none; color: var(--link); font-size: 14px; font-weight: 600; }
@@ -87,3 +91,53 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .how-far progress::-webkit-progress-bar { background: var(--line); }
 .how-far progress::-webkit-progress-value { background: var(--blue); }
 .how-far progress::-moz-progress-bar { background: var(--blue); }
+
+/* The events that someone runs: events/manage.html */
+.run-list { display: grid; gap: var(--s-100); margin: 0 0 var(--s-400); padding: 0; list-style: none; }
+.run-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: var(--s-200); padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-3xl); background: var(--surface); color: var(--text); text-decoration: none; transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease); }
+.run-row:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.run-row > .icon { color: var(--accent-text); }
+.run-text { display: grid; gap: var(--s-75); overflow-wrap: anywhere; }
+.run-text strong { font-size: 18px; line-height: 24px; font-weight: 600; }
+@media (max-width: 575.98px) { .run-row:has(.btn) { grid-template-columns: 64px minmax(0, 1fr); } .run-row > .btn { grid-column: 2; justify-self: start; } }
+
+/* The answers of a new event, to look at once more: events/check.html */
+.answers { list-style: none; margin: 0 0 var(--s-300); padding: 0; }
+.answers li { display: flex; align-items: flex-start; gap: var(--s-100); padding: var(--s-200) 0; border-bottom: 1px solid var(--line); }
+.answers li:first-child { padding-top: 0; }
+.answers li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.answers h2 { margin: 0 0 var(--s-25); font-size: 14px; line-height: 24px; font-weight: 500; color: var(--muted); }
+.answers p { margin: 0; }
+.answers p:first-of-type { font-weight: 600; }
+.answer-mark { flex: none; color: #15803d; }
+[data-bs-theme="dark"] .answer-mark { color: #4ade80; }
+.answer-mark.is-warning { color: #b35c00; }
+[data-bs-theme="dark"] .answer-mark.is-warning { color: #fbbf24; }
+.answers .answer-warning { margin-top: var(--s-50); font-size: 14px; line-height: 20px; font-weight: 400; color: var(--text-2); }
+
+/* What an event needs next, over its stops: home/event.html */
+.next-step { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-200); padding: var(--s-300); border: 1px solid var(--blue); border-radius: var(--r-3xl); background: var(--surface); }
+.next-step > div { flex: 1 1 280px; overflow-wrap: anywhere; }
+.next-step h2 { margin: 0 0 var(--s-50); }
+.next-step p { margin: 0; color: var(--text-2); }
+
+/* The stops of an event, on one line from its page to the report: home/event.html */
+.stops { list-style: none; margin: 0 0 var(--s-300); padding: 0; }
+.stop { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: var(--s-200); padding-bottom: var(--s-400); }
+.stop:not(:last-child)::before { content: ""; position: absolute; top: 44px; bottom: 0; left: 21px; width: 2px; background: var(--line); }
+.stop-mark { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line-strong); border-radius: var(--r-full); background: var(--surface); color: var(--accent-text); }
+.stop-text { overflow-wrap: anywhere; }
+.stop-text h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
+.stop-text p { margin: 0; color: var(--text-2); }
+.stop-text .link-row { margin-top: var(--s-75); }
+.stop > .btn { grid-column: 2; justify-self: start; margin-top: var(--s-100); }
+.stop.is-now .stop-mark { border-color: var(--blue); background: var(--blue); color: var(--on-accent); }
+@media (min-width: 768px) {
+  .stop { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .stop > .btn { grid-column: 3; align-self: start; margin-top: 0; }
+}
+
+/* Boxes that only matter with another answer: the answers of a question to pick from, and the times of sign-up */
+.choices-only { display: none; }
+form:has([name="kind"]:is([value="choice"], [value="multi_choice"]):checked) .choices-only { display: block; }
+form:has([name="registration_enabled"][value="no"]:checked) .field:has([name^="registration_"][type="datetime-local"]) { display: none; }

@@ -27,7 +27,10 @@ PAGES = [  # (section, label, page, what someone must be allowed to do here to s
 
 @register.inclusion_tag("hackathon/_nav.html", takes_context=True)
 def hackathon_nav(context, section=""):
+    """Nothing at another kind of event: there, the event's own page leads to each of these pages (home/stops.py)."""
     event = context["event"]
+    if not event.is_hackathon:
+        return {}
     rights = Rights(context["request"].user, event)
     return {"links": [(label, reverse(page, args=[event.slug]), key == section) for key, label, page, action in PAGES
                       if rights.is_admin or (action != ADMINS and rights.can(action))]}

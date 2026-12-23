@@ -1,4 +1,5 @@
-"""Who does what at an event: one page, the same for every kind of event, to see it and to give people their jobs."""
+"""Who does what at an event: one page, the same for every kind of event, to see it and to give people their jobs. And the
+admins' list of who may start new events."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -17,12 +18,13 @@ from people.finder import find_or_create, search
 from people.logins import login_states
 from people.models import Person
 
+from .decorators import admins_only
 from .forms import JobForm, NewPersonForm
-from .models import EventJob
+from .models import EventJob, EventStarter
 from .parts import presets_for
 from .rules import Rights
 from .selectors import event_for
-from .services import change_job, give_job, remove_job
+from .services import change_job, give_job, let_start_events, remove_job, stop_starting_events
 
 Job = EventJob.Job
 
@@ -40,6 +42,11 @@ def _may_have(person, job) -> bool:
     return person.is_faculty or job not in EventJob.FOR_FACULTY
 
 
+def _typed(request) -> str:
+    """What was typed in the search box."""
+    return " ".join(request.GET.get("q", "").split())
+
+
 @never_cache
 @login_required
 def people(request, slug):
@@ -47,7 +54,7 @@ def people(request, slug):
     rights = Rights(request.user, event)
     gives = _jobs_they_give(rights, event)
     rows = list(event.jobs.filter(job__in=_jobs_listed(event)).select_related("person").prefetch_related("rooms"))
-    query = " ".join(request.GET.get("q", "").split())
+    query = _typed(request)
     here = {(row.person_id, row.job) for row in rows}
     found = [(person, [(job, (person.pk, job) in here) for job in gives if _may_have(person, job)]) for person in search(query)] if gives else []
     # At an event with teams an admin can email people a temporary password, and sees who has one.
@@ -170,3 +177,22 @@ def remove(request, slug, pk):
         remove_job(row)
         messages.success(request, f"{row.person.display_name} is no longer {_the_job(row)} here.")
     return redirect("event_people", slug)
+
+
+@never_cache
+@admins_only
+def starters(request):
+    """Who may start new events, besides the admins."""
+    if request.method == "POST":
+        person = get_object_or_404(Person, pk=request.POST.get("person"))
+        if request.POST.get("do") == "remove":
+            stop_starting_events(person)
+            messages.success(request, f"{person.display_name} can't start new events any more.")
+        else:
+            let_start_events(person, by=request.user)
+            messages.success(request, f"{person.display_name} can start events now.")
+        return redirect("event_starters")
+    query, rows = _typed(request), EventStarter.objects.select_related("person")
+    listed = {row.person_id for row in rows}
+    found = [(person, person.is_portal_admin or person.pk in listed) for person in search(query)]
+    return render(request, "access/starters.html", {"rows": rows, "query": query, "found": found})

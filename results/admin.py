@@ -10,7 +10,7 @@ from .models import Result
 @admin.register(Result)
 class ResultAdmin(admin.ModelAdmin):
     list_display = ["event", "rank", "position", "person", "status", "drafted_by", "checked_by", "published_at"]
-    list_filter = ["event", "status"]
+    list_filter = [("event", admin.RelatedOnlyFieldListFilter), "status"]
     search_fields = ["position", "registration__person__full_name", "registration__person__student_id"]
     list_select_related = ["event", "registration__person", "drafted_by", "checked_by"]
     autocomplete_fields = ["registration"]

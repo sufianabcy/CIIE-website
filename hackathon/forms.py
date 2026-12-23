@@ -2,6 +2,7 @@ from django import forms
 from django.utils.text import capfirst
 
 from access.models import EventJob
+from events.fields import MomentInput
 from people.fields import NameField, PhoneField
 
 from .models import STAR_SCALE, Room, Round, marks_for_rating
@@ -35,7 +36,7 @@ class CredentialsForm(forms.Form):
     )
     expires_at = forms.DateTimeField(
         label="Temporary passwords stop working at",
-        widget=forms.DateTimeInput(attrs={"type": "datetime-local", "class": "form-control"}, format="%Y-%m-%dT%H:%M"),
+        widget=MomentInput(attrs={"class": "form-control"}),
     )
 
 

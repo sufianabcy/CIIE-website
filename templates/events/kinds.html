@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Kinds of event{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+<a class="back-link" href="{% url 'manage' %}">{% include "ui/icon.html" with name="arrow-left" %}Run events</a>
+<header class="tool-head">
+  <div>
+    <h1 class="heading-3">Kinds of event</h1>
+    <p>A kind is a ready-made set of things that a new event starts with. Events that are there already don't change with it.</p>
+  </div>
+  <a class="btn btn-ink" href="{% url 'event_kind_add' %}">{% include "ui/icon.html" with name="plus" %}Add a kind</a>
+</header>
+<ul class="reg-list">
+  {% for kind, blocks in rows %}
+  <li class="reg-row">
+    <div class="person">
+      <div><span class="r-title">{{ kind.name }}</span>{% if kind.kl_only %} <span class="tag tag-ink">KL only</span>{% endif %}{% if not kind.is_offered %} <span class="tag">Not offered</span>{% endif %}</div>
+      <div class="caption-2 text-secondary">{{ kind.summary }}</div>
+      <details class="caption-2 text-secondary"><summary>Has {{ blocks|length }} thing{{ blocks|length|pluralize }}</summary>{{ blocks|join:" · " }}</details>
+    </div>
+    <a class="btn btn-quiet btn-sm" href="{% url 'event_kind' kind.slug %}">Change</a>
+  </li>
+  {% endfor %}
+</ul>
+</div>
+{% endblock %}

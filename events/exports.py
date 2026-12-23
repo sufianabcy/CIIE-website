@@ -5,6 +5,7 @@ from io import BytesIO
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse
+from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Font
@@ -184,6 +185,14 @@ ONE_LIST = {"attendance", "attendance-handoff"}  # with rooms, attendance is tak
 def exports_of(event) -> list[str]:
     """The names of the Excel files that this event can have."""
     return [name for name in EXPORTS if (name not in NEEDS or event.has(NEEDS[name])) and (name not in ONE_LIST or event.has_one_list)]
+
+
+def files_for(event, rights) -> list[tuple[str, str]]:
+    """[(name, address)]: the Excel files of this event that someone may download."""
+    if not rights.can("download"):
+        return []
+    return [("Teams" if name == "teams" and not event.has("rooms") else EXPORTS[name][0], reverse("event_export", args=[event.slug, name]))
+            for name in exports_of(event) if name != "marks" or rights.can("see_marks")]
 
 
 def build_export(event: Event, kind: str, user) -> tuple[str, bytes]:

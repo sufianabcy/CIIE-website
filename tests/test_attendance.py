@@ -14,7 +14,6 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from access.services import change_job, give_job
-from events.models import Event
 from hackathon import attendance
 from hackathon.models import AttendanceRequest, AttendanceSession, Room, SessionMark, Team, TeamMember
 from people.models import Person
