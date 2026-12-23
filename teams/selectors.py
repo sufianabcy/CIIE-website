@@ -1,10 +1,16 @@
-"""Looking things up for someone who is in a team."""
+"""Looking things up about teams and who is in them."""
 
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 
 from events.models import Event
+from hackathon.models import Team, team_number_order
 from registrations.models import Registration
+
+
+def teams_in_order(event) -> list[Team]:
+    """The teams of an event, each with its .size: those with a number first, 2 before 10, then the others by name."""
+    return sorted(Team.objects.filter(event=event).annotate(size=Count("members")), key=team_number_order)
 
 
 def own_place(person, slug) -> Registration:

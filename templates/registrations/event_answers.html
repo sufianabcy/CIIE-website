@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% comment %}What everybody answered at sign-up. tallies: one for each question (registrations/answers.py); missing: who still has to answer;
+total: how many people have a place.{% endcomment %}
+{% block title %}What they answered · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">What they answered</h1>
+    <p>The questions at sign-up, and what {{ total }} {{ total|pluralize:"person,people" }} said.</p>
+  </div>
+  <div class="tool-actions">
+    {% if can.edit_event %}<a class="btn btn-quiet" href="{% url 'event_questions' event.slug %}">Change the questions</a>{% endif %}
+    {% if can.download and total %}<a class="btn btn-quiet" href="{% url 'event_export' event.slug 'registrations' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
+  </div>
+</header>
+{% if missing %}
+<section class="next-step mb-4" data-testid="missing">
+  <div><h2 class="heading-5">{{ missing|length }} {{ missing|length|pluralize:"person still has,people still have" }} to answer</h2><p>Somebody else added them, so nobody asked them yet. They see the questions on My events.</p></div>
+  <a class="btn btn-quiet" href="{% url 'participants' event.slug %}?show=unanswered">See who</a>
+</section>
+{% endif %}
+{% for tally in tallies %}
+<section class="panel mb-3" aria-labelledby="q{{ forloop.counter }}" data-testid="tally">
+  <h2 class="heading-5 mb-1" id="q{{ forloop.counter }}">{{ tally.question.label }}</h2>
+  <p class="text-secondary caption-2">{{ tally.given|length }} of {{ tally.asked }} answered{% if tally.question.kind == "multi_choice" %}, and could pick more than one{% endif %}</p>
+  {% if tally.counts %}
+  <ul class="counts">{% for name, count, percent in tally.counts %}<li title="{{ name }}: {{ count }} of {{ tally.given|length }}, {{ percent }}%"><span class="count-name">{{ name }}</span><span class="count-line">{% if count %}<span class="count-bar" style="--share: {{ percent }}"></span>{% endif %}<strong>{{ count }}</strong></span></li>{% endfor %}</ul>
+  {% elif tally.given %}
+  <ul class="said">{% for place, answer in tally.given|slice:":5" %}{% include "registrations/_said.html" %}{% endfor %}</ul>
+  {% if tally.given|length > 5 %}<details class="said-more"><summary>Show all {{ tally.given|length }}</summary><ul class="said">{% for place, answer in tally.given|slice:"5:" %}{% include "registrations/_said.html" %}{% endfor %}</ul></details>{% endif %}
+  {% endif %}
+</section>
+{% empty %}
+<div class="empty-state mb-4">
+  <div class="empty-icon">{% include "ui/icon.html" with name="question" %}</div>
+  <h2>No questions</h2>
+  <p>This event asks nothing at sign-up besides a name and an ID.</p>
+</div>
+{% endfor %}
+</div>
+{% endblock %}

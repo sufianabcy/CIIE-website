@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load static %}{% comment %}Everyone who has a place at an event. people: the ones on this list; lists: [(its key, its words, how many are on it)];
+show: the key of this one; total: how many have a place.{% endcomment %}
+{% block title %}People · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">People{% if total %} ({{ total }}){% endif %}</h1>
+    <p>Everyone who has a place, whether they signed up or somebody added them.{% if can.edit_teams and total %} Tick a few to {% if "teams" in event.blocks %}put them in a team or {% endif %}remove them.{% endif %}</p>
+  </div>
+  <div class="tool-actions">
+    {% if can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'hackathon_import_start' event.slug %}?kind=students">Upload an Excel sheet</a>{% endif %}
+    {% if can.edit_teams %}<a class="btn btn-primary" href="{% url 'participant_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add someone</a>{% endif %}
+  </div>
+</header>
+
+{% if total %}
+{% if lists|length > 1 %}<nav class="list-tabs" aria-label="Which people">{% for key, words, count in lists %}<a class="btn btn-sm {% if key == show %}btn-ink{% else %}btn-quiet{% endif %}" href="?{% if key %}show={{ key }}{% endif %}"{% if key == show %} aria-current="page"{% endif %}>{{ words }} {{ count }}</a>{% endfor %}</nav>{% endif %}
+<div data-find-box hidden>
+  <label class="visually-hidden" for="find">Find a name{% if "teams" in event.blocks %}, a team{% endif %} or an ID</label>
+  <input class="form-control form-control-lg" type="search" id="find" placeholder="Find a name{% if 'teams' in event.blocks %}, a team{% endif %} or an ID" autocomplete="off" autocapitalize="off" spellcheck="false" data-find>
+</div>
+<form class="people mb-4" method="post" action="{% url 'participants_ticked' event.slug %}" data-people>{% csrf_token %}
+  <div class="over-list">
+    {% if can.edit_teams and people|length > 1 %}<label class="tick-all" hidden><input class="form-check-input" type="checkbox" data-tick-all>Tick everyone below</label>{% endif %}
+    <span class="caption-2 text-secondary" role="status" data-find-says></span>
+  </div>
+  <ul class="names">
+    {% for place in people %}{% with person=place.person team=place.team_membership.team %}
+    <li class="place" data-name="{{ person.display_name|lower }} {{ person.student_id }} {{ person.email|lower }} {{ team.name|lower }}" data-testid="place">
+      {% if can.edit_teams %}
+      <label class="place-tick"><input class="form-check-input" type="checkbox" name="ids" value="{{ place.pk }}" aria-label="Tick {{ person.display_name }}"></label>
+      <a class="place-who" href="{% url 'participant' event.slug place.pk %}">{% include "registrations/_who.html" %}{% include "ui/icon.html" with name="arrow-right" %}</a>
+      {% else %}<div class="place-who">{% include "registrations/_who.html" %}</div>{% endif %}
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+  {% if not people %}<p class="text-secondary">Nobody is on this list any more.</p>{% endif %}
+  {% if can.edit_teams %}
+  <div class="ticked-bar" role="group" aria-label="The people you ticked">
+    <strong data-ticked>With the ticked people</strong>
+    {% if "teams" in event.blocks %}<button class="btn btn-quiet btn-sm" type="submit" name="do" value="team">Put in a team</button>{% endif %}
+    <button class="btn btn-quiet btn-sm" type="submit" name="do" value="remove">Remove</button>
+  </div>
+  {% endif %}
+</form>
+{% else %}
+<div class="empty-state mb-4">
+  <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
+  <h2>Nobody has a place yet</h2>
+  <p>{% if signup_open %}People can sign up on the event's page.{% if can.edit_teams %} You can add them here too.{% endif %}{% else %}Nobody can sign up right now.{% if can.edit_teams %} You can add people here.{% endif %}{% endif %}</p>
+  {% if can.edit_teams %}<a class="btn btn-primary" href="{% url 'participant_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add someone</a>{% endif %}
+</div>
+{% endif %}
+
+{% if total %}
+<div class="link-row mb-5">
+  {% if can.download %}<a href="{% url 'event_export' event.slug 'registrations' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
+  {% if "questions" in event.blocks and can.edit_event %}<a href="{% url 'event_answers' event.slug %}">What they answered</a>{% endif %}
+  {% if "teams" in event.blocks and can.email_people %}<a href="{% url 'hackathon_invites' event.slug %}">Email them how to sign in</a>{% endif %}
+  {% if "teams" in event.blocks and can.is_admin %}<a href="{% url 'hackathon_login_details' event.slug 'students' %}">Email login details</a>{% endif %}
+  {% if can.is_admin %}<a class="text-danger" href="{% url 'hackathon_manage_students_clear' event.slug %}">Remove everyone</a>{% endif %}
+</div>
+{% endif %}
+</div>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/people.js' %}" defer></script>{% endblock %}

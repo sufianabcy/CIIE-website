@@ -39,6 +39,7 @@ BUILTINS = {
     ],
 }
 ATTR = {applies: {key: attr for key, _, _, attr in rows} for applies, rows in BUILTINS.items()}
+CLASH = "Not saved: someone else already uses that email, KL ID or employee ID (or this was just saved twice). Check and try again."
 
 
 def ensure_fields(event, applies_to):
@@ -72,6 +73,12 @@ def display(defn, value) -> str:
     if defn.kind == K.YES_NO:
         return "Yes" if value in (True, "yes") else "No"
     return str(value)
+
+
+def details_of(event, person) -> list[tuple[str, str]]:
+    """What this event knows about someone who takes part, besides their name: [(label, value)]."""
+    values = custom_values(event, person)
+    return [(d.label, display(d, value_of(d, person, values))) for d in ensure_fields(event, "student") if d.builtin != "name"]
 
 
 # --- Checking one value (forms and imports share this) ---------------------------------
@@ -149,25 +156,36 @@ def form_field(defn):
     return forms.CharField(max_length=300, widget=forms.TextInput(attrs={"class": "form-control"}), **common)
 
 
+def _for_admins(person) -> dict[str, str]:
+    """{built-in detail: why only an admin changes it}. The email and the KL ID decide who can sign in as someone."""
+    locked = {"email": "Only admins can change an email."}
+    if person.is_kl_verified:
+        locked["student_id"] = "They proved this KL ID with a code, so only admins can change it."
+    elif person.is_staff or person.is_faculty or person.jobs.exists():
+        locked["student_id"] = "They help at events, so only admins can change their KL ID."
+    return locked
+
+
 class DetailsForm(forms.Form):
     """One person's details for one event, as the field definitions say: change them (save_to), or, with no
     person given, add someone (find_or_add)."""
 
-    def __init__(self, *args, event, applies_to, person=None, email_editable=False, **kwargs):
+    def __init__(self, *args, event, applies_to, person=None, by_admin=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.event, self.applies_to, self.person = event, applies_to, person
         self.definitions = ensure_fields(event, applies_to)
         values = custom_values(event, person) if person else {}
+        locked = {} if person is None or by_admin else _for_admins(person)
         for d in self.definitions:
             field = form_field(d)
-            if d.builtin == "email" and person is not None and not email_editable:
-                field.disabled = True  # changing an account's email changes who can sign in to it: admins only
-                field.help_text = "Only admins can change an email."
+            if d.builtin in locked:
+                field.disabled, field.help_text = True, locked[d.builtin]
             if person is not None:
                 field.initial = value_of(d, person, values)
-            if applies_to == "student" and d.builtin == "email" and person is None:
-                field.required = False
-                field.help_text = "Optional with a KL ID: they then sign in with ID@kluniversity.in."
+            if applies_to == "student" and d.builtin in ("email", "student_id") and person is None:
+                field.required, field.one_of_several = False, True
+                if d.builtin == "email":
+                    field.help_text = "Not needed with a KL ID: they then sign in with ID@kluniversity.in."
             self.fields[f"f_{d.key}"] = field
 
     def clean(self):

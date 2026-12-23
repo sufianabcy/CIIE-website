@@ -1,9 +1,9 @@
-"""The pages where an event's people, teams, rooms, faculty, rounds and rubric, allocations and detail fields are changed.
-None of it is changed in the Django admin.
+"""The pages where an event's teams, rooms, faculty, rounds and rubric, allocations and detail fields are changed, and the
+students of a hackathon. None of it is changed in the Django admin.
 
 Every organiser of the event can open the lists; each change needs the matching switch (access/parts.py). An event only
-has the pages of its own blocks (events/blocks.py). The organisers, volunteers and mentors themselves are on the page
-Who does what (access/views.py).
+has the pages of its own blocks (events/blocks.py). Whoever takes part in another kind of event is on the People page
+(registrations/manage_views.py), and the organisers, volunteers and mentors are on Who does what (access/views.py).
 """
 
 from django import forms
@@ -21,6 +21,7 @@ from django.views.decorators.http import require_POST
 from django.utils.text import capfirst, slugify
 
 from access.models import EventJob
+from access.parts import RUN_EVENT
 from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, own_password_only
 from access.services import change_job, give_job, remove_job
@@ -28,8 +29,10 @@ from events.fields import MomentInput
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
 from registrations.models import Registration
+from registrations.selectors import everyone_at
 from registrations.services import RegistrationError, add_person, cancel, cancel_all
 from teams import services as team_tools
+from teams.selectors import teams_in_order
 
 from . import fields as detail_fields
 from . import judging_views, services
@@ -37,8 +40,6 @@ from . import rooms as room_tools
 from .forms import BaseCriterionFormSet
 from .models import Assignment, Criterion, FieldDefinition, Room, Round, Team
 from .selectors import events_to_copy_from
-
-CLASH = "Not saved: someone else already uses that email, KL ID or employee ID (or this was just saved twice). Check and try again."
 
 
 def _ctx(request, event, section, **extra):
@@ -89,23 +90,24 @@ def _form(request, event, section, title, forms_, back, delete_url=None, extra_t
 
 
 def _student_regs(event):
-    return (
-        Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
-        .select_related("person", "team_membership__team__room").order_by("person__full_name")
-    )
+    return everyone_at(event).select_related("person", "team_membership__team__room")
 
 
-def _words(event) -> tuple[str, str]:
-    """What the list of everyone who takes part is called, and one of them. A hackathon has a list of its faculty too."""
-    return ("Students", "student") if event.is_hackathon else ("People", "person")
+def _hackathon(request, slug, right=RUN_EVENT):
+    """The hackathon at this address, for whoever has this right there."""
+    event = event_for(request.user, slug, right)
+    if not event.is_hackathon:
+        raise Http404
+    return event
 
 
 @never_cache
 @login_required
 def students(request, slug):
-    """Everyone who has a place, with their team and their room where the event has those."""
+    """Every student of a hackathon, with their team and their room."""
     event = event_for(request.user, slug)
-    title, one = _words(event)
+    if not event.is_hackathon:
+        return redirect("participants", slug)
     in_teams, in_rooms = event.has("teams"), event.has("rooms")
     defs = [d for d in detail_fields.ensure_fields(event, "student") if not d.builtin]
     can_edit = can(request.user, "edit_teams", event)
@@ -133,24 +135,25 @@ def students(request, slug):
         ))
     headers = (["Name", "Email", "KL ID"] + (["Team"] if in_teams else []) + (["Room"] if in_rooms else []) + [d.label for d in defs]
                + (["Login details"] if can_send else []))
-    return _list(request, event, "students", title, headers, rows,
-                 add_url=_url(event, "student_add") if can_edit else None, add_label=f"Add a {one}",
+    return _list(request, event, "students", "Students", headers, rows,
+                 add_url=_url(event, "student_add") if can_edit else None, add_label="Add a student",
                  import_kind="students" if event.has("excel") else None,
-                 filters=[(f"All {title.lower()}", "?", not no_team), ("Not in a team", "?no_team=1", no_team)] if in_teams else None,
-                 intro=(f"Each {one}'s team is shown here; change it on the {one}'s page." if in_teams
-                        else "Everyone who has a place, whether they signed up or an organiser added them."),
+                 filters=[("All students", "?", not no_team), ("Not in a team", "?no_team=1", no_team)] if in_teams else None,
+                 intro="Each student's team is shown here; change it on the student's page." if in_teams else "",
                  extra_url=reverse("hackathon_login_details", args=[event.slug, "students"]) if can_send else None,
                  extra_label="Email login details",
                  danger_url=_url(event, "students_clear") if is_admin(request.user) and regs_exist else None,
                  danger_label=_clear_label(event),
-                 bulk={"url": _url(event, "students_bulk"), "teams": _teams_by_number(event) if can_edit and in_teams else None, "rooms": None,
+                 bulk={"url": _url(event, "students_bulk"), "teams": teams_in_order(event) if can_edit and in_teams else None, "rooms": None,
                        "actions": ([("team", "Put in a team", "")] if can_edit and in_teams else [])
                                   + ([("remove", "Remove from this event", "Remove the N ticked people from this event?")] if can_edit else [])
                                   + ([("email", "Email login details", "Email new login details to the N ticked people?")] if can_send else [])})
 
 
 def _clear_label(event) -> str:
-    return "Remove all students and teams" if event.has("teams") else "Remove all students"
+    if event.is_hackathon:
+        return "Remove all students and teams"
+    return "Remove everyone and all teams" if event.has("teams") else "Remove everyone"
 
 
 class TeamChoiceForm(forms.Form):
@@ -189,7 +192,7 @@ def _say_already_here(request, person):
 @never_cache
 @login_required
 def student_add(request, slug):
-    event = event_for(request.user, slug, "edit_teams")
+    event = _hackathon(request, slug, "edit_teams")
     details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="student", prefix="d")
     in_a_team = _team_choice(request, event)
     if request.method == "POST" and all([form.is_valid() for form in (details, *in_a_team)]):
@@ -209,17 +212,17 @@ def student_add(request, slug):
                 return redirect("hackathon_manage_student_edit", slug, added.registration.pk)
             _say_added(request, person, added.new_person)
             return redirect("hackathon_manage_students", slug)
-    return _form(request, event, "students", f"Add a {_words(event)[1]}", [details, *in_a_team], back=_url(event, "students"))
+    return _form(request, event, "students", "Add a student", [details, *in_a_team], back=_url(event, "students"))
 
 
 @never_cache
 @login_required
 def student_edit(request, slug, pk):
-    event = event_for(request.user, slug, "edit_teams")
+    event = _hackathon(request, slug, "edit_teams")
     registration = get_object_or_404(_student_regs(event), pk=pk)
     person = registration.person
     details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="student", person=person,
-                                        email_editable=is_admin(request.user), prefix="d")
+                                        by_admin=is_admin(request.user), prefix="d")
     current = registration.team_membership.team if hasattr(registration, "team_membership") else None
     in_a_team = _team_choice(request, event, current)
     if request.method == "POST" and all([form.is_valid() for form in (details, *in_a_team)]):
@@ -233,7 +236,7 @@ def student_edit(request, slug, pk):
         except team_tools.TeamError as exc:
             details.add_error(None, str(exc))
         except IntegrityError:
-            details.add_error(None, CLASH)
+            details.add_error(None, detail_fields.CLASH)
         else:
             messages.success(request, f"Saved {person.display_name}.")
             return redirect("hackathon_manage_students", slug)
@@ -244,7 +247,7 @@ def student_edit(request, slug, pk):
 @login_required
 @require_POST
 def student_remove(request, slug, pk):
-    event = event_for(request.user, slug, "edit_teams")
+    event = _hackathon(request, slug, "edit_teams")
     registration = get_object_or_404(_student_regs(event), pk=pk)
     try:
         cancel(registration, by=request.user)
@@ -261,21 +264,23 @@ CLEAR_WORD = "REMOVE ALL"
 @never_cache
 @login_required
 def students_clear(request, slug):
-    """Admins only: wipe every student and team of this event, after typing a phrase."""
+    """Admins only: wipe everyone who takes part in this event, and every team, after typing a phrase."""
     from . import bulk
 
     event = event_for(request.user, slug)
     if not is_admin(request.user):
         raise PermissionDenied
-    back = _url(event, "students")
+    _, back = _list_of(event, "students")
     if request.method == "POST":
         if request.POST.get("confirm", "").strip().upper() != CLEAR_WORD:
             messages.error(request, f"Nothing was removed. Type {CLEAR_WORD} exactly to confirm.")
         else:
             done = bulk.clear_students_and_teams(event)
-            also = (f", {done['teams']} teams, {done['marks']} marks and {done['allocations']} judging allocations. "
-                    "Faculty, rounds and the rubric were kept" if event.has("teams") else "")
-            messages.success(request, f"Removed {done['students']} students{also}.")
+            if event.is_hackathon:
+                messages.success(request, f"Removed {done['students']} students, {done['teams']} teams, {done['marks']} marks and "
+                                          f"{done['allocations']} judging allocations. Faculty, rounds and the rubric were kept.")
+            else:
+                messages.success(request, "Everyone was removed." if not event.has("teams") else "Everyone was removed, and every team.")
             return redirect(back)
     return render(request, "hackathon/clear_students.html", _ctx(
         request, event, "students", title=_clear_label(event), back=back,
@@ -612,7 +617,7 @@ def _list_of(event, who) -> tuple[str, str]:
     """(the title of the page that lists these people, its address). A hackathon has one for its faculty; at other events the
     judges are with everyone else who has a job."""
     if who == "students":
-        return _words(event)[0], _url(event, "students")
+        return ("Students", _url(event, "students")) if event.is_hackathon else ("People", reverse("participants", args=[event.slug]))
     if who == "faculty" and event.is_hackathon:
         return "Faculty", _url(event, "faculty")
     return "Who does what", reverse("event_people", args=[event.slug])
@@ -737,7 +742,7 @@ def faculty_edit(request, slug, pk):
     role = get_object_or_404(event.jobs.judges(), pk=pk)
     person = role.person
     details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="faculty", person=person,
-                                        email_editable=is_admin(request.user), prefix="d")
+                                        by_admin=is_admin(request.user), prefix="d")
     active = _style(FacultyActiveForm(request.POST or None, initial={"is_active": role.is_active}, prefix="a"))
     if request.method == "POST" and details.is_valid() and active.is_valid():
         try:
@@ -747,7 +752,7 @@ def faculty_edit(request, slug, pk):
         except ValidationError as exc:
             details.add_error(None, exc)
         except IntegrityError:
-            details.add_error(None, CLASH)
+            details.add_error(None, detail_fields.CLASH)
         else:
             messages.success(request, f"Saved {person.display_name}.")
             return redirect("hackathon_manage_faculty", slug)
@@ -1304,12 +1309,6 @@ def rubric_import(request, slug):
 # --- Ticked rows on the Students, Teams and Faculty lists ---------------------------------------------
 
 
-def _teams_by_number(event):
-    from .models import team_number_order
-
-    return sorted(Team.objects.filter(event=event), key=team_number_order)
-
-
 def _ticked(request, queryset):
     ids = [int(x) for x in request.POST.getlist("ids") if x.isdigit()]
     return list(queryset.filter(pk__in=ids))
@@ -1332,7 +1331,7 @@ def _email_logins(request, event, who, people):
 @login_required
 @require_POST
 def students_bulk(request, slug):
-    event = event_for(request.user, slug)
+    event = _hackathon(request, slug)
     regs = _ticked(request, _student_regs(event))
     action = request.POST.get("do")
     if not regs:

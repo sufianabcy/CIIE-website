@@ -80,7 +80,7 @@ def register(
                     existing.cancelled_by = None
                     existing.answers = answers
                     existing.form_version = event.form_version
-                    existing.source = source
+                    existing.source, existing.created_by = source, created_by or person
                     existing.save()
                     return existing, True
                 registration = Registration.objects.create(

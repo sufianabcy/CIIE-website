@@ -1,0 +1,2 @@
+{% comment %}What one person answered, and who it was. place, answer.{% endcomment %}
+<li><span>{% if answer.link %}<a href="{{ answer.link }}" target="_blank" rel="noopener nofollow">{{ answer.text }}</a>{% else %}{{ answer.text|linebreaksbr }}{% endif %}</span><small>{{ place.person.display_name }}</small></li>

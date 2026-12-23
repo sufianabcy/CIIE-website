@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% comment %}The details of someone who takes part, or of somebody new. place: theirs, when they have one; first, more: the boxes, the
+second lot folded away.{% endcomment %}
+{% block title %}{% if place %}{{ place.person.display_name }}{% else %}Add someone new{% endif %} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% if place %}{% url 'participant' event.slug place.pk %}{% else %}{% url 'participant_add' event.slug %}{% endif %}">{% include "ui/icon.html" with name="arrow-left" %}{% if place %}{{ place.person.display_name }}{% else %}Add someone{% endif %}</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{% if place %}Change their details{% else %}Add someone new{% endif %}</h1>
+      {% if not place %}<p>Give their name, and a KL ID or an email. If they are on the website after all, they keep the account they have.</p>{% endif %}
+    </div>
+  </header>
+  <form class="form-card" method="post" novalidate data-validate>
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+    {% for field in first %}{% include "ui/field.html" %}{% endfor %}
+    {% if more %}<details class="form-more"{% if more_open %} open{% endif %}><summary>More about them</summary>{% for field in more %}{% include "ui/field.html" %}{% endfor %}</details>{% endif %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">{% if place %}Save{% else %}Add them{% endif %}</button>
+  </form>
+</div>
+{% endblock %}

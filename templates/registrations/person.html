@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% comment %}Someone who has a place, for the organisers. place, person; came: how they got the place; here: their tick on the day;
+details: [(label, value)]; member: their team, if they are in one; teammates: who else is in it; answers: the ones this organiser may
+read; missing: the questions they still have to answer.{% endcomment %}
+{% block title %}{{ person.display_name }} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'participants' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}People</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{{ person.display_name }}</h1>
+      <p>{{ came }}{% if here %} <span class="tag tag-green">Here since {{ here.checked_in_at|date:"g:i A" }}</span>{% endif %}</p>
+    </div>
+  </header>
+
+  {% if "teams" in event.blocks %}
+  <section class="panel mb-3" aria-labelledby="team">
+    <h2 class="panel-title" id="team">{% include "ui/icon.html" with name="users" %}Team</h2>
+    <div class="side-by-side">
+      <div>{% if member %}<a class="fw-semibold" href="{% url 'hackathon_manage_team_edit' event.slug member.team.pk %}">{{ member.team.name }}</a>{% if member.is_leader %} <span class="tag tag-blue">Leader</span>{% endif %}<div class="caption-2 text-secondary">{% if teammates %}With {{ teammates }}{% else %}Nobody else yet{% endif %}</div>{% else %}Not in a team.{% endif %}</div>
+      <form method="post" action="{% url 'participants_ticked' event.slug %}">{% csrf_token %}<input type="hidden" name="ids" value="{{ place.pk }}"><input type="hidden" name="from" value="person"><button class="btn btn-quiet btn-sm" type="submit" name="do" value="team">{% if member %}Change team{% else %}Put in a team{% endif %}</button></form>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="panel mb-3" aria-labelledby="details">
+    <div class="side-by-side mb-3">
+      <h2 class="panel-title mb-0" id="details">{% include "ui/icon.html" with name="user" %}Details</h2>
+      <a class="btn btn-quiet btn-sm" href="{% url 'participant_details' event.slug place.pk %}">Change details</a>
+    </div>
+    <dl class="detail-list mb-0">{% for label, value in details %}<div><dt>{{ label }}</dt><dd>{{ value|linebreaksbr }}</dd></div>{% empty %}<div><dd>Nothing but the name yet.</dd></div>{% endfor %}</dl>
+  </section>
+
+  {% if answers %}
+  <section class="panel mb-3" aria-labelledby="answers">
+    <h2 class="panel-title" id="answers">{% include "ui/icon.html" with name="question" %}Answers</h2>
+    {% if missing %}<div class="alert alert-warning">{% if missing|length == answers|length %}They haven't answered yet.{% else %}{{ missing|length }} answer{{ missing|length|pluralize:" is,s are" }} missing.{% endif %} They can do it on My events.</div>{% endif %}
+    <dl class="detail-list mb-0">{% for answer in answers %}<div><dt>{{ answer.question.label }}</dt><dd>{% if answer.link %}<a href="{{ answer.link }}" target="_blank" rel="noopener nofollow">{{ answer.text }}</a>{% elif answer.text %}{{ answer.text|linebreaksbr }}{% else %}<span class="text-secondary">No answer</span>{% endif %}</dd></div>{% endfor %}</dl>
+  </section>
+  {% endif %}
+
+  <form class="mt-4" method="post" action="{% url 'participants_ticked' event.slug %}">{% csrf_token %}<input type="hidden" name="ids" value="{{ place.pk }}"><input type="hidden" name="from" value="person"><button class="btn btn-link btn-sm p-0" type="submit" name="do" value="remove">Remove {{ person.display_name }} from this event</button></form>
+</div>
+{% endblock %}

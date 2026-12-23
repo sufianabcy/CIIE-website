@@ -16,6 +16,7 @@ from events.models import Event
 from events.selectors import missing_in_report, places, report_numbers
 from hackathon.models import Assignment
 from hackathon.rubric import eligible_teams, eliminating, sheets_of
+from registrations.answers import unanswered
 from results.selectors import prizes
 
 from .words import is_on, moment
@@ -95,7 +96,7 @@ def _people(event, rights) -> Stop:
     if event.has("signup") and not event.is_over and event.status == Event.Status.PUBLISHED:
         is_open, why = event.registration_state()
         says += " Sign-up is open." if is_open else f" {why}"
-    stop = Stop("People", "ticket", says, _to("hackathon_manage_students", event), "See the people")
+    stop = Stop("People", "ticket", says, _to("participants", event), "See the people")
     if event.has("signup") and not event.is_over and event.status != Event.Status.CANCELLED:
         stop.signup = "open" if event.registration_enabled else "closed"
     if event.has("excel") and rights.can("import"):
@@ -108,9 +109,14 @@ def _people(event, rights) -> Stop:
 def _questions(event, rights) -> Stop | None:
     if not event.has("questions") or not rights.can("edit_event"):
         return None
-    n = event.questions_asked().count()
-    return Stop("Questions at sign-up", "question", f"{_how_many(n, 'question')}." if n else "No extra questions.",
-                _to("event_questions", event), "Change the questions")
+    questions, people = list(event.questions_asked()), places(event).only("answers")
+    change = _to("event_questions", event), "Change the questions"
+    if not questions or not people:
+        return Stop("Questions at sign-up", "question", f"{_how_many(len(questions), 'question')}." if questions else "No extra questions.", *change)
+    says, missing = f"{_how_many(len(questions), 'question')}.", sum(bool(unanswered(place, questions)) for place in people)
+    if missing:
+        says += f" {_how_many(missing, 'person still has', 'people still have')} to answer."
+    return Stop("Questions at sign-up", "question", says, _to("event_answers", event), "See the answers", links=[change[::-1]])
 
 
 def _teams(event, rights) -> Stop | None:

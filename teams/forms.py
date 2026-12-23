@@ -5,6 +5,7 @@ from django.utils.html import format_html
 
 from people.finder import id_or_email
 
+from .selectors import teams_in_order
 from .services import size_limits
 
 
@@ -96,3 +97,33 @@ class SignUpTeamForm(NewTeamForm):
 
     def is_valid(self):
         return forms.Form.is_valid(self) if self.alone else super().is_valid()
+
+
+class WhichTeamForm(forms.Form):
+    """Where some people go: a team that is here already, or a new one."""
+
+    team = forms.ChoiceField(label="A team that is here already", required=False)
+    new_name = forms.CharField(label="Or a new team with this name", max_length=150, required=False)
+
+    def __init__(self, *args, event, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.teams = {str(team.pk): team for team in teams_in_order(event)}
+        self.fields["team"].choices = [("", "Choose a team"), *((pk, self._label(team)) for pk, team in self.teams.items())]
+        self.fields["new_name"].widget.attrs["autocomplete"] = "off"
+        for field in self.fields.values():
+            field.one_of_several = True
+        if not self.teams:
+            del self.fields["team"]
+            self.fields["new_name"].label = "Name of the new team"
+
+    @staticmethod
+    def _label(team) -> str:
+        return f"{team.name} ({team.size} {'person' if team.size == 1 else 'people'})"
+
+    @property
+    def team_chosen(self):
+        return self.teams.get(self.cleaned_data.get("team"))
+
+    def show(self, problem) -> None:
+        """Show what a TeamError says, next to the box it is about."""
+        self.add_error("new_name" if problem.box == "name" else None, str(problem))

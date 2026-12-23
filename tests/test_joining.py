@@ -225,6 +225,10 @@ def test_answers_in_a_sheet_are_read_like_those_on_the_website(ideathon, organis
 # --- Moving someone to another team ----------------------------------------------------------------
 
 
+def on_the_people_page(client, event, place, team):
+    client.post(reverse("participants_ticked", args=[event.slug]), {"ids": [place.pk], "do": "team", "sure": 1, "team": team.pk})
+
+
 def by_their_page(client, event, place, team):
     url = reverse("hackathon_manage_student_edit", args=[event.slug, place.pk])
     fields = client.get(url).context["forms"][0].fields.items()
@@ -240,17 +244,22 @@ def by_a_sheet(client, event, place, team):
     assert report.problems == []
 
 
-@pytest.mark.parametrize("move", [by_their_page, by_ticking, by_a_sheet])
-def test_when_a_leader_moves_the_lead_stays_behind(client, ideathon, admin_user, team_at, move):
-    old, rockets = team_at(ideathon, "Rockets", "Asha Rao", "Ravi Kumar", "Meera Iyer")
-    _, comets = team_at(ideathon, "Comets", "Kiran Das")
+@pytest.mark.parametrize(("kind", "move"), [("ideathon", on_the_people_page), ("ideathon", by_a_sheet), ("hackathon", by_their_page), ("hackathon", by_ticking)])
+def test_when_a_leader_moves_the_lead_stays_behind(client, make_event, admin_user, team_at, kind, move):
+    event = make_event(kind=kind, team_size_min=1, team_size_max=4)
+    old, rockets = team_at(event, "Rockets", "Asha Rao", "Ravi Kumar", "Meera Iyer")
+    _, comets = team_at(event, "Comets", "Kiran Das")
     client.force_login(admin_user)
-    move(client, ideathon, old["Asha Rao"], comets)
+    move(client, event, old["Asha Rao"], comets)
     assert names(comets) == ["Asha Rao", "Kiran Das"] and leader(comets) == "Kiran Das"
     assert names(rockets) == ["Meera Iyer", "Ravi Kumar"] and leader(rockets) == "Ravi Kumar"  # there the longest
 
 
 # --- One way out -----------------------------------------------------------------------------------
+
+
+def from_the_people_page(client, event, place):
+    return client.post(reverse("participants_ticked", args=[event.slug]), {"ids": [place.pk], "do": "remove", "sure": 1}, follow=True)
 
 
 def by_the_remove_button(client, event, place):
@@ -261,16 +270,17 @@ def by_ticking_them(client, event, place):
     return client.post(reverse("hackathon_manage_students_bulk", args=[event.slug]), {"ids": [place.pk], "do": "remove"}, follow=True)
 
 
-@pytest.mark.parametrize("remove", [by_the_remove_button, by_ticking_them])
-def test_whoever_was_here_keeps_their_place_and_their_team(client, ideathon, admin_user, team_at, remove):
-    places, team = team_at(ideathon, "Rockets", "Asha Rao", "Ravi Kumar")
+@pytest.mark.parametrize(("kind", "remove"), [("ideathon", from_the_people_page), ("hackathon", by_the_remove_button), ("hackathon", by_ticking_them)])
+def test_whoever_was_here_keeps_their_place_and_their_team(client, make_event, admin_user, team_at, kind, remove):
+    event = make_event(kind=kind, team_size_min=1, team_size_max=4)
+    places, team = team_at(event, "Rockets", "Asha Rao", "Ravi Kumar")
     check_in(places["Ravi Kumar"], by=admin_user, method="manual")
     client.force_login(admin_user)
-    said = " ".join(messages_after(remove(client, ideathon, places["Ravi Kumar"])))
+    said = " ".join(messages_after(remove(client, event, places["Ravi Kumar"])))
     assert "Ravi Kumar was already marked as here, so they keep their place." in said
-    remove(client, ideathon, places["Asha Rao"])
+    remove(client, event, places["Asha Rao"])
     assert names(team) == ["Ravi Kumar"] and leader(team) == "Ravi Kumar"
-    assert list(ideathon.registrations.filter(status="confirmed")) == [places["Ravi Kumar"]]
+    assert list(event.registrations.filter(status="confirmed")) == [places["Ravi Kumar"]]
 
 
 def test_giving_your_place_back(client, ideathon, team_at):

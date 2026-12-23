@@ -95,9 +95,8 @@ class Tally:
         return [(name, said[name], round(100 * said[name] / len(self.given)) if self.given else 0) for name in names]
 
 
-def tallies(event, questions) -> list[Tally]:
-    """Everybody's answers, question by question."""
-    places = list(event.registrations.filter(status="confirmed").select_related("person").order_by("person__full_name"))
+def tallies(places, questions) -> list[Tally]:
+    """What these people answered, question by question."""
     out = []
     for question in questions:
         answers = [(place, Answer(question, place.answers.get(question.key, ""))) for place in places]

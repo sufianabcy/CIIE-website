@@ -154,12 +154,53 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .tick:hover { background: var(--surface-2); }
 .tick:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .tick.htmx-request { opacity: .5; }
-.tick small { display: block; font-size: 14px; line-height: 20px; color: var(--muted); }
+.tick small, .tick-name small { display: block; font-size: 14px; line-height: 20px; color: var(--muted); }
 .tick-mark { display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--line-strong); border-radius: var(--r-full); color: transparent; }
 .tick[aria-pressed="true"] .tick-mark { border-color: #146c43; background: #146c43; color: #fff; }
 .tick-name { font-weight: 600; overflow-wrap: anywhere; }
 .tick-name small { font-weight: 400; }
 .tick-when { max-width: 130px; text-align: right; overflow-wrap: anywhere; }
+
+/* Everyone who has a place: registrations/people.html. While somebody is ticked, a bar says what can be done with them. */
+.list-tabs { display: flex; flex-wrap: wrap; gap: var(--s-75); margin-bottom: var(--s-200); }
+.over-list { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 44px; }
+.tick-all { display: flex; align-items: center; gap: var(--s-200); min-height: 44px; padding: 0 var(--s-200); font-size: 14px; cursor: pointer; }
+.tick-all[hidden] { display: none; }
+.tick-all .form-check-input { margin: 0; }
+.place { display: flex; }
+.place-tick { display: grid; flex: none; place-items: center; width: 52px; cursor: pointer; }
+.place-tick .form-check-input { margin: 0; }
+.place-tick:has(:checked) { background: var(--surface-2); }
+.place-who { display: flex; flex: 1; align-items: center; gap: var(--s-100); min-width: 0; min-height: 64px; padding: var(--s-100) var(--s-200); color: var(--text); text-decoration: none; }
+.place-text { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--s-50) var(--s-100); min-width: 0; }
+.place-tick + .place-who { padding-left: 0; }
+.place-tick:has(:checked) + .place-who, a.place-who:hover { background: var(--surface-2); }
+a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.place-text > .tick-name { flex: 1 1 180px; min-width: 0; }
+.place-who > .icon { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.place-tags { display: flex; flex-wrap: wrap; gap: var(--s-50); }
+.place-tags:not(:has(.tag)) { display: none; }
+.ticked-bar { position: sticky; z-index: 2; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-75); margin-top: var(--s-200); padding: var(--s-100) var(--s-200); border-radius: var(--r-2xl); background: var(--invert-bg); color: var(--invert-text); box-shadow: var(--shadow-float); }
+.ticked-bar strong { margin-right: auto; }
+.people:not(:has([name="ids"]:checked)) .ticked-bar { display: none; }
+
+/* Words on one side, a button on the other: registrations/person.html */
+.side-by-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-100) var(--s-200); overflow-wrap: anywhere; }
+.side-by-side > :first-child { flex: 1 1 140px; min-width: 0; }
+
+/* What people answered: registrations/event_answers.html. How many gave each answer, with a bar, or what they wrote. */
+.counts, .said { margin: 0; padding: 0; list-style: none; }
+.counts { display: grid; gap: var(--s-100); }
+.counts li { display: grid; gap: var(--s-25) var(--s-200); align-items: center; }
+.count-name { overflow-wrap: anywhere; }
+.count-line { display: flex; align-items: center; gap: var(--s-75); min-width: 0; }
+.count-line strong { min-width: 3ch; font-variant-numeric: tabular-nums; }
+.count-bar { width: calc((100% - 48px) * var(--share) / 100); min-width: 4px; height: 20px; border-radius: 0 4px 4px 0; background: var(--sky-text); }
+@media (min-width: 576px) { .counts li { grid-template-columns: minmax(120px, 1fr) 2fr; } }
+.said li { padding: var(--s-100) 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.said small { display: block; font-size: 14px; line-height: 20px; color: var(--muted); }
+.said-more > summary { padding-top: var(--s-100); border-top: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.said-more .said { margin-top: var(--s-100); }
 
 /* The teams of a round, the best first: hackathon/standings.html, whose rows fold out, and hackathon/who_goes_on.html, to tick */
 .place-mark { display: grid; place-items: center; min-width: 32px; height: 32px; border-radius: var(--r-full); background: var(--surface-2); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }

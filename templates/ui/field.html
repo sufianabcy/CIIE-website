@@ -1,6 +1,6 @@
 {% load ui %}{% comment %}
 One question of a form: its name, the box or the answers to pick from (one or more), a hint, and what is wrong with it.
-A password gets a Show button. field: the form field.
+A password gets a Show button. field: the form field; one whose .one_of_several is set can only stay empty when another is filled in.
 {% endcomment %}
 {% if field.widget_type == "radioselect" or field.widget_type == "checkboxselectmultiple" %}
 <div class="field" role="{% if field.widget_type == "radioselect" %}radiogroup{% else %}group{% endif %}" aria-labelledby="{{ field.auto_id }}_label">
@@ -8,7 +8,7 @@ A password gets a Show button. field: the form field.
   <div class="choice-row">{% for option in field %}<label class="choice" for="{{ option.id_for_label }}">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% empty %}<span class="text-secondary">Nothing to choose from yet.</span>{% endfor %}</div>
 {% else %}
 <div class="field">
-  <label class="form-label" for="{{ field.auto_id }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(optional)</span>{% endif %}</label>
+  <label class="form-label" for="{{ field.auto_id }}">{{ field.label }}{% if not field.field.required and not field.field.one_of_several %} <span class="field-optional">(optional)</span>{% endif %}</label>
   {% if field.widget_type == "select" %}{{ field|add_class:"form-select form-control-lg" }}
   {% elif field.widget_type == "password" %}<div class="password-box">{{ field|add_class:"form-control form-control-lg" }}<button type="button" data-show-password="{{ field.auto_id }}" aria-label="Show the password" hidden>Show</button></div>
   {% else %}{{ field|add_class:"form-control form-control-lg" }}{% endif %}

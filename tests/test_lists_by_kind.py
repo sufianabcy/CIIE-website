@@ -1,5 +1,5 @@
-"""The lists of people and teams, and the Excel uploads, have only what an event has: a session has no teams, and only a
-hackathon has rooms and mentors."""
+"""The lists of teams, and the Excel uploads, have only what an event has: a session has no teams, and only a hackathon has
+rooms and mentors."""
 
 import re
 from io import BytesIO
@@ -63,27 +63,13 @@ def xlsx(*rows):
     return buffer
 
 
-# --- People and teams ---------------------------------------------------------------------------------
-
-
-def test_a_session_lists_people_without_teams(run, open_page, client, make_person):
-    event = run("session")
-    register(event=event, person=make_person(full_name="Asha Rao"))
-    page = open_page("manage_students", event)
-    assert {"Team", "Room"}.isdisjoint(headers(page)) and "Asha Rao" in page and "Add a person" in page
-    assert "Not in a team" not in page and "Put in a team" not in page and "Everyone who has a place" in page
-    assert "Team" not in labels(open_page("manage_student_add", event))
-    client.post(reverse("hackathon_manage_student_add", args=[event.slug]), {"d-f_name": "Ravi Kumar", "d-f_student_id": "2300000901"})
-    ravi = event.registrations.get(person__full_name="Ravi Kumar")
-    assert ravi.is_confirmed and "Team" not in labels(open_page("manage_student_edit", event, ravi.pk))
+# --- Teams ------------------------------------------------------------------------------------------------
 
 
 def test_an_ideathon_has_teams_but_no_rooms_and_no_mentors(run, open_page, make_person):
     event = run("ideathon")
     team = Team.objects.create(event=event, name="Rocket")
     TeamMember.objects.create(team=team, registration=register(event=event, person=make_person(full_name="Asha Rao"))[0])
-    people = open_page("manage_students", event)
-    assert "Team" in headers(people) and "Room" not in headers(people) and "Not in a team" in people
     teams = open_page("manage_teams", event)
     assert {"Room", "Mentor"}.isdisjoint(headers(teams)) and "Move to a room" not in teams and "Asha Rao" in teams
     boxes = labels(open_page("manage_team_edit", event, team.pk))

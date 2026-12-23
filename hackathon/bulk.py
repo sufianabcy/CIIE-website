@@ -172,13 +172,19 @@ def remove_faculty(roles) -> tuple[int, int]:
 # --- Clear everything --------------------------------------------------------------------------------
 
 
+def _takes_part(event):
+    """Everyone who has a place, or had one. A faculty member with a place at a hackathon keeps it."""
+    places = Registration.objects.filter(event=event)
+    return places.filter(person__kind="student") if event.is_hackathon else places
+
+
 def clear_counts(event) -> dict:
     """What "Remove all students and teams" would delete, for the confirmation page."""
     from checkin.models import CheckIn
     from results.models import Result
     from .models import Score
 
-    regs = Registration.objects.filter(event=event, person__kind="student")
+    regs = _takes_part(event)
     assignments = Assignment.objects.filter(team__event=event)
     return {
         "students": regs.count(),
@@ -192,7 +198,7 @@ def clear_counts(event) -> dict:
 
 @transaction.atomic
 def clear_students_and_teams(event) -> dict:
-    """Delete every team and every student of this event, with their marks, judging allocations, attendance,
+    """Delete every team and everyone who takes part in this event, with their marks, judging allocations, attendance,
     check-ins and results. Everyone with a job here, the rooms, the rounds and the rubric stay. A student's account is
     deleted only when nothing else uses it (no other event, no job anywhere, not an admin)."""
     from checkin.models import CheckIn, ScanLog
@@ -201,7 +207,7 @@ def clear_students_and_teams(event) -> dict:
     from results.models import Result
 
     counts = clear_counts(event)
-    regs = Reg.objects.filter(event=event, person__kind="student")
+    regs = _takes_part(event)
     person_ids = list(regs.values_list("person_id", flat=True))
     Assignment.objects.filter(team__event=event).delete()  # marks and the mark log go with them
     Attendance.objects.filter(team__event=event).delete()

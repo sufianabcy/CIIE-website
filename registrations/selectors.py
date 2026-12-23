@@ -1,6 +1,8 @@
 """Looking things up about who takes part in what."""
 
+from django.db.models.functions import Lower
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from events.models import Event
 from results.models import Result
@@ -9,7 +11,23 @@ from teams.services import locked_reason
 
 from .models import Registration
 
-Status = Event.Status
+Status, Source = Event.Status, Registration.Source
+
+
+def everyone_at(event):
+    """Everyone who has a place at this event, by name, each with their team."""
+    return (Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
+            .select_related("person", "team_membership__team").order_by(Lower("person__full_name"), "pk"))
+
+
+def how_they_came(place) -> str:
+    """How someone got their place at an event, and when."""
+    by, on = place.created_by, date_format(timezone.localtime(place.created_at), "j M Y")
+    if place.source in (Source.WALK_IN, Source.MANUAL):
+        return f"Came in at the door on {on}."
+    if place.source == Source.IMPORT:
+        return f"Added by {by.display_name if by else 'the organisers'} on {on}."
+    return f"Signed up on {on}." if by in (None, place.person) else f"Signed up by {by.display_name}, with their team, on {on}."
 
 
 def signup_state(event) -> tuple[bool, str]:
