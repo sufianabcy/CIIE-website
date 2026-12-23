@@ -67,10 +67,13 @@ def test_my_events_lists_registered_and_imported_events(client, make_event, make
     register(event=later_hack, person=student, source=Registration.Source.IMPORT)  # added by the organisers
     Registration.objects.create(event=gone, person=student)
     client.force_login(student)
-    page = client.get(reverse("my_events")).content.decode()
+    page = client.get(reverse("my_registrations")).content.decode()
+    assert "<h1 class=\"heading-2\">My events</h1>" in page
     assert page.index("Soon Talk") < page.index("Later Hack") < page.index("Old Talk") and "Not Mine" not in page
     assert "C Block" in page and reverse("my_hackathon", args=[later_hack.slug]) in page
-    assert Registration.objects.get(event=soon, person=student).get_pass_url() in page
+    for event in (soon, gone):
+        assert Registration.objects.get(event=event, person=student).get_pass_url() in page
+    assert client.get("/me/events/")["Location"] == reverse("my_registrations")  # the old second list
     listing = client.get(reverse("event_list")).content.decode()
     assert "All my events" in listing and "My events" in listing
 

@@ -68,10 +68,9 @@ def register_view(request, slug):
     )
 
 
-@login_required
+@profile_required
 def my_registrations(request):
-    if not request.user.profile_complete:
-        return redirect("profile")
+    """My events: what's next, everything else they're in, their results and past events."""
     now = timezone.now()
     registrations = (
         Registration.objects.filter(person=request.user)
@@ -159,9 +158,3 @@ def my_events_for(person):
     upcoming = [r for r in registrations if r.event.ends_at >= now]
     past = [r for r in registrations if r.event.ends_at < now][::-1]
     return upcoming, past
-
-
-@login_required
-def my_events(request):
-    upcoming, past = my_events_for(request.user)
-    return render(request, "registrations/my_events.html", {"upcoming": upcoming, "past": past})

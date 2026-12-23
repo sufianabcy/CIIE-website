@@ -580,7 +580,7 @@ def test_student_page_shows_own_team_and_nothing_of_other_teams(client, setup):
     assert b"Round 1" in body and b"Round 2" in body
     for other in (b"Beta", b"Gamma", b"Gamma secret plan", b"Beta student"):
         assert other not in body
-    # It's linked from My passes.
+    # It's linked from My events.
     assert reverse("my_hackathon", args=[event.slug]).encode() in client.get(reverse("my_registrations")).content
 
 

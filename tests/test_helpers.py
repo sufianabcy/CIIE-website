@@ -137,10 +137,10 @@ def test_the_role_shows_in_their_menu_next_time_they_sign_in(client, hack, admin
     add(client, event, "supervisor", name="Menu Sup", employee_id="EMP301")
     add(client, event, "volunteer", name="Menu Vol", student_id="2300000501", **{"v-rooms": [hack["rooms"][0].pk]})
     client.force_login(Person.objects.get(employee_id="EMP301"))
-    page = client.get(reverse("my_events")).content.decode()
+    page = client.get(reverse("my_registrations")).content.decode()
     assert 'data-testid="menu-supervising"' in page and 'data-testid="menu-volunteering"' not in page
     client.force_login(Person.objects.get(student_id="2300000501"))
-    page = client.get(reverse("my_events")).content.decode()
+    page = client.get(reverse("my_registrations")).content.decode()
     assert 'data-testid="menu-volunteering"' in page and 'data-testid="menu-supervising"' not in page
     assert "L502" in client.get(reverse("staff_home")).content.decode()
 
