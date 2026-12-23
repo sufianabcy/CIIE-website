@@ -10,7 +10,7 @@ from django.utils import timezone
 from hackathon import services as hackathon_services
 from mailer.models import OutboxEmail
 from people.models import Person
-from people.staff import MAX_FAILED_SIGNINS, issue_temp_password
+from people.services import MAX_FAILED_SIGNINS, issue_temp_password
 
 PASSWORD = "Correct-Horse-Battery-9"
 

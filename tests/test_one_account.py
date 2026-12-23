@@ -17,7 +17,7 @@ from checkin.services import walk_in
 from mailer.models import OutboxEmail
 from people.finder import find_or_create
 from people.models import Person
-from people.staff import issue_temp_password
+from people.services import issue_temp_password
 
 ID, KL_EMAIL, GMAIL = "2300045678", "2300045678@kluniversity.in", "asha@gmail.com"
 PASSWORD = "Correct-Horse-Battery-9"

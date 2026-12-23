@@ -417,7 +417,7 @@ TAKER_SWITCHES = {"can_team_attendance": True, "can_faculty_attendance": False, 
 def make_takers(event, names, rooms, days) -> list[tuple]:
     """New accounts for attendance-takers: [(person, password)]. The password is shown once and never stored."""
     from people.models import Person
-    from people.staff import issue_temp_password
+    from people.services import issue_temp_password
 
     from .services import add_volunteer, set_volunteer_rooms
 
@@ -437,7 +437,7 @@ def make_takers(event, names, rooms, days) -> list[tuple]:
 @login_required
 def takers_page(request, slug):
     """Admins: make attendance-taker accounts (login ID and password made here), or a new password for one."""
-    from people.staff import issue_temp_password
+    from people.services import issue_temp_password
 
     event = _admin_event(request, slug)
     form = TakerForm(request.POST or None, event=event)

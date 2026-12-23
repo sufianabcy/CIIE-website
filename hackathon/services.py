@@ -20,7 +20,7 @@ from openpyxl import load_workbook
 
 from people.finder import Found, clean_id, find, find_or_create, find_typed
 from people.models import Person, normalise_email
-from people.staff import issue_temp_password
+from people.services import issue_temp_password
 from registrations.models import Registration
 from registrations.services import RegistrationError, register
 

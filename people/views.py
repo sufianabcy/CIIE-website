@@ -22,8 +22,14 @@ from ops.models import SiteSettings
 from .finder import find_typed, listed_with, owner_of
 from .forms import ProfileForm, RegisterForm, SignInForm
 from .models import Person, is_kl_email, normalise_email
-from .services import CannotOpen, account_to_open, forget_unproved, has_own_password
-from .staff import SignInRefused, check_password_signin
+from .services import (
+    CannotOpen,
+    SignInRefused,
+    account_to_open,
+    check_password_signin,
+    forget_unproved,
+    has_own_password,
+)
 
 IN_APP_BROWSERS = ("Instagram", "FBAN", "FBAV", "WhatsApp", "Snapchat", "LinkedInApp", "Line/")
 WRONG_PASSWORDS_PER_HOUR = 300  # from one address, which a whole campus can share. One account locks after far fewer.

@@ -17,7 +17,7 @@ from tests.marking import typed_marks
 from hackathon import services
 from hackathon.models import Assignment, Criterion, EventFaculty, Room, Round, Score, Supervisor, Team, TeamMember
 from people.models import Person
-from people.staff import MAX_FAILED_SIGNINS, issue_temp_password
+from people.services import MAX_FAILED_SIGNINS, issue_temp_password
 from registrations.models import Registration
 from registrations.services import register
 

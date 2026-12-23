@@ -20,8 +20,7 @@ from mailer.models import OutboxEmail
 from mailer.services import enqueue_email
 
 from .models import Person
-from .services import has_own_password
-from .staff import issue_temp_password
+from .services import has_own_password, issue_temp_password
 
 TEMP_PASSWORD_DAYS = 7
 # A second click within this time does nothing, so a double-click never sends two different passwords.
