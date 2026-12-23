@@ -1,7 +1,10 @@
+from datetime import timedelta
+
 from django.core import mail
+from django.utils import timezone
 
 from mailer.models import OutboxEmail
-from mailer.services import enqueue_email, send_pending
+from mailer.services import enqueue_email, send_one, send_pending
 from ops.models import SiteSettings
 
 
@@ -53,6 +56,34 @@ def test_failures_are_retried_later(db, settings, monkeypatch):
     email.refresh_from_db()
     assert email.status == "queued" and email.attempts == 1 and "provider down" in email.last_error
     assert email.next_attempt_at > email.created_at
+
+
+def _code_for(name, minutes_ago):
+    email = enqueue_email(to=f"{name}@example.com", subject=name, text="123", kind="code", send_now=False)
+    OutboxEmail.objects.filter(pk=email.pk).update(created_at=timezone.now() - timedelta(minutes=minutes_ago))
+    return email
+
+
+def test_whoever_asked_first_gets_their_code_first(db, settings):
+    settings.MAIL_CODES_PER_MINUTE = settings.MAIL_RATE_PER_MINUTE = 1
+    _code_for("second", 1), _code_for("first", 3)
+    newest = _code_for("newest", 0)
+    enqueue_email(to="a@example.com", subject="Confirm", text="x", kind="confirmation", send_now=False)
+    send_one(newest.pk)  # one more email fits into this minute, and it goes to the person who has waited longest
+    assert [m.subject for m in mail.outbox] == ["first"]
+    settings.MAIL_CODES_PER_MINUTE = 20
+    send_one(newest.pk)
+    assert [m.subject for m in mail.outbox] == ["first", "second", "newest"]  # and other mail is left to the worker
+
+
+def test_an_expired_code_is_not_sent(db):
+    late, in_time = _code_for("late", 16), _code_for("in time", 14)
+    send_pending()
+    assert [m.subject for m in mail.outbox] == ["in time"]
+    late.refresh_from_db()
+    in_time.refresh_from_db()
+    assert late.status == "failed" and "expired" in late.last_error and "123" not in late.text_body  # admins see it failed
+    assert in_time.status == "sent"
 
 
 def test_tick_endpoint_needs_token(client, db, settings):

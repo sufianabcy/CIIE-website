@@ -179,12 +179,14 @@ def test_students_see_submitted_or_pending_but_no_numbers_until_released(client,
 
 
 @pytest.mark.django_db
-@override_settings(MAIL_RATE_PER_MINUTE=2, MAIL_DAILY_CAP=1000, MAIL_CODE_RESERVE=10)
+@override_settings(MAIL_RATE_PER_MINUTE=2, MAIL_CODES_PER_MINUTE=3, MAIL_DAILY_CAP=1000, MAIL_CODE_RESERVE=10)
 def test_per_minute_cap_holds_back_other_mail_but_codes_go_first():
     for i in range(2):
         OutboxEmail.objects.create(to_email=f"x{i}@example.com", subject="s", text_body="t", status=OutboxEmail.Status.SENT, sent_at=timezone.now())
     budget = current_budget()
-    assert not budget.other and not budget.codes  # at the cap this minute
+    assert not budget.other and budget.codes  # codes have a higher limit of their own
+    OutboxEmail.objects.create(to_email="x2@example.com", subject="s", text_body="t", status=OutboxEmail.Status.SENT, sent_at=timezone.now())
+    assert not current_budget().codes
     OutboxEmail.objects.update(sent_at=timezone.now() - timedelta(minutes=2))
     budget = current_budget()
     assert budget.other and budget.codes

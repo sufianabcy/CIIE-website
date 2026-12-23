@@ -77,17 +77,16 @@ class Budget:
 
 
 def current_budget() -> Budget:
-    """What the daily cap and the per-minute rate allow right now."""
+    """What the daily cap and the per-minute limits allow right now. Codes have a higher limit per minute."""
     from ops.models import SiteSettings
 
     now = timezone.now()
     sent = OutboxEmail.objects.filter(status=OutboxEmail.Status.SENT)
     last_day = sent.filter(sent_at__gte=now - timedelta(days=1)).count()
     last_minute = sent.filter(sent_at__gte=now - timedelta(minutes=1)).count()
-    under_rate = last_minute < settings.MAIL_RATE_PER_MINUTE
-    codes = under_rate and last_day < settings.MAIL_DAILY_CAP
+    codes = last_minute < settings.MAIL_CODES_PER_MINUTE and last_day < settings.MAIL_DAILY_CAP
     other = (
-        under_rate
+        last_minute < settings.MAIL_RATE_PER_MINUTE
         and last_day < settings.MAIL_DAILY_CAP - settings.MAIL_CODE_RESERVE
         and not SiteSettings.load().email_paused
     )
@@ -155,11 +154,13 @@ def _deliver(email: OutboxEmail) -> bool:
 
 
 def send_one(pk: int) -> bool:
-    """Try to send one queued email now. Never raises."""
+    """Try to send one queued email now. Never raises. Codes wait in line: whoever asked first gets theirs first."""
     try:
         email = OutboxEmail.objects.filter(pk=pk, status=OutboxEmail.Status.QUEUED).first()
         if email is None or not _allowed(email, current_budget()):
             return False
+        if email.kind == OutboxEmail.Kind.CODE:
+            return bool(send_pending(limit=5, until=pk))
         email = _claim(pk)
         return bool(email) and _deliver(email)
     except Exception:  # noqa: BLE001 - a page must never fail because email did
@@ -174,9 +175,20 @@ def requeue_stuck() -> int:
     ).update(status=OutboxEmail.Status.QUEUED, claimed_at=None)
 
 
-def send_pending(limit: int = 50) -> int:
-    """Send due emails, codes first, within the cap. Returns how many were tried."""
+def give_up_on_old_codes() -> None:
+    """An expired code is no use to anyone and would only use up the day's emails, so it is not sent any more."""
+    lifetime = timedelta(seconds=settings.ACCOUNT_PASSWORD_RESET_BY_CODE_TIMEOUT)
+    old = OutboxEmail.objects.filter(
+        kind=OutboxEmail.Kind.CODE, status=OutboxEmail.Status.QUEUED, created_at__lt=timezone.now() - lifetime
+    )
+    old.filter(last_error="").update(last_error="Not sent in time: its code had expired")
+    old.update(status=OutboxEmail.Status.FAILED, text_body="(The code in this email had expired.)", html_body="")
+
+
+def send_pending(limit: int = 50, until: int | None = None) -> int:
+    """Send due emails, codes first, within the cap, and stop after the one given. Returns how many were tried."""
     requeue_stuck()
+    give_up_on_old_codes()
     tried = 0
     while tried < limit:
         budget = current_budget()
@@ -195,4 +207,6 @@ def send_pending(limit: int = 50) -> int:
             continue
         _deliver(email)
         tried += 1
+        if pk == until:
+            break
     return tried

@@ -179,7 +179,7 @@ ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
 ACCOUNT_LOGIN_BY_CODE_ENABLED = False  # existing accounts sign in with a password
 ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 15 * 60  # codes can be slow to arrive in a rush
 ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True  # "Forgot password": a code by email, then a new password
-ACCOUNT_PASSWORD_RESET_BY_CODE_TIMEOUT = 15 * 60
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT = ACCOUNT_PASSWORD_RESET_BY_CODE_TIMEOUT = 15 * 60
 ACCOUNT_PASSWORD_RESET_BY_CODE_MAX_ATTEMPTS = 5
 ACCOUNT_LOGIN_ON_PASSWORD_RESET = True
 ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True
@@ -288,6 +288,8 @@ MAIL_DAILY_CAP = env.int("MAIL_DAILY_CAP", default=450)
 MAIL_CODE_RESERVE = env.int("MAIL_CODE_RESERVE", default=100)
 # Emails per minute (an Outlook mailbox allows about 30). MAIL_PER_MINUTE_CAP wins over the older name.
 MAIL_RATE_PER_MINUTE = env.int("MAIL_PER_MINUTE_CAP", default=env.int("MAIL_RATE_PER_MINUTE", default=20))
+# Codes go faster, because people are waiting for them: the Gmail API takes 60 emails a minute from one account.
+MAIL_CODES_PER_MINUTE = env.int("MAIL_CODES_PER_MINUTE", default=50 if GMAIL_REFRESH_TOKEN else MAIL_RATE_PER_MINUTE)
 # Secret for /ops/tick/, which free schedulers can call to send queued mail.
 OPS_TICK_TOKEN = env("OPS_TICK_TOKEN", default="")
 
