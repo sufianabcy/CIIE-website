@@ -10,7 +10,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.forms import inlineformset_factory
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -19,10 +19,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.utils.text import slugify
 
-from people.finder import clean_id
+from people.finder import search
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
 from registrations.models import Registration
+from registrations.notify import notify_added
 from registrations.services import RegistrationError, cancel, register
 
 from . import fields as detail_fields
@@ -176,55 +177,71 @@ def _set_team(event, registration, team):
         TeamMember.objects.create(team=team, registration=registration)
 
 
+def _say_added(request, found):
+    if found.created:
+        messages.success(request, f"Added {found.person.display_name}.")
+    else:
+        messages.success(request, f"{found.person.display_name} was already on the portal, so that account was added here. "
+                                  "Only blank details were filled in.")
+
+
+def _say_already_here(request, person):
+    messages.info(request, f"{person.display_name} is already in this hackathon, so nobody was added. These are their details.")
+
+
 @never_cache
 @login_required
-def student_edit(request, slug, pk=None):
+def student_add(request, slug):
     event = overseen_event(request, slug)
     require(request.user, event, "can_edit_teams")
-    registration = get_object_or_404(_student_regs(event), pk=pk) if pk else None
-    person = registration.person if registration else None
-    details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="student", person=person,
-                                        email_editable=is_admin(request.user) or person is None, prefix="d")
-    current = registration.team_membership.team if registration and hasattr(registration, "team_membership") else None
-    team_form = _style(TeamChoiceForm(request.POST or None, event=event, initial={"team": current}, prefix="t"))
+    details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="student", prefix="d")
+    team_form = _style(TeamChoiceForm(request.POST or None, event=event, prefix="t"))
     if request.method == "POST" and details.is_valid() and team_form.is_valid():
         try:
             with transaction.atomic():
-                if person is None:
-                    email = details.cleaned_data.get("f_email")
-                    kl_id = clean_id(details.cleaned_data.get("f_student_id"))
-                    by_id = Person.objects.filter(student_id__iexact=kl_id).first() if kl_id else None
-                    by_email = Person.objects.filter(Q(email__iexact=email) | Q(kl_email__iexact=email)).first() if email else None
-                    if by_id and by_email and by_id != by_email:
-                        raise ValidationError(f"The KL ID belongs to {by_id.display_name} but the email to {by_email.display_name}.")
-                    person = by_id or by_email or Person(email=email, source=Person.Source.IMPORT, kind=Person.Kind.STUDENT)
-                    if not person.pk:
-                        person.set_unusable_password()
-                    elif email and person.email and email != person.email.lower():
-                        # Keep the sign-in email; the other address becomes a contact email.
-                        person.contact_email = person.contact_email or email
-                        details.cleaned_data["f_email"] = person.email
-                details.save_to(person)
-                if registration is None:
-                    registration, _ = register(event=event, person=person, source=Registration.Source.IMPORT, created_by=request.user)
-                    from registrations.notify import notify_added
-
-                    new_reg = registration
-                    transaction.on_commit(lambda: notify_added(new_reg))
-                _set_team(event, registration, team_form.cleaned_data["team"])
+                found = details.find_or_add()
+                registration, created = register(event=event, person=found.person, source=Registration.Source.IMPORT, created_by=request.user)
+                if created:
+                    _set_team(event, registration, team_form.cleaned_data["team"])
+                    transaction.on_commit(lambda: notify_added(registration))
         except ValidationError as exc:
             details.add_error(None, exc)
         except RegistrationError as exc:
             details.add_error(None, str(exc))
+        else:
+            if not created:
+                _say_already_here(request, found.person)
+                return redirect("hackathon_manage_student_edit", slug, registration.pk)
+            _say_added(request, found)
+            return redirect("hackathon_manage_students", slug)
+    return _form(request, event, "students", "Add a student", [details, team_form], back=_url(event, "students"))
+
+
+@never_cache
+@login_required
+def student_edit(request, slug, pk):
+    event = overseen_event(request, slug)
+    require(request.user, event, "can_edit_teams")
+    registration = get_object_or_404(_student_regs(event), pk=pk)
+    person = registration.person
+    details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="student", person=person,
+                                        email_editable=is_admin(request.user), prefix="d")
+    current = registration.team_membership.team if hasattr(registration, "team_membership") else None
+    team_form = _style(TeamChoiceForm(request.POST or None, event=event, initial={"team": current}, prefix="t"))
+    if request.method == "POST" and details.is_valid() and team_form.is_valid():
+        try:
+            with transaction.atomic():
+                details.save_to(person)
+                _set_team(event, registration, team_form.cleaned_data["team"])
+        except ValidationError as exc:
+            details.add_error(None, exc)
         except IntegrityError:
             details.add_error(None, CLASH)
         else:
             messages.success(request, f"Saved {person.display_name}.")
             return redirect("hackathon_manage_students", slug)
-    return _form(request, event, "students", f"Edit {person.display_name}" if person else "Add a student",
-                 [details, team_form], back=_url(event, "students"),
-                 delete_url=_url(event, "student_remove", registration.pk) if registration else None,
-                 delete_label="Remove from this hackathon")
+    return _form(request, event, "students", f"Edit {person.display_name}", [details, team_form], back=_url(event, "students"),
+                 delete_url=_url(event, "student_remove", registration.pk), delete_label="Remove from this hackathon")
 
 
 @login_required
@@ -683,24 +700,44 @@ class FacultyActiveForm(forms.Form):
 
 @never_cache
 @login_required
-def faculty_edit(request, slug, pk=None):
+def faculty_add(request, slug):
     event = overseen_event(request, slug)
     require(request.user, event, "can_add_faculty")
-    role = get_object_or_404(EventFaculty, pk=pk, event=event) if pk else None
-    person = role.person if role else None
-    details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="faculty", person=person,
-                                        email_editable=is_admin(request.user) or person is None, prefix="d")
-    active = _style(FacultyActiveForm(request.POST or None, initial={"is_active": role.is_active if role else True}, prefix="a"))
+    details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="faculty", prefix="d")
+    active = _style(FacultyActiveForm(request.POST or None, initial={"is_active": True}, prefix="a"))
     if request.method == "POST" and details.is_valid() and active.is_valid():
         try:
             with transaction.atomic():
-                if person is None:
-                    email = details.cleaned_data.get("f_email")
-                    person = Person.objects.filter(email__iexact=email).first() or Person(email=email, source=Person.Source.IMPORT)
-                    if not person.pk:
-                        person.set_unusable_password()
+                found = details.find_or_add()
+                role, created = services.add_faculty(event, found.person)
+                if created:
+                    role.is_active = active.cleaned_data["is_active"]
+                    role.save(update_fields=["is_active"])
+        except ValidationError as exc:
+            details.add_error(None, exc)
+        else:
+            if not created:
+                _say_already_here(request, found.person)
+                return redirect("hackathon_manage_faculty_edit", slug, role.pk)
+            _say_added(request, found)
+            return redirect("hackathon_manage_faculty", slug)
+    return _form(request, event, "faculty", "Add a faculty member", [details, active], back=_url(event, "faculty"))
+
+
+@never_cache
+@login_required
+def faculty_edit(request, slug, pk):
+    event = overseen_event(request, slug)
+    require(request.user, event, "can_add_faculty")
+    role = get_object_or_404(EventFaculty, pk=pk, event=event)
+    person = role.person
+    details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="faculty", person=person,
+                                        email_editable=is_admin(request.user), prefix="d")
+    active = _style(FacultyActiveForm(request.POST or None, initial={"is_active": role.is_active}, prefix="a"))
+    if request.method == "POST" and details.is_valid() and active.is_valid():
+        try:
+            with transaction.atomic():
                 details.save_to(person)
-                role, _ = services.add_faculty(event, person)
                 role.is_active = active.cleaned_data["is_active"]
                 role.save(update_fields=["is_active"])
         except ValidationError as exc:
@@ -710,9 +747,8 @@ def faculty_edit(request, slug, pk=None):
         else:
             messages.success(request, f"Saved {person.display_name}.")
             return redirect("hackathon_manage_faculty", slug)
-    return _form(request, event, "faculty", f"Edit {person.display_name}" if person else "Add a faculty member",
-                 [details, active], back=_url(event, "faculty"),
-                 delete_url=_url(event, "faculty_remove", role.pk) if role else None, delete_label="Remove from this hackathon")
+    return _form(request, event, "faculty", f"Edit {person.display_name}", [details, active], back=_url(event, "faculty"),
+                 delete_url=_url(event, "faculty_remove", role.pk), delete_label="Remove from this hackathon")
 
 
 @login_required
@@ -890,7 +926,7 @@ def helper_add(request, slug, role="supervisor"):
                 messages.success(request, f"{row.person.display_name} ({ROLE_LABELS[d['role']]}): {how}.")
                 return redirect(reverse("hackathon_manage_helpers", args=[slug]))
     query = " ".join(request.GET.get("q", "").split())
-    found = _find_people(query) if query else []
+    found = search(query)
     supervising = set(Supervisor.objects.filter(event=event, person__in=found).values_list("person_id", flat=True))
     volunteering = set(Volunteer.objects.filter(event=event, person__in=found).values_list("person_id", flat=True))
     return render(request, "hackathon/helper_form.html", _ctx(
@@ -901,28 +937,11 @@ def helper_add(request, slug, role="supervisor"):
     ))
 
 
-def _find_people(query, limit=20):
-    """People already on the portal, by KL ID, employee ID, email or login ID (exact), or by name (contains)."""
-    from people.models import Person
-
-    q = query.strip()
-    exact = Person.objects.filter(Q(student_id__iexact=clean_id(q)) | Q(employee_id__iexact=q) | Q(email__iexact=q)
-                                  | Q(login_id__iexact=q), is_active=True)
-    people = list(exact[:limit])
-    if len(q) >= 3 and len(people) < limit:
-        people += [p for p in Person.objects.filter(is_active=True).filter(
-            Q(full_name__icontains=q) | Q(student_id__startswith=q) | Q(employee_id__istartswith=q)).order_by("full_name")[:limit]
-            if p not in people]
-    return people[:limit]
-
-
 @login_required
 @require_POST
 def helper_quick_add(request, slug):
     """Give someone found by the search the supervisor or volunteer role on their own account. A volunteer can take
     attendance straight away; their rooms and a supervisor's switches are set on the next page."""
-    from people.models import Person
-
     event = overseen_event(request, slug)
     _admin_only(request)
     person = get_object_or_404(Person, pk=request.POST.get("person"), is_active=True)

@@ -2,12 +2,12 @@ from django import forms
 from django.contrib import admin
 from django.contrib.auth.models import Group
 from django.db import IntegrityError
-from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
+from .finder import clean_id, taken_by
 from .models import Person, is_kl_email, normalise_email
 
 # Roles that open the admin. Faculty is a type of person (and a role), but faculty only use the judging pages.
@@ -60,34 +60,24 @@ class PersonForm(forms.ModelForm):
             what, other.display_name, other.get_kind_display(), url,
         ))
 
-    def _unique_email(self, name):
-        value = normalise_email(self.cleaned_data.get(name))
-        if not value:
-            return None
-        other = Person.objects.filter(Q(email__iexact=value) | Q(kl_email__iexact=value)).exclude(pk=self.instance.pk).first()
+    def _unique(self, name, what, value):
+        """The value, unless someone else already has it. One that isn't being changed is left alone."""
+        other = taken_by(name, value, besides=self.instance) if name in self.changed_data else None
         if other:
-            raise self._taken("email", other)
-        return value
-
-    def clean_student_id(self):
-        value = (self.cleaned_data.get("student_id") or "").strip()
-        other = Person.objects.filter(student_id__iexact=value).exclude(pk=self.instance.pk).first() if value else None
-        if other:
-            raise self._taken("KL ID", other)
+            raise self._taken(what, other)
         return value
 
     def clean_email(self):
-        return self._unique_email("email")
+        return self._unique("email", "email", normalise_email(self.cleaned_data.get("email")))
 
     def clean_kl_email(self):
-        return self._unique_email("kl_email")
+        return self._unique("kl_email", "email", normalise_email(self.cleaned_data.get("kl_email")))
+
+    def clean_student_id(self):
+        return self._unique("student_id", "KL ID", clean_id(self.cleaned_data.get("student_id")))
 
     def clean_employee_id(self):
-        value = " ".join((self.cleaned_data.get("employee_id") or "").split())
-        other = Person.objects.filter(employee_id__iexact=value).exclude(pk=self.instance.pk).first() if value else None
-        if other:
-            raise self._taken("employee ID", other)
-        return value
+        return self._unique("employee_id", "employee ID", " ".join((self.cleaned_data.get("employee_id") or "").split()))
 
     def clean(self):
         cleaned = super().clean()

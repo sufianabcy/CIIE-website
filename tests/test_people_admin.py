@@ -202,14 +202,18 @@ def test_portal_forms_turn_clashes_into_form_errors(client, make_person, make_ev
     # A KL ID and an email that belong to two different people.
     make_person(email="other@example.com", full_name="Other One")
     page = client.post(reverse("hackathon_manage_student_add", args=[slug]), {"d-f_name": "New", "d-f_email": "other@example.com", "d-f_student_id": "2300099999", "t-team": ""})
-    assert page.status_code == 200 and b"The KL ID belongs to" in page.content
+    assert page.status_code == 200 and b"These details belong to different people: the KL ID to" in page.content
     # A KL ID already on the portal reuses that profile; a new email is kept as a contact address.
     page = client.post(reverse("hackathon_manage_student_add", args=[slug]), {"d-f_name": "New", "d-f_email": "new@example.com", "d-f_student_id": "2300099999", "t-team": ""})
     taken = Person.objects.get(student_id="2300099999")
     assert page.status_code == 302 and taken.email == "taken@example.com" and taken.contact_email == "new@example.com"
     assert not Person.objects.filter(email="new@example.com").exists()
-    # Faculty with an employee ID someone already has (in other capitals).
-    page = client.post(reverse("hackathon_manage_faculty_add", args=[slug]), {"d-f_name": "Dr. X", "d-f_email": "x@example.com", "d-f_employee_id": "klf77", "a-is_active": "on"})
+    # Faculty with an employee ID someone already has (in other capitals): adding uses that person, editing is refused.
+    page = client.post(reverse("hackathon_manage_faculty_add", args=[slug]), {"d-f_name": "Dr. X", "d-f_email": "x@example.com", "d-f_employee_id": "klf77", "a-is_active": "on"}, follow=True)
+    assert b"was already on the portal, so that account was added here" in page.content
+    assert taken.faculty_roles.filter(event=event).exists() and not Person.objects.filter(email="x@example.com").exists()
+    role, _ = services.add_faculty(event, make_person(email="y@example.com", full_name="Dr. Y", employee_id="KLF78"))
+    page = client.post(reverse("hackathon_manage_faculty_edit", args=[slug, role.pk]), {"d-f_name": "Dr. Y", "d-f_email": "y@example.com", "d-f_employee_id": "klf77", "a-is_active": "on"})
     assert page.status_code == 200 and b"Someone already uses this Employee ID" in page.content
     # Rooms and teams with names already used (in other capitals).
     Room.objects.create(event=event, name="R206")

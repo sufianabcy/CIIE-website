@@ -519,14 +519,14 @@ class FacultyRequest(models.Model):
     def __str__(self):
         return f"{self.full_name} ({self.get_status_display()})"
 
-    def duplicates(self):
+    def duplicates(self) -> list:
         """Other accounts that already look like this faculty member (same email or employee ID)."""
-        from people.models import Person
+        from people.finder import listed_with, owners_of, taken_by
 
-        q = Q(employee_id__iexact=self.employee_id) if self.employee_id else Q(pk__in=[])
-        for email in {e for e in (self.person.email, self.person.kl_email) if e}:
-            q |= Q(email__iexact=email) | Q(kl_email__iexact=email)
-        return Person.objects.filter(q).exclude(pk=self.person_id).distinct()
+        others = [taken_by("employee_id", self.employee_id, besides=self.person)]
+        for email in (self.person.email, self.person.kl_email):
+            others += owners_of(email) + listed_with(email)
+        return list({p.pk: p for p in others if p and p.pk != self.person_id}.values())
 
 
 class MarkChange(models.Model):

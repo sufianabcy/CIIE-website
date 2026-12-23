@@ -10,7 +10,9 @@ from decimal import Decimal, InvalidOperation
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.utils.text import capfirst
 
+from people.finder import Found, find_or_create, taken_by
 from people.models import normalise_email
 
 from .models import FieldDefinition, PersonDetails
@@ -147,7 +149,8 @@ def form_field(defn):
 
 
 class DetailsForm(forms.Form):
-    """Edit one person's details for one hackathon, as the field definitions say."""
+    """One person's details for one hackathon, as the field definitions say: change them (save_to), or, with no
+    person given, add someone (find_or_add)."""
 
     def __init__(self, *args, event, applies_to, person=None, email_editable=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -168,46 +171,40 @@ class DetailsForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        if self.applies_to == "student" and self.person is None and not cleaned.get("f_email"):
-            # A student added by KL ID signs in with their KL email.
-            from people.finder import kl_email_for
-
-            if cleaned.get("f_student_id"):
-                cleaned["f_email"] = kl_email_for(cleaned["f_student_id"])
-            else:
-                self.add_error("f_email", "Give their email or their KL ID.")
+        adding = self.person is None
+        # A student added by KL ID signs in with their KL email, so no email is needed.
+        by_kl_id = adding and self.applies_to == "student" and bool(cleaned.get("f_student_id"))
         for d in self.definitions:
             name = f"f_{d.key}"
             if name in self.errors or self.fields[name].disabled:
                 continue
-            value, error = clean_value(d, cleaned.get(name))
+            given = cleaned.get(name)
+            if d.builtin == "email" and adding and self.applies_to == "student" and not given:
+                if not by_kl_id:
+                    self.add_error(name, "Give their email or their KL ID.")
+                continue
+            value, error = clean_value(d, given)
             if error:
                 self.add_error(name, error[0].upper() + error[1:] + ".")
                 continue
             cleaned[name] = value
-            other = self._taken_by(d.builtin, value)
-            if other:
-                self.add_error(name, f"Someone already uses this {d.label}: {other.display_name} ({other.get_kind_display()}).")
+            if d.builtin in ("email", "student_id", "employee_id") and not adding and name in self.changed_data:
+                other = taken_by(d.builtin, value, besides=self.person)
+                if other:
+                    self.add_error(name, f"Someone already uses this {d.label}: {other.display_name} ({other.get_kind_display()}).")
         return cleaned
 
-    def _taken_by(self, builtin, value):
-        """Another person who already has this email, KL ID or employee ID (these are unique)."""
-        from django.db.models import Q
-
-        from people.models import Person
-
-        if not value or builtin not in ("email", "student_id", "employee_id"):
-            return None
-        if builtin == "email":
-            q = Q(email__iexact=value) | Q(kl_email__iexact=value)
-        else:
-            q = Q(**{f"{builtin}__iexact": value})
-        others = Person.objects.filter(q)
-        if self.person is not None and self.person.pk:
-            others = others.exclude(pk=self.person.pk)
-        elif builtin in ("email", "student_id"):
-            return None  # adding someone by an email or KL ID already on the portal reuses that person
-        return others.first()
+    def find_or_add(self) -> Found:
+        """The person these details belong to, or a new one. Someone already on the portal keeps the details they have:
+        only blank ones are filled in. The details of this hackathon alone are saved either way."""
+        given = {ATTR[d.applies_to][d.builtin]: self.cleaned_data.get(f"f_{d.key}") or "" for d in self.definitions if d.builtin}
+        found = find_or_create(name=given.pop("full_name", ""), **given)
+        if found.problem:
+            raise ValidationError(f"{capfirst(found.problem)}.")
+        values = custom_values(self.event, found.person)
+        values |= {d.key: self.cleaned_data.get(f"f_{d.key}", "") for d in self.definitions if not d.builtin}
+        PersonDetails.objects.update_or_create(event=self.event, person=found.person, defaults={"values": values})
+        return found
 
     def save_to(self, person):
         values = custom_values(self.event, person)

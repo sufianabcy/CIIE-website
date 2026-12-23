@@ -10,9 +10,11 @@ from django.db.models import Count, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.text import capfirst
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from people.finder import find
 from registrations.models import Registration
 
 from . import imports, rubric, services
@@ -729,7 +731,7 @@ def faculty_requests(request):
             messages.error(request, str(exc))
         return redirect("faculty_requests")
     pending = list(visible.filter(status=FacultyRequest.Status.PENDING).select_related("person", "event"))
-    rows = [(r, list(r.duplicates())) for r in pending]
+    rows = [(r, r.duplicates()) for r in pending]
     decided = visible.exclude(status=FacultyRequest.Status.PENDING).select_related("person", "event", "decided_by")[:30]
     return render(request, "hackathon/faculty_requests.html", {"rows": rows, "decided": decided, "decision_form": DecisionForm()})
 
@@ -790,24 +792,17 @@ def jury_switch(request, slug):
 @login_required
 @require_POST
 def add_faculty(request, slug):
-    from people.models import Person
-
     event = overseen_event(request, slug)
     require(request.user, event, "can_add_faculty")
     text = request.POST.get("who", "").strip()
-    person = None
-    if text:
-        person = (
-            Person.objects.filter(email__iexact=text).first()
-            or Person.objects.filter(kl_email__iexact=text).first()
-            or Person.objects.filter(employee_id__iexact=text).first()
-            or Person.objects.filter(login_id__iexact=text).first()
-        )
-    if not person:
-        messages.error(request, f"Nobody on the portal matches \"{text}\". Upload them in the faculty Excel, or ask them to register as faculty.")
+    match = find(email=text) if "@" in text else find(employee_id=text, login_id=text)
+    if match.person:
+        _, created = services.add_faculty(event, match.person)
+        messages.success(request, f"{match.person.display_name} {'added to' if created else 'is already on'} this hackathon's faculty.")
+    elif match.problem:
+        messages.error(request, f"{capfirst(match.problem)}.")
     else:
-        _, created = services.add_faculty(event, person)
-        messages.success(request, f"{person.display_name} {'added to' if created else 'is already on'} this hackathon's faculty.")
+        messages.error(request, f"Nobody on the portal matches \"{text}\". Upload them in the faculty Excel, or ask them to register as faculty.")
     return redirect("hackathon_dashboard", slug)
 
 

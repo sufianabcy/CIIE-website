@@ -58,17 +58,37 @@ def team_sign_up(client, hack, kl_id, email):
     assert client.post(reverse("register", args=[hack.slug]), data).status_code == 302
 
 
+def as_admin(client):
+    client.force_login(Person.objects.get(full_name="Admin One"))
+
+
+def add_student_form(client, hack, kl_id, email):
+    as_admin(client)
+    data = {"d-f_name": "As Typed", "d-f_student_id": kl_id, "d-f_email": email, "t-team": ""}
+    page = client.post(reverse("hackathon_manage_student_add", args=[hack.slug]), data, follow=True).content.decode()
+    assert "Asha Rao was already on the portal, so that account was added here." in page
+
+
+def helper_form(client, hack, kl_id, email):
+    as_admin(client)
+    data = {"p-name": "As Typed", "p-role": "volunteer", "p-student_id": kl_id, "p-email": email, "v-is_active": "on"}
+    page = client.post(reverse("hackathon_manage_volunteer_add", args=[hack.slug]), data, follow=True).content.decode()
+    assert "already on the portal: the role was added to their account" in page
+
+
 WAYS = [
     (student_sheet, ID, ""), (student_sheet, ID, GMAIL), (student_sheet, f"{ID}.0", KL_EMAIL),
     (team_sheet, ID, ""), (team_sheet, "", GMAIL), (team_sheet, ID, GMAIL), (team_sheet, "", KL_EMAIL),
     (volunteer_sheet, ID, ""), (volunteer_sheet, ID, GMAIL),
     (team_sign_up, ID, ""), (team_sign_up, "", GMAIL), (team_sign_up, ID, GMAIL), (team_sign_up, "", KL_EMAIL),
+    (add_student_form, ID, ""), (add_student_form, "", GMAIL), (add_student_form, ID, GMAIL), (add_student_form, "", KL_EMAIL),
+    (helper_form, ID, ""), (helper_form, ID, GMAIL),
 ]
 
 
 @pytest.mark.parametrize("here", STUDENTS)
 @pytest.mark.parametrize(("way", "kl_id", "email"), WAYS, ids=lambda v: getattr(v, "__name__", v) or "blank")
-def test_a_student_already_here_is_used_again(client, hack, make_person, here, way, kl_id, email):
+def test_a_student_already_here_is_used_again(client, hack, admin_user, make_person, here, way, kl_id, email):
     asha = make_person(full_name="Asha Rao", **STUDENTS[here])
     make_person(email="leader@gmail.com")
     before = Person.objects.count()
@@ -122,6 +142,22 @@ def test_a_faculty_member_already_here_is_used_again_by_the_staff_sheet(hack, ma
     assert Person.objects.count() == before
 
 
+@pytest.mark.parametrize(("employee_id", "email"), [("klf100", "new@gmail.com"), ("", "kavya@kluniversity.in"), ("KLF100", "kavya@gmail.com")])
+def test_the_faculty_form_and_the_quick_box_use_the_faculty_member_already_here(client, hack, admin_user, make_person, employee_id, email):
+    kavya = make_person(**FACULTY)
+    before = Person.objects.count()
+    client.force_login(admin_user)
+    data = {"d-f_name": "As Typed", "d-f_employee_id": employee_id, "d-f_email": email, "a-is_active": "on"}
+    page = client.post(reverse("hackathon_manage_faculty_add", args=[hack.slug]), data, follow=True).content.decode()
+    assert "Dr. Kavya was already on the portal" in page and EventFaculty.objects.get(event=hack).person == kavya
+    # The quick add box takes one email or ID.
+    typed = client.post(reverse("hackathon_add_faculty", args=[hack.slug]), {"who": employee_id or email}, follow=True).content.decode()
+    assert "Dr. Kavya is already on this hackathon&#x27;s faculty." in typed
+    assert Person.objects.count() == before
+    kavya.refresh_from_db()
+    assert (kavya.full_name, kavya.email, kavya.employee_id) == ("Dr. Kavya", "kavya@gmail.com", "KLF100")
+
+
 def test_replacing_the_faculty_list_keeps_everyone_the_sheet_names(client, hack, admin_user, make_person):
     """Named by their KL email while they sign in with another one: they are in the sheet, so they stay."""
     kavya, other = make_person(**FACULTY), make_person(full_name="Dr. Other", email="other@gmail.com", kind="faculty")
@@ -142,3 +178,84 @@ def test_the_import_check_names_both_people_a_row_mixes_up(client, hack, admin_u
     url = upload(client, hack, "faculty", xlsx([["Name", "Employee ID", "Email"], ["Dr. Kavya", "KLF100", "other@gmail.com"]]))
     page = choose(client, url, {0: "name", 1: "employee_id", 2: "email"}).content.decode()
     assert "the employee ID to Dr. Kavya (kavya@gmail.com), the email to Dr. Other (other@gmail.com)" in page
+
+
+# --- The add forms and the search box -------------------------------------------------------------
+
+
+def test_adding_someone_already_in_this_hackathon_opens_their_page_and_changes_nothing(client, hack, admin_user, make_person):
+    asha, kavya = make_person(full_name="Asha Rao", **STUDENTS["added from a sheet"]), make_person(**FACULTY)
+    registration, _ = register(event=hack, person=asha)
+    team = Team.objects.create(event=hack, name="Comet")
+    TeamMember.objects.create(team=team, registration=registration, is_leader=True)
+    role, _ = services.add_faculty(hack, kavya)
+    client.force_login(admin_user)
+    response = client.post(reverse("hackathon_manage_student_add", args=[hack.slug]),
+                           {"d-f_name": "Asha Rao", "d-f_student_id": ID, "d-f_email": "", "t-team": ""}, follow=True)
+    page = response.content.decode()
+    assert response.redirect_chain[-1][0] == reverse("hackathon_manage_student_edit", args=[hack.slug, registration.pk])
+    assert "Asha Rao is already in this hackathon, so nobody was added. These are their details." in page
+    assert team.members.get().registration == registration  # still in their team
+    response = client.post(reverse("hackathon_manage_faculty_add", args=[hack.slug]),
+                           {"d-f_name": "Dr. Kavya", "d-f_employee_id": "KLF100", "d-f_email": "kavya@gmail.com"}, follow=True)
+    assert response.redirect_chain[-1][0] == reverse("hackathon_manage_faculty_edit", args=[hack.slug, role.pk])
+    role.refresh_from_db()
+    assert role.is_active  # the unticked box on the add form is not theirs
+
+
+def test_someone_new_is_added_with_everything_typed(client, hack, admin_user):
+    client.force_login(admin_user)
+    team = Team.objects.create(event=hack, name="Comet")
+    page = client.post(reverse("hackathon_manage_student_add", args=[hack.slug]), {
+        "d-f_name": "New Student", "d-f_student_id": "2300088888", "d-f_email": "new@gmail.com", "d-f_branch": "CSE", "d-f_year": "2",
+        "d-f_phone": "9876543210", "t-team": team.pk}, follow=True).content.decode()
+    new = Person.objects.get(student_id="2300088888")
+    assert "Added New Student." in page and team.members.get().registration.person == new
+    assert (new.email, new.contact_email) == ("2300088888@kluniversity.in", "new@gmail.com")
+    assert (new.branch, new.year_of_study, new.phone, new.kind) == ("CSE", "2", "9876543210", "student")
+    client.post(reverse("hackathon_manage_faculty_add", args=[hack.slug]), {
+        "d-f_name": "Dr. New", "d-f_employee_id": "KLF900", "d-f_email": "dr.new@kluniversity.in", "d-f_department": "ECE", "a-is_active": "on"})
+    new = Person.objects.get(employee_id="KLF900")
+    assert (new.email, new.kl_email, new.branch, new.kind) == ("dr.new@kluniversity.in", "dr.new@kluniversity.in", "ECE", "faculty")
+    nothing = client.post(reverse("hackathon_manage_student_add", args=[hack.slug]), {"d-f_name": "No Details", "t-team": ""}).content.decode()
+    assert "Give their email or their KL ID." in nothing
+
+
+def test_the_helper_search_finds_people_by_any_email_or_id(client, hack, admin_user, make_person):
+    make_person(full_name="Asha Rao", **STUDENTS["added from a sheet"])
+    make_person(**FACULTY)
+    client.force_login(admin_user)
+    url = reverse("hackathon_manage_volunteer_add", args=[hack.slug])
+    for text, name in ((ID, "Asha Rao"), (GMAIL, "Asha Rao"), (KL_EMAIL, "Asha Rao"), ("rao", "Asha Rao"),
+                       ("kavya@kluniversity.in", "Dr. Kavya"), ("klf100", "Dr. Kavya")):
+        assert [p.full_name for p, _, _ in client.get(url, {"q": text}).context["found"]] == [name]
+
+
+def test_an_old_clash_does_not_stop_other_changes_to_someone(client, admin_user, make_person):
+    """Two accounts from before share an address. Their other details can still be changed; the address can't be given out again."""
+    admin_user.is_superuser = True
+    admin_user.save()
+    first = make_person(full_name="First", email="first@gmail.com", kl_email="shared@kluniversity.in", kind="student")
+    second = make_person(full_name="Second", email="shared@kluniversity.in", kind="student")
+    client.force_login(admin_user)
+
+    def save(person, **changes):
+        data = {"kind": "student", "email": person.email, "full_name": person.full_name, "kl_email": person.kl_email or "",
+                "is_active": "on", **changes}
+        return client.post(reverse("admin:people_person_change", args=[person.pk]), data)
+
+    assert save(second, full_name="Second Name").status_code == 302
+    page = save(first, email="second@gmail.com", student_id="2300012345").status_code
+    assert page == 302
+    clash = save(second, email="second@gmail.com")
+    assert clash.status_code == 200 and "Someone already uses this email" in clash.content.decode()
+
+
+def test_a_faculty_request_shows_every_account_that_looks_like_theirs(make_person):
+    from hackathon.models import FacultyRequest
+
+    kavya = make_person(**FACULTY)
+    listed = make_person(full_name="Listed With It", email="listed@gmail.com", contact_email="dr.k@gmail.com")
+    person = make_person(full_name="Dr. K", email="dr.k@gmail.com")
+    request = FacultyRequest.objects.create(person=person, full_name="Dr. K", employee_id="klf100")
+    assert request.duplicates() == [kavya, listed]

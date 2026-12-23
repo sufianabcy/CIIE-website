@@ -1070,7 +1070,7 @@ def approve_faculty_request(req, by, note="", allow_duplicates=False):
     req = FacultyRequest.objects.select_for_update(of=("self",)).select_related("person", "event").get(pk=req.pk)
     if req.status != FacultyRequest.Status.PENDING:
         raise RequestError("This request was already decided.")
-    dupes = list(req.duplicates())
+    dupes = req.duplicates()
     if dupes and not allow_duplicates:
         names = ", ".join(f"{p.display_name} ({p.email or p.employee_id})" for p in dupes)
         raise RequestError(f"Possible duplicate: {names} already has this email or employee ID. Reject this request or fix the accounts first.")
