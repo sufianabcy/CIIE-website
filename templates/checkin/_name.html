@@ -1,0 +1,11 @@
+{% comment %}One person on the list of names: a button that ticks them, or takes the tick away. person: their place at the event, with .tick
+(checkin/selectors.py).{% endcomment %}
+{% url "door_tick" event.slug person.pk as address %}{% with who=person.person %}
+<li id="name-{{ person.pk }}" data-name="{{ who.display_name|lower }} {{ who.student_id }} {{ group.team.name|lower }}" data-id="{{ who.student_id }}" data-who="{{ who.display_name }}">
+  <button class="tick" type="submit" id="tick-{{ person.pk }}" name="here" value="{{ person.tick|yesno:'0,1' }}" aria-pressed="{{ person.tick|yesno:'true,false' }}" formaction="{{ address }}" hx-post="{{ address }}"{% if person.tick %} hx-confirm="Take the tick away from {{ who.display_name }}?"{% endif %}>
+    <span class="tick-mark">{% include "ui/icon.html" with name="check" %}</span>
+    <span class="tick-name">{{ who.display_name }}<small>{{ who.student_id|default:who.institution }}</small></span>
+    {% if person.tick %}<small class="tick-when">{{ person.tick.checked_in_at|time:"g:i A" }}<br>{{ person.tick.checked_in_by.display_name }}</small>{% endif %}
+  </button>
+</li>
+{% endwith %}

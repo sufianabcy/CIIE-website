@@ -122,7 +122,7 @@ class PersonAdmin(admin.ModelAdmin):
             fieldsets += [
                 ("Password sign-in", {"classes": ["collapse"],
                                    "fields": ["login_id", "must_change_password", "temp_password_expires_at", "failed_password_signins"],
-                                   "description": "Temporary passwords are emailed from a hackathon's Faculty or Students page, or made once in its passwords Excel."}),
+                                   "description": "Temporary passwords are emailed from an event's Faculty, Students or People page, or made once in a hackathon's passwords Excel."}),
                 ("Dates", {"classes": ["collapse"], "fields": ["date_joined", "last_login", "profile_completed_at", "source"]}),
             ]
         if request.user.is_superuser:

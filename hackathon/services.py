@@ -883,6 +883,20 @@ def close_round_now(round_):
     round_.save(update_fields=["opens_at", "closes_at"])
 
 
+def show_marks(round_):
+    """Every team sees its own marks of this round from now on."""
+    round_.results_published_at = timezone.now()
+    round_.save(update_fields=["results_published_at"])
+
+
+def hide_marks(round_):
+    """No team sees its marks any more, also when they came by themselves at a time chosen before."""
+    round_.results_published_at = None
+    if round_.marks_released():
+        round_.release_marks_at = None
+    round_.save(update_fields=["results_published_at", "release_marks_at"])
+
+
 class MarkingClosed(Exception):
     pass
 

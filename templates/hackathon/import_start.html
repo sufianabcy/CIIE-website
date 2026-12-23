@@ -19,6 +19,6 @@
   </fieldset>
   <div class="mb-3"><label class="form-label" for="{{ upload_form.file.id_for_label }}">{{ upload_form.file.label }}</label>{{ upload_form.file }}</div>
   <button class="btn btn-primary" type="submit">{% include "ui/icon.html" with name="plus" %}Upload and choose columns</button>
-  <p class="caption-2 text-secondary mt-3 mb-0">Teams: one row per team, with the team name, problem statement and members 1 to {{ event.team_size_max }} (name, email, KL ID, phone). Member 1 is the team leader.</p>
+  {% if "teams" in event.blocks %}<p class="caption-2 text-secondary mt-3 mb-0">Teams: one row per team, with the team name, problem statement and members 1 to {{ event.team_size_max }} (name, email, KL ID, phone). Member 1 is the team leader.</p>{% endif %}
 </form>
 {% endblock %}

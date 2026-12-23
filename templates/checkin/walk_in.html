@@ -1,42 +1,33 @@
 {% extends "base.html" %}
-{% block title %}Walk-in desk: {{ event.title }}{% endblock %}
+{% comment %}Someone who came and isn't on the list. form: WalkInForm. result: what became of the one before.{% endcomment %}
+{% block title %}{% if "pass" in event.blocks %}Walk-in desk{% else %}Add someone who came{% endif %} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block footer %}{% endblock %}
 {% block content %}
 <div class="page-narrow">
-  <a class="back-link" href="{% url 'door' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Door</a>
+  <a class="back-link" href="{% url 'door' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}{% if "pass" in event.blocks %}Door{% else %}Who came{% endif %}</a>
   <header class="tool-head">
     <div>
       <span class="eyebrow">{{ event.title }}</span>
+      {% if "pass" in event.blocks %}
       <h1 class="heading-3">Walk-in desk</h1>
       <p>Every entry here is labelled and stamped with your name, so the report can tell walk-ins and manual adds apart from scans.</p>
+      {% else %}
+      <h1 class="heading-3">Add someone who came</h1>
+      <p>They go on the list and get a tick right away.</p>
+      {% endif %}
     </div>
   </header>
-  {% if result %}
-    <div class="alert {% if result.outcome == 'checked_in' %}alert-success{% elif result.outcome == 'already' %}alert-warning{% else %}alert-danger{% endif %}">
-      {% if result.outcome == 'checked_in' %}Checked in: <strong>{{ result.registration.person.display_name }}</strong>
-      {% elif result.outcome == 'already' %}Already checked in: <strong>{{ result.registration.person.display_name }}</strong>
-      {% else %}{{ result.message|default:"Could not check in." }}{% endif %}
-    </div>
-  {% endif %}
-  <form method="post" class="form-card" novalidate>
-    {% csrf_token %}
-    <fieldset class="mb-4">
-      <legend class="form-label">{{ form.kind.label }}</legend>
-      <div class="choice-row">
-        {% for radio in form.kind %}
-          <label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
-        {% endfor %}
-      </div>
-    </fieldset>
-    {% for field in form %}{% if field.name != "kind" %}
-      <div class="mb-3">
-        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-        {% for e in field.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
-      </div>
-    {% endif %}{% endfor %}
-    <button class="btn btn-primary btn-lg w-100 mt-2" type="submit">{% include "ui/icon.html" with name="check-circle" %}Check in</button>
+  {% if result %}{% with who=result.registration.person.display_name %}
+  <div class="alert {% if result.outcome == 'checked_in' %}alert-success{% elif result.outcome == 'already' %}alert-warning{% else %}alert-danger{% endif %}" role="status">
+    {% if result.outcome == "checked_in" %}<strong>{{ who }}</strong> is here{% if "pass" not in event.blocks %} and on the list{% endif %}.
+    {% elif result.outcome == "already" %}<strong>{{ who }}</strong> was here already.
+    {% else %}{{ result.message|default:"That didn't work." }}{% endif %}
+  </div>
+  {% endwith %}{% endif %}
+  <form method="post" class="form-card" novalidate data-validate>{% csrf_token %}
+    {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">{% include "ui/icon.html" with name="check-circle" %}{% if "pass" in event.blocks %}Check in{% else %}Add and tick{% endif %}</button>
   </form>
 </div>
 {% endblock %}

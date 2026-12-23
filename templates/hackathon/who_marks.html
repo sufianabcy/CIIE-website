@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% comment %}The judges of an event, each with the teams they mark in one round. form: shares the teams out, once there is something to share.{% endcomment %}
+{% load hackathon_nav %}
+{% block title %}Who marks which team · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Who marks which team</h1>
+    <p>A judge sees and marks only the teams that are given to them here.</p>
+  </div>
+  {% if form and can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'hackathon_import_start' event.slug %}?kind=allocations">{% include "ui/icon.html" with name="download" %}Upload an Excel sheet</a>{% endif %}
+</header>
+{% hackathon_nav "allocations" %}
+
+{% if not form %}
+<div class="empty-state">
+  <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
+  <h2>First {% if not teams %}the teams{% elif not judges %}the judges{% else %}a round{% endif %}</h2>
+  <p>{% if not teams %}There is no team at this event yet.{% elif not judges %}Nobody is a judge at this event yet.{% else %}The judges mark the teams in a round, and there is none yet.{% endif %}</p>
+  <a class="btn btn-primary" href="{% if not teams %}{% url 'hackathon_manage_teams' event.slug %}{% elif not judges %}{% url 'event_people' event.slug %}{% else %}{% url 'hackathon_manage_rounds' event.slug %}{% endif %}">{% if not teams %}See the teams{% elif not judges %}Who does what{% else %}See the rounds{% endif %}</a>
+</div>
+{% else %}
+{% include "hackathon/_round_tabs.html" %}
+{% if alone %}<div class="alert alert-warning" data-testid="alone">{{ alone|length }} of {{ teams }} teams {{ alone|length|pluralize:"has,have" }} no judge in {{ round.name }}: {{ alone|join:", " }}.</div>
+{% else %}<div class="alert alert-success">Every team has a judge in {{ round.name }}.</div>{% endif %}
+
+{% if can.edit_allocations %}
+<details class="form-card share-out mb-5"{% if alone %} open{% endif %}>
+  <summary><h2 class="heading-5">Share the teams out</h2></summary>
+  <form method="post">{% csrf_token %}
+    <p class="text-secondary">The website gives every judge about as many teams. Nobody gets a team that they guide or are in, and what is there already stays.</p>
+    {% include "ui/field.html" with field=form.per_team %}
+    {% if form.every_round %}<div class="switches">{% include "ui/switch.html" with field=form.every_round %}</div>{% endif %}
+    <button class="btn btn-primary" type="submit">Share them out</button>
+  </form>
+</details>
+{% endif %}
+
+<h2 class="heading-5 mb-3">The judges{% if rounds|length > 1 %} in {{ round.name }}{% endif %} ({{ rows|length }})</h2>
+<ul class="reg-list mb-4">
+  {% for judge, theirs, done in rows %}
+  <li class="reg-row" data-testid="judge">
+    <div class="person">
+      {% include "access/_person.html" with person=judge.person off=judge.is_active|yesno:",1" %}
+      <div class="caption-2">{% for assignment in theirs %}{% if forloop.first %}{{ theirs|length }} team{{ theirs|length|pluralize }}: {% endif %}{{ assignment.team.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-danger">No teams yet</span>{% endfor %}</div>
+      {% if done %}<div class="caption-2 text-secondary">{{ done }} of {{ theirs|length }} mark sheets are in</div>{% endif %}
+    </div>
+    {% if can.edit_allocations and judge.is_active %}<div class="person-actions"><a class="btn btn-quiet btn-sm" href="{% url 'hackathon_judge_teams' event.slug judge.pk %}?round={{ round.pk }}" aria-label="Choose the teams of {{ judge.person.display_name }}">{% if theirs %}Change{% else %}Choose teams{% endif %}</a></div>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% if given and can.edit_allocations %}<div class="link-row"><a href="{% url 'hackathon_manage_allocations_clear' event.slug %}">Take all the teams away again</a></div>{% endif %}
+{% endif %}
+</div>
+{% endblock %}

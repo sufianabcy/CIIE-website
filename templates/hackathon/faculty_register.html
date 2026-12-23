@@ -7,7 +7,7 @@
   <a class="btn btn-quiet btn-lg w-100" href="{% url 'event_list' %}">See the events</a>
   {% else %}
   <h1 class="heading-4">Register as faculty</h1>
-  <p>An admin checks every request. After that, you can judge the hackathon teams you are given.</p>
+  <p>An admin checks every request. After that, you can judge the teams you are given.</p>
   {% if last and last.status == 'rejected' %}<div class="alert alert-secondary">Your last request was not approved{% if last.note %}: {{ last.note }}{% endif %}. You can ask again.</div>{% endif %}
   <form method="post" novalidate data-validate>
     {% csrf_token %}<input type="hidden" name="next" value="{{ next }}">

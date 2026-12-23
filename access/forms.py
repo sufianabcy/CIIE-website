@@ -47,7 +47,8 @@ class NewPersonForm(forms.Form):
 
 
 class JobForm(forms.Form):
-    """One person's job at an event: a volunteer's rooms, where the event has rooms, and for admins a switch for each part."""
+    """One person's job at an event: a volunteer's rooms, where the event has rooms, whether a judge is still one, and for
+    admins a switch for each part."""
 
     def __init__(self, *args, row, switches: bool, parts=None, **kwargs):
         """parts: the ones to show switched on, when it isn't the ones they have."""
@@ -61,7 +62,7 @@ class JobForm(forms.Form):
         shown = row.parts if parts is None else parts
         for name, part in self.parts.items():
             self.fields[name] = forms.BooleanField(label=part.label, help_text=part.help, initial=name in shown, required=False)
-        if self.parts:
+        if self.parts or row.job == Job.JUDGE:
             self.fields["is_active"] = forms.BooleanField(
                 label="Active", help_text="Off: they keep the job but can't do anything with it.", initial=row.is_active, required=False)
 

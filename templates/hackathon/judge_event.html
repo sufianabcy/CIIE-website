@@ -8,7 +8,7 @@
     <div>
       <span class="eyebrow">{{ role.person.display_name }}</span>
       <h1 class="heading-3">{{ event.title }}</h1>
-      <p>The teams allocated to you, round by round. You see only your own marks.</p>
+      <p>The teams you mark, round by round. You see only your own marks.</p>
     </div>
   </header>
   {% for judged in rounds %}{% with round=judged.round rooms=judged.rooms %}
@@ -36,8 +36,8 @@
   {% endwith %}{% empty %}
   <div class="empty-state">
     <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
-    <h2 class="heading-5">No teams allocated to you yet</h2>
-    <p>The organisers allocate faculty to rooms for each round. Check back soon.</p>
+    <h2 class="heading-5">You have no teams yet</h2>
+    <p>The organisers still have to choose which teams you mark in each round. Check back soon.</p>
   </div>
   {% endfor %}
 </div>

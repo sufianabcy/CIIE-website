@@ -8,7 +8,7 @@
   <div>
     <span class="eyebrow">{{ event.title }}</span>
     <h1 class="heading-3">Teams</h1>
-    <p>Each team is made of registered students; teams here have {{ low }} to {{ high }} members. Add or remove members on the team's page, put students who are not in a team into one below, or import a sheet with one row per team.</p>
+    <p>Teams here have {{ low }} to {{ high }} members. Add or remove members on the team's page{% if import_url %}, put people who are not in a team into one below, or import a sheet with one row per team{% else %}, and put people who are not in a team into one below{% endif %}.</p>
   </div>
   <div class="d-flex flex-wrap gap-2">
     {% if import_url %}<a class="btn btn-quiet" href="{{ import_url }}">{% include "ui/icon.html" with name="download" %}Import from Excel</a>{% endif %}
@@ -21,7 +21,7 @@
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
     <div>
       <h2 class="panel-title mb-1" id="student-teams">Students forming their own teams</h2>
-      <p class="caption-2 text-secondary mb-0">{% if locked_reason %}<span class="tag" data-testid="teams-locked">Locked</span> {{ locked_reason }}{% else %}<span class="tag tag-green" data-testid="teams-open">Open</span> A student not in a team can create one on their hackathon page and add teammates by KL ID. Teams lock by themselves once faculty are allocated.{% endif %}</p>
+      <p class="caption-2 text-secondary mb-0">{% if locked_reason %}<span class="tag" data-testid="teams-locked">Locked</span> {{ locked_reason }}{% else %}<span class="tag tag-green" data-testid="teams-open">Open</span> Someone who is not in a team can make one on their own page of this event, and add teammates by KL ID. Teams lock by themselves once faculty are allocated.{% endif %}</p>
     </div>
     {% if is_admin %}
     <div class="d-flex flex-wrap gap-2">
@@ -35,13 +35,13 @@
 {% if rows %}
 {% if bulk %}{% include "hackathon/_bulk_bar.html" %}{% endif %}
 <div class="panel mb-4"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
-  <thead><tr>{% if bulk %}<th><input type="checkbox" class="form-check-input" aria-label="Tick all" data-bulk-all></th>{% endif %}<th class="text-end">No.</th><th>Team</th><th>Members (★ leader)</th><th class="text-end">Size</th><th>Project title</th><th>Category</th><th>Room</th><th>Mentor</th><th></th></tr></thead>
+  <thead><tr>{% if bulk %}<th><input type="checkbox" class="form-check-input" aria-label="Tick all" data-bulk-all></th>{% endif %}<th class="text-end">No.</th><th>Team</th><th>Members (★ leader)</th><th class="text-end">Size</th><th>Project title</th><th>Category</th>{% if "rooms" in event.blocks %}<th>Room</th>{% endif %}{% if "mentors" in event.blocks %}<th>Mentor</th>{% endif %}<th></th></tr></thead>
   <tbody>{% for row in rows %}<tr>
     {% if bulk %}<td><input type="checkbox" class="form-check-input" name="ids" value="{{ row.team.pk }}" form="bulk-form" aria-label="Tick {{ row.team.name }}"></td>{% endif %}
     <td class="text-end num">{{ row.team.number|default:"—" }}</td>
     <td>{{ row.team.name }}</td><td>{{ row.members }}</td><td class="text-end num">{{ row.size }}</td><td>{{ row.team.project_title|default:"—" }}</td>
     <td>{{ row.team.category|default:"—" }}</td>
-    <td>{{ row.team.room.name|default:"—" }}</td><td>{{ row.team.mentor_display|default:"—" }}</td>
+    {% if "rooms" in event.blocks %}<td>{{ row.team.room.name|default:"—" }}</td>{% endif %}{% if "mentors" in event.blocks %}<td>{{ row.team.mentor_display|default:"—" }}</td>{% endif %}
     <td class="text-end">{% if row.edit %}<a class="btn btn-quiet btn-sm" href="{{ row.edit }}">Edit</a>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div></div>
@@ -69,11 +69,11 @@
       <div><label class="form-label" for="new-team">New team name</label><input id="new-team" name="new_name" class="form-control" maxlength="150"></div>
       <button class="btn btn-primary" type="submit">{% include "ui/icon.html" with name="plus" %}Add to team</button>
     </div>
-    <p class="caption-2 text-secondary mt-2 mb-0">Tick the students first. A new team needs {{ low }} to {{ high }} members; the first ticked student is its leader.</p>
+    <p class="caption-2 text-secondary mt-2 mb-0">Tick the people first. A new team needs {{ low }} to {{ high }} members; the first one ticked is its leader.</p>
     {% endif %}
   </form>
   {% else %}
-  <p class="text-secondary mb-0">Every registered student is in a team.</p>
+  <p class="text-secondary mb-0">Everyone who has a place is in a team.</p>
   {% endif %}
 </section>
 {% endblock %}

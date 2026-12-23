@@ -13,7 +13,7 @@ from access.services import change_job, give_job
 from checkin.services import check_in
 from events.models import Event
 from hackathon.models import Criterion, Room, Round, Team
-from hackathon.services import allocate_teams
+from hackathon.services import allocate_teams, save_ratings
 from home.cards import cards_for
 from home.stops import coming_later, stops_of
 from home.words import moment
@@ -110,7 +110,7 @@ def test_people_and_sign_up(run, organiser, make_person, client):
 
 
 def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
-    event, now = run("ideathon", switches={"add_judges": True}), timezone.now()
+    event, now = run("ideathon", switches={"add_judges": True, "manage_fields": True}), timezone.now()
     page = lambda name, *args: reverse(name, args=[event.slug, *args])  # noqa: E731
     judging = lambda person=organiser: stops(event, person)["Judges and marks"]  # noqa: E731
 
@@ -118,7 +118,7 @@ def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
         shown = judging()
         return shown.says, shown.button, shown.url
 
-    assert stands() == ("No judges yet.", "Add a judge", page("hackathon_manage_faculty_add"))
+    assert stands() == ("No judges yet.", "Add a judge", page("event_people"))
     judge = give_job(event, make_person(), Job.JUDGE)[0]
     assert stands()[1:] == ("Add a round", page("hackathon_manage_round_add"))
     round_ = Round.objects.create(event=event, name="Final")
@@ -135,16 +135,24 @@ def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
     round_.opens_at = now - timedelta(hours=1)
     round_.save()
     shown = judging(admin_user)
-    assert (shown.says, shown.button, shown.url) == ("Final is open. 0 of 2 mark sheets are in.", "See the marks", page("hackathon_marks"))
+    assert (shown.says, shown.button) == ("Final is open. 0 of 2 mark sheets are in.", "See the rounds")  # there are no marks to see yet
+    save_ratings(round_.assignments.first(), {round_.criteria.get(): 4}, "", submit=False)
+    shown = judging(admin_user)
+    assert (shown.button, shown.url) == ("See the marks", page("hackathon_marks"))
 
 
 def test_someone_who_may_not_do_the_next_thing_is_shown_the_page_of_it(run, make_person):
     person = make_person()
     event = run("pitching", by=person, switches={"edit_rounds": False, "edit_allocations": False})  # adding judges is off at first
-    shown = stops(event, person)["Judges and marks"]
-    assert (shown.button, shown.url) == ("See the judges", reverse("hackathon_manage_faculty", args=[event.slug]))
+    judging = lambda: stops(event, person)["Judges and marks"]  # noqa: E731
+    assert judging().says == "No judges yet. Ask an admin to do this."
+    assert (judging().button, judging().url) == ("See the judges", f"{reverse('event_people', args=[event.slug])}#judges")
     give_job(event, make_person(), Job.JUDGE)
-    assert stops(event, person)["Judges and marks"].button == "See the rounds"
+    assert judging().button == "See the rounds"
+    # Who may add a round but not make its mark sheet is told the same.
+    change_job(event.jobs.organisers().get(), switches={"edit_rounds": True})
+    Round.objects.create(event=event, name="Final")
+    assert (judging().says, judging().button) == ("Final has no mark sheet yet. Ask an admin to do this.", "See the rounds")
 
 
 def test_one_stop_is_marked_as_the_next_one(run, organiser, make_event):
@@ -193,9 +201,9 @@ def test_excel_files_follow_the_event_and_the_person(run, client, organiser, mak
     assert links == [200, 200, 200]
     names = lambda event: [words for words, _ in client.get(reverse("event_home", args=[event.slug])).context["files"]]  # noqa: E731
     assert names(session) == ["Registrations", "Attendance", "Attendance hand-off"]
-    assert "Teams" in names(ideathon) and "Faculty marks by round" not in names(ideathon)
+    assert "Teams" in names(ideathon) and "Marks by round" not in names(ideathon)
     client.force_login(faculty)
-    assert "Faculty marks by round" in names(ideathon)
+    assert "Marks by round" in names(ideathon)
 
 
 # --- A draft, a cancelled event, one that is over -----------------------------------------------------

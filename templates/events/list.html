@@ -5,7 +5,7 @@
 <header class="page-head with-rule">
   <span class="eyebrow"><span class="idx">{% if tab == 'completed' %}02{% else %}01{% endif %}</span>Events</span>
   <h1 class="big-title">{% if tab == 'completed' %}Past events{% else %}Upcoming events{% endif %}<sup>({{ events|length|stringformat:"02d" }})</sup></h1>
-  <p>{% if tab == 'completed' %}Everything {{ CLUB_NAME }} has run so far, with results where they are published.{% else %}Register here, then show your pass at the door. Every event is free.{% endif %}</p>
+  <p>{% if tab == 'completed' %}Everything {{ CLUB_NAME }} has run so far, with results where they are published.{% else %}Register here. Every event is free.{% endif %}</p>
 </header>
 {% if my_events %}
 <section class="mb-4" aria-labelledby="my-events">

@@ -60,6 +60,21 @@ class MoveTeamForm(forms.Form):
         self.fields["room"].queryset = Room.objects.filter(event=event)
 
 
+class BaseCriterionFormSet(forms.BaseInlineFormSet):
+    """The criteria of a round, together. Marks that were given already hold them."""
+
+    def clean(self):
+        super().clean()
+        for form in self.deleted_forms:
+            if form.instance.pk and form.instance.scores.exists():
+                raise forms.ValidationError(f"Faculty already gave marks for \"{form.instance.label}\", so it can't be deleted.")
+        for form in self.forms:
+            if form.instance.pk and form.cleaned_data and not form.cleaned_data.get("DELETE"):
+                top = form.instance.scores.filter(rating__isnull=True).order_by("-marks").values_list("marks", flat=True).first()
+                if top is not None and form.cleaned_data.get("max_marks") is not None and form.cleaned_data["max_marks"] < top:
+                    form.add_error("max_marks", f"A faculty member already gave {top.normalize():f}.")
+
+
 class MarksForm(forms.Form):
     def __init__(self, *args, criteria, scores, assignment, extras=None, **kwargs):
         """scores: {criterion id: Score}. extras: {"prompts": [...], "red_flags": [...], "self_score_max": N,

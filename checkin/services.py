@@ -151,6 +151,8 @@ def walk_in(event: Event, *, name: str, email: str, kl_id: str, phone: str, kind
     registration = Registration.objects.filter(event=event, person=person).first()
     if registration is None or not registration.is_confirmed:
         registration, _ = register(event=event, person=person, source=source, created_by=by)
+    elif not event.has("pass"):
+        kind = CheckIn.Method.LIST  # they were on the list of names all along
     result = check_in(registration, method=kind, by=by, gate=gate)
     _log(event, f"{kind}: {name}", result.outcome, by=by, gate=gate, registration=registration)
     return result

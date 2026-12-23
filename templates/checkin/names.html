@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load static %}
+{% comment %}The list of names of an event, where whoever comes gets a tick. groups: team by team, or one for all (checkin/selectors.py).{% endcomment %}
+{% block title %}Who came · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  {% if is_organiser %}{% include "home/_back.html" %}{% else %}<a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>{% endif %}
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}{% if event.is_practice %} · practice{% endif %}</span>
+      <h1 class="heading-3">Who came</h1>
+    </div>
+  </header>
+  {% if groups %}
+  <div class="find-name">
+    <div id="how-many">{% include "ui/progress.html" with done=here total=total counted="are here" %}</div>
+    <label class="visually-hidden" for="find">Type a name{% if "teams" in event.blocks %}, a team{% endif %} or a KL ID</label>
+    <input class="form-control form-control-lg" type="search" id="find" placeholder="Type a name{% if 'teams' in event.blocks %}, a team{% endif %} or a KL ID" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" data-find>
+    <p class="find-says" role="status" data-find-says>Tap a name when that person comes.</p>
+    <label class="find-missing"><input class="form-check-input" type="checkbox" data-only-missing> Only who isn't here yet</label>
+  </div>
+  <form method="post" id="names" hx-target="closest li" hx-swap="outerHTML" data-no-busy>{% csrf_token %}
+    {% for group in groups %}{% include "checkin/_group.html" %}{% endfor %}
+  </form>
+  <div hx-get="{% url 'door' event.slug %}" hx-trigger="every 30s [document.visibilityState === 'visible']" hx-select="#names" hx-select-oob="#how-many" hx-target="#names" hx-swap="outerHTML" data-refresh></div>
+  {% else %}
+  <div class="empty-state mb-4">
+    <div class="empty-icon">{% include "ui/icon.html" with name="clipboard" %}</div>
+    <h2>Nobody is on the list yet</h2>
+    <p>The list has everyone who has a place at this event.</p>
+  </div>
+  {% endif %}
+  <p class="mb-5">Is someone not on the list? <a href="{% url 'door_walk_in' event.slug %}">Add them here</a></p>
+</div>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/names.js' %}" defer></script>{% endblock %}

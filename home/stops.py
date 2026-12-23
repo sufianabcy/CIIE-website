@@ -139,55 +139,62 @@ def _rooms(event, rights) -> Stop | None:
 def _judging(event, rights) -> Stop | None:
     if not event.has("judges"):
         return None
-    says, may, page, button = _next_for_judging(event)
-    stop = Stop("Judges and marks", "star-four", says, missing=bool(may) and not event.is_over)
-    if may and rights.can(may):
+    says, needs, page, button = _next_for_judging(event)
+    stop = Stop("Judges and marks", "star-four", says, missing=bool(needs) and not event.is_over)
+    if needs and all(rights.can(right) for right in needs):
         stop.url, stop.button = page, button
-    elif may:
-        name, stop.button = LOOK_AT[may]
-        stop.url = _to(name, event)
-    elif rights.can("see_marks"):
+    elif needs:
+        stop.says += " Ask an admin to do this."
+        stop.url, stop.button = _look_at(needs[0], event)
+    elif rights.can("see_marks") and Assignment.objects.filter(round__event=event, scores__isnull=False).exists():
         stop.url, stop.button = _to("hackathon_marks", event), "See the marks"
     else:
         stop.url, stop.button = _to("hackathon_manage_rounds", event), "See the rounds"
-    stop.links = [("Judges", _to("hackathon_manage_faculty", event)), ("Rounds", _to("hackathon_manage_rounds", event)),
+    stop.links = [("Judges", _judges(event)), ("Rounds", _to("hackathon_manage_rounds", event)),
                   ("Who marks which team", _to("hackathon_manage_allocations", event))]
     if rights.can("see_marks"):
         stop.links.append(("Marks", _to("hackathon_marks", event)))
     return stop
 
 
-# For someone who may not do the next thing themselves: (the page where it is done, its button).
-LOOK_AT = {
-    "add_judges": ("hackathon_manage_faculty", "See the judges"),
-    "edit_rounds": ("hackathon_manage_rounds", "See the rounds"),
-    "edit_allocations": ("hackathon_manage_allocations", "See who marks which team"),
-}
+def _judges(event) -> str:
+    """The list of judges: a page of their own at a hackathon, else a part of Who does what."""
+    return _to("hackathon_manage_faculty", event) if event.is_hackathon else f"{_to('event_people', event)}#judges"
 
 
-def _next_for_judging(event) -> tuple[str, str, str, str]:
-    """(where judging stands, the right that the next thing to do needs, its page, its button). With nothing left to
+def _look_at(right, event) -> tuple[str, str]:
+    """For someone without this right, which the next thing to do needs: the page where it shows, and its button."""
+    return {
+        "add_judges": (_judges(event), "See the judges"),
+        "edit_rounds": (_to("hackathon_manage_rounds", event), "See the rounds"),
+        "edit_allocations": (_to("hackathon_manage_allocations", event), "See who marks which team"),
+    }[right]
+
+
+def _next_for_judging(event) -> tuple[str, list[str], str, str]:
+    """(where judging stands, the rights that the next thing to do needs, its page, its button). With nothing left to
     prepare there is only the first."""
     judges, rounds = event.jobs.judges().active().count(), list(event.rounds.prefetch_related("criteria"))
     if not judges:
-        return "No judges yet.", "add_judges", _to("hackathon_manage_faculty_add", event), "Add a judge"
+        return "No judges yet.", ["add_judges"], _to("hackathon_manage_faculty_add" if event.is_hackathon else "event_people", event), "Add a judge"
     if not rounds:
-        return "No round yet: what the judges look at, and when they give marks.", "edit_rounds", _to("hackathon_manage_round_add", event), "Add a round"
+        return "No round yet: what the judges look at, and when they give marks.", ["edit_rounds"], _to("hackathon_manage_round_add", event), "Add a round"
     for round_ in rounds:
         if not round_.criteria.all():
-            return f"{round_.name} has no mark sheet yet.", "edit_rounds", _to("hackathon_manage_round_edit", event, round_.pk), "Make the mark sheet"
+            return (f"{round_.name} has no mark sheet yet.", ["edit_rounds", "manage_fields"],
+                    _to("hackathon_manage_round_edit", event, round_.pk), "Make the mark sheet")
     round_ = next((r for r in rounds if r.state == "open"), None) or next((r for r in rounds if r.state != "closed"), rounds[-1])
     teams = eligible_teams(round_).annotate(judges=Count("assignments", filter=Q(assignments__round=round_)))
     given = sum(bool(team.judges) for team in teams)
     if given < len(teams) and round_.state != "closed":
-        return (f"{round_.name}: {given} of {len(teams)} teams have a judge.", "edit_allocations",
+        return (f"{round_.name}: {given} of {len(teams)} teams have a judge.", ["edit_allocations"],
                 _to("hackathon_manage_allocations", event), "Give them judges")
     if round_.state == "not scheduled":
-        return f"{round_.name} has no time yet.", "edit_rounds", _to("hackathon_manage_round_edit", event, round_.pk), "Choose the time"
+        return f"{round_.name} has no time yet.", ["edit_rounds"], _to("hackathon_manage_round_edit", event, round_.pk), "Choose the time"
     if round_.state == "upcoming":
-        return f"{round_.name} opens {moment(round_.opens_at)}.", "", "", ""
+        return f"{round_.name} opens {moment(round_.opens_at)}.", [], "", ""
     sheets = Assignment.objects.filter(round=round_).aggregate(all=Count("pk"), done=Count("submitted_at"))
-    return f"{round_.name} is {round_.state}. {sheets['done']} of {sheets['all']} mark sheets are in.", "", "", ""
+    return f"{round_.name} is {round_.state}. {sheets['done']} of {sheets['all']} mark sheets are in.", [], "", ""
 
 
 # --- On the day, and after --------------------------------------------------------------------------
@@ -207,7 +214,8 @@ def _who_came(event, rights) -> Stop | None:
     stop.says = f"{here} of {places(event).count()} {'were' if event.is_over else 'are'} here." if here or event.is_over else "Nobody is ticked yet."
     if rights.can("take_attendance"):
         stop.url, stop.button = _to("door", event), "Tick names"
-    stop.links = [("Counts", _to("door_counts", event)), ("List to print", _to("door_list", event))]
+    stop.links = [("Counts", _to("door_counts", event))] if event.has("pass") else []
+    stop.links.append(("List to print", _to("door_list", event)))
     return stop
 
 

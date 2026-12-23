@@ -29,7 +29,15 @@ def _who(person):
     return person.full_name or person.email if person else ""
 
 
-def _sheet(wb, title, headers, rows, text_columns=()):
+def _without(columns, row) -> list:
+    return [value for i, value in enumerate(row) if i not in columns]
+
+
+def _sheet(wb, title, headers, rows, text_columns=(), if_filled=()):
+    """if_filled: the columns that stay out while they are empty in every row."""
+    empty = {i for i, header in enumerate(headers) if header in if_filled and not any(row[i] for row in rows)}
+    if empty:
+        headers, rows = _without(empty, headers), [_without(empty, row) for row in rows]
     ws = wb.active if wb.active.title == "Sheet" else wb.create_sheet()
     ws.title = title
     ws.append(headers)
@@ -72,6 +80,14 @@ def _about(wb, event, kind, user):
     ws.column_dimensions["B"].width = 40
 
 
+def only_if_filled(event) -> set[str]:
+    """What not every event has. The sheets of a hackathon always have the same columns."""
+    return set() if event.is_hackathon else {
+        "Gate", "Team", "Team no", "Block", "Floor", "Room", "Mentor", "Project title", "Project description", "Category",
+        "Self-score", "Self-score gap (faculty % minus self-score %)", "Red flags", "Recommendation", "Recommends advancing anyway",
+    }
+
+
 def id_label(event) -> str:
     """The unique code of a place at the event. Where nobody has a pass, it is only a number to tell people apart."""
     return "Pass code" if event.has("pass") else "Registration ID"
@@ -103,20 +119,24 @@ def registrations_workbook(event, wb):
 
 def attendance_workbook(event, wb):
     code = id_label(event)
-    headers = PERSON_HEADERS + ["How", "Gate", "Checked in at", "Checked in by", "Recorded at", code]
-    checkins = CheckIn.objects.filter(event=event).select_related("registration__person", "checked_in_by", "undone_by")
+    headers = PERSON_HEADERS + ["Team", "How", "Gate", "Checked in at", "Checked in by", "Recorded at", code]
+    checkins = CheckIn.objects.filter(event=event).select_related(
+        "registration__person", "registration__team_membership__team", "checked_in_by", "undone_by"
+    )
     rows = []
     undone = []
     for c in checkins.order_by("checked_in_at"):
+        membership = getattr(c.registration, "team_membership", None)
         base = _person_columns(c.registration.person) + [
-            c.get_method_display(), c.gate, _local(c.checked_in_at), _who(c.checked_in_by), _local(c.recorded_at), c.registration.pass_code_display,
+            membership.team.name if membership else "", c.get_method_display(), c.gate, _local(c.checked_in_at), _who(c.checked_in_by), _local(c.recorded_at), c.registration.pass_code_display,
         ]
         if c.undone_at:
             undone.append(base + [_local(c.undone_at), _who(c.undone_by), c.undo_reason])
         else:
             rows.append(base)
-    _sheet(wb, "Attendance", headers, rows, text_columns=["Phone", "KL ID", code])
-    _sheet(wb, "Undone check-ins", headers + ["Undone at", "Undone by", "Reason"], undone, text_columns=["Phone", "KL ID", code])
+    _sheet(wb, "Attendance", headers, rows, text_columns=["Phone", "KL ID", code], if_filled=only_if_filled(event))
+    _sheet(wb, "Undone check-ins", headers + ["Undone at", "Undone by", "Reason"], undone, text_columns=["Phone", "KL ID", code],
+           if_filled=only_if_filled(event))
 
 
 def results_workbook(event, wb):
@@ -170,8 +190,8 @@ def teams_workbook(event, wb):
 EXPORTS = {
     "registrations": ("Registrations", registrations_workbook),
     "teams": ("Teams, rooms and mentors", teams_workbook),
-    "allocations": ("Faculty allocations", allocations_workbook),
-    "marks": ("Faculty marks by round", marks_workbook),
+    "allocations": ("Who marks which team", allocations_workbook),
+    "marks": ("Marks by round", marks_workbook),
     "attendance": ("Attendance", attendance_workbook),
     "results": ("Results", results_workbook),
     "attendance-handoff": ("Attendance hand-off", handoff_workbook),

@@ -7,7 +7,7 @@
   <div>
     <span class="eyebrow">All marks</span>
     <h1 class="heading-3">{{ event.title }}</h1>
-    <p>Every faculty member's marks, by round. {% if can.change_marks or can.reopen_marks %}Use "Change" to change or reopen a marksheet; you'll be asked for a reason, which is recorded.{% else %}Read-only: you can't change marks.{% endif %}</p>
+    <p>Every judge's marks, by round. {% if can.change_marks or can.reopen_marks %}Use "Change" to change or reopen a marksheet; you'll be asked for a reason, which is recorded.{% else %}Read-only: you can't change marks.{% endif %}</p>
   </div>
   {% if can.download and can.see_marks %}<a class="btn btn-primary" data-testid="final-marks" href="{% url 'event_export' event.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Download final marks (Excel)</a>{% endif %}
 </header>
@@ -16,16 +16,16 @@
   <h2 class="panel-title">{{ round.name }} <span class="caption-2 text-secondary ms-2">out of {{ round.out_of.normalize }}</span></h2>
   {% if rows %}
   <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-    <thead><tr><th>Team</th><th>Room</th><th>Faculty</th>{% for c in criteria %}<th class="text-end">{{ c.label }} <span class="text-secondary">/{{ c.max_marks.normalize }}</span></th>{% endfor %}<th class="text-end">Total</th><th>Status</th>{% if can.change_marks or can.reopen_marks %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th>Team</th>{% if "rooms" in event.blocks %}<th>Room</th>{% endif %}<th>{% if event.is_hackathon %}Faculty{% else %}Judge{% endif %}</th>{% for c in criteria %}<th class="text-end">{{ c.label }} <span class="text-secondary">/{{ c.max_marks.normalize }}</span></th>{% endfor %}<th class="text-end">Total</th><th>Status</th>{% if can.change_marks or can.reopen_marks %}<th></th>{% endif %}</tr></thead>
     <tbody>{% for a, values, total in rows %}<tr>
-      <td>{{ a.team.name }}</td><td>{{ a.team.room.name|default:"—" }}</td>
+      <td>{{ a.team.name }}</td>{% if "rooms" in event.blocks %}<td>{{ a.team.room.name|default:"—" }}</td>{% endif %}
       <td>{{ a.faculty.person.display_name }}</td>
       {% for v in values %}<td class="text-end num">{% if v is not None %}{{ v.normalize }}{% else %}—{% endif %}</td>{% endfor %}
       <td class="text-end num"><strong>{% if total is not None %}{{ total.normalize }}{% else %}—{% endif %}</strong></td>
       <td>{% if a.submitted_at %}<span class="tag tag-green">Submitted</span>{% elif total is not None %}<span class="tag tag-amber">Draft</span>{% else %}<span class="tag">Not started</span>{% endif %}</td>
       {% if can.change_marks or can.reopen_marks %}<td><a class="btn btn-quiet btn-sm" href="{% url 'hackathon_change_marks' event.slug a.pk %}">Change</a></td>{% endif %}
     </tr>{% endfor %}</tbody></table></div>
-  {% else %}<p class="text-secondary mb-0">Nobody is allocated in this round yet.</p>{% endif %}
+  {% else %}<p class="text-secondary mb-0">No judge has a team in this round yet.</p>{% endif %}
 </section>
 {% empty %}
 <div class="empty-state"><h2 class="heading-5">No rounds yet</h2></div>

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% comment %}The teams of one judge in a round, to tick. rows: every team of the round; closed says why this judge never marks it, marked is what
+they gave marks on already.{% endcomment %}
+{% block title %}The teams of {{ judge.person.display_name }} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <a class="back-link" href="{{ back }}">{% include "ui/icon.html" with name="arrow-left" %}Who marks which team</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }} · {{ round.name }}</span>
+      <h1 class="heading-3">The teams of {{ judge.person.display_name }}</h1>
+      <p>Tick the teams that they mark.</p>
+    </div>
+  </header>
+  {% include "hackathon/_round_tabs.html" %}
+  <form class="form-card" method="post">{% csrf_token %}
+    <ul class="tick-list">
+      {% for row in rows %}
+      <li>
+        <label class="choice" for="team-{{ row.team.pk }}">
+          <input type="checkbox" id="team-{{ row.team.pk }}" name="teams" value="{{ row.team.pk }}"{% if row.ticked %} checked{% endif %}{% if row.closed or row.marked %} disabled{% endif %}>
+          <span><strong>{{ row.team }}</strong><small>{% if row.marked %}They have given marks to this team{% elif row.closed %}{{ row.closed }}{% elif row.others %}Also: {{ row.others|join:", " }}{% else %}Nobody else{% endif %}</small></span>
+        </label>
+        {% if row.marked and can.change_marks %}<button class="btn btn-quiet btn-sm" type="submit" formaction="{% url 'hackathon_manage_allocation_delete' event.slug row.marked.pk %}" onclick="return confirm('Take {{ row.team.name|escapejs }} away from this judge? The marks they gave it are deleted.');">Take it away, with the marks</button>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if rounds|length > 1 %}<div class="switches"><label class="switch-row" for="every-round"><span><span class="switch-name">The same teams in every round</span></span><input class="switch" type="checkbox" id="every-round" name="every_round" value="1"{% if every_round %} checked{% endif %}></label></div>{% endif %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  </form>
+</div>
+{% endblock %}

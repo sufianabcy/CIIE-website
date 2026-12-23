@@ -7,10 +7,11 @@ from io import BytesIO
 from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import get_text_list
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from events.exports import PERSON_HEADERS, _about, _local, _person_columns, _sheet
+from events.exports import PERSON_HEADERS, _about, _local, _person_columns, _sheet, only_if_filled
 
 from .models import Assignment, Round, Team, TeamMember, team_number_order
 from .services import mentor_conflicts, room_rule_warnings
@@ -65,7 +66,7 @@ def teams_workbook(event, wb):
             + custom_values(m.registration.person) + answer_values(m.registration)
             for m in members
         ],
-        text_columns=["Team no", "Phone", "KL ID", "Registration ID"],
+        text_columns=["Team no", "Phone", "KL ID", "Registration ID"], if_filled=only_if_filled(event),
     )
     teams = sorted(Team.objects.filter(event=event).select_related("room", "mentor").prefetch_related("members__registration__person"),
                    key=team_number_order)
@@ -81,7 +82,7 @@ def teams_workbook(event, wb):
             p = m.registration.person
             row += [p.display_name, p.email or "", p.student_id]
         rows.append(row)
-    _sheet(wb, "Teams", headers, rows, text_columns=["Team no"])
+    _sheet(wb, "Teams", headers, rows, text_columns=["Team no"], if_filled=only_if_filled(event))
 
 
 def allocations_workbook(event, wb):
@@ -99,10 +100,12 @@ def allocations_workbook(event, wb):
              "Submitted" if a.submitted_at else "Not submitted"]
             for a in rows
         ],
-        text_columns=["Employee ID", "Team no"],
+        text_columns=["Employee ID", "Team no"], if_filled=only_if_filled(event),
     )
     problems = room_rule_warnings(event) + mentor_conflicts(event)
-    _sheet(wb, "Warnings", ["Check these"], [[p] for p in problems] or [["None: every faculty member judges one room per round, and no mentor judges their own team."]])
+    fine = [words for block, words in {"rooms": "every faculty member judges one room per round", "mentors": "no mentor judges their own team"}.items()
+            if event.has(block)]
+    _sheet(wb, "Warnings", ["Check these"], [[p] for p in problems] or [[f"None: {get_text_list(fine, 'and')}." if fine else "None."]])
     custom_headers, custom_values = _custom(event, "faculty")
     staff = [
         [f.person.display_name, f.person.email or "", f.person.employee_id, f.person.branch, "Faculty", f.assignments.count()]
@@ -192,7 +195,7 @@ def marks_workbook(event, wb):
         + [f"Round {r.position} (out of 100)" for r in rounds]
         + ["Weighted total (out of 100)", "Rank", "Furthest round reached", "Self-score gap (faculty % minus self-score %)",
            "Recommendation", "Red flags"],
-        final_rows, text_columns=["Team no", "Members' KL IDs"],
+        final_rows, text_columns=["Team no", "Members' KL IDs"], if_filled=only_if_filled(event),
     )
     if len(submitted) < len(assignments):
         _banner(ws, f"Marking in progress: {len(submitted)} of {len(assignments)} marksheets submitted")
@@ -220,7 +223,7 @@ def marks_workbook(event, wb):
             cells += [", ".join(a.red_flags or []), _num(a.self_score), a.recommendation, "Yes" if a.advance_anyway else "",
                       a.remarks, "Submitted" if a.submitted_at else ("Draft saved" if marks else "Not started"), _local(a.submitted_at)]
             lines.append(cells)
-        ws = _sheet(wb, _title(r), headers, lines, text_columns=["Team no", "Employee ID"])
+        ws = _sheet(wb, _title(r), headers, lines, text_columns=["Team no", "Employee ID"], if_filled=only_if_filled(event))
         done = sum(1 for a in assignments if a.round_id == r.pk and a.submitted_at)
         total_here = sum(1 for a in assignments if a.round_id == r.pk)
         if done < total_here:

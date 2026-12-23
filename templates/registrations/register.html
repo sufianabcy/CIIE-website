@@ -54,7 +54,7 @@
           <div class="field-error" data-error-for="{{ field.id_for_label }}" hidden></div>
         </div>
       {% empty %}
-        <p class="text-secondary">No questions for this event. Confirm below and your pass is ready.</p>
+        <p class="text-secondary">No questions for this event. {% if "pass" in event.blocks %}Confirm below and your pass is ready.{% else %}Confirm below and you have a place.{% endif %}</p>
       {% endfor %}
       {% if team_form %}
         <h2 class="heading-6 mt-4 mb-1">Your team</h2>

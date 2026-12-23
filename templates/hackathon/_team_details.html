@@ -1,9 +1,9 @@
-{% comment %}What a team makes, where it sits and who is in it. members: the people in it; mentor: also show who mentors it.{% endcomment %}
+{% comment %}What a team makes, where it sits and who is in it, at this event. members: the people in it; mentor: also show who mentors it.{% endcomment %}
 <dl class="detail-list mb-0">
   {% if team.project_title %}<div><dt>Project</dt><dd>{{ team.project_title }}</dd></div>{% endif %}
   {% if team.category %}<div><dt>Category</dt><dd>{{ team.category }}</dd></div>{% endif %}
   {% if team.project_description %}<div><dt>Description</dt><dd style="white-space:pre-wrap">{{ team.project_description }}</dd></div>{% endif %}
-  <div><dt>Room</dt><dd>{{ team.room|default:"—" }}</dd></div>
+  {% if "rooms" in event.blocks %}<div><dt>Room</dt><dd>{{ team.room|default:"—" }}</dd></div>{% endif %}
   {% if mentor %}<div><dt>Mentor</dt><dd>{{ mentor }}</dd></div>{% endif %}
   <div><dt>Members</dt><dd>{% for p in members %}{{ p.display_name }}{% if p.student_id %} ({{ p.student_id }}){% endif %}{% if p.branch %} · {{ p.branch }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</dd></div>
 </dl>

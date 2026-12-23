@@ -110,7 +110,7 @@ def _pending_requests(user, event) -> int:
     return pending.filter(event=event).count() if can(user, "approve_requests", event) else 0
 
 
-UPLOADS = {
+UPLOADS = {  # what each sheet is called, and what it adds
     "students": ("Students", "student(s)"),
     "faculty": ("Faculty", "faculty"),
     "people": ("Who does what", "person(s)"),
@@ -127,8 +127,6 @@ def upload(request, slug, kind):
     from .models import ImportUpload
 
     event = event_for(request.user, slug, block="excel")
-    if kind not in UPLOADS:
-        raise Http404
     _import_allowed(request, event, kind)
     form = UploadForm(request.POST, request.FILES)
     if not form.is_valid():
@@ -152,8 +150,14 @@ def reverse_lazy_dashboard(slug):
 
 def _import_allowed(request, event, kind):
     must(request.user, "import", event)
-    if kind == "people" and not is_admin(request.user):
-        raise PermissionDenied  # this sheet can make organisers, and switch their rights on
+    if kind not in imports.kinds_for(event, admin=True):
+        raise Http404
+    if kind not in imports.kinds_for(event, admin=is_admin(request.user)):
+        raise PermissionDenied
+
+
+def _upload_words(event, kind) -> tuple[str, str]:
+    return ("People", "people") if kind == "students" and not event.is_hackathon else UPLOADS[kind]
 
 
 @never_cache
@@ -162,12 +166,10 @@ def import_start(request, slug):
     """"Import from Excel": choose what the file holds, then upload it."""
     event = event_for(request.user, slug, "import", "excel")
     if request.method == "POST":
-        if request.POST.get("kind") not in UPLOADS:
-            raise Http404
-        return upload(request, slug, request.POST["kind"])
-    kinds = [(k, label) for k, label in imports.KINDS.items() if k != "people" or is_admin(request.user)]
+        return upload(request, slug, request.POST.get("kind", ""))
     return render(request, "hackathon/import_start.html", {
-        "event": event, "kinds": kinds, "chosen": request.GET.get("kind", "students"), "upload_form": UploadForm(),
+        "event": event, "kinds": imports.kinds_for(event, admin=is_admin(request.user)).items(), "chosen": request.GET.get("kind", "students"),
+        "upload_form": UploadForm(),
     })
 
 
@@ -201,7 +203,7 @@ def import_step(request, slug, pk):
     event = event_for(request.user, slug, block="excel")
     item = get_object_or_404(ImportUpload, pk=pk, event=event, kind__in=UPLOADS)
     _import_allowed(request, event, item.kind)
-    title, noun = UPLOADS[item.kind]
+    title, noun = _upload_words(event, item.kind)
     if item.imported_at:
         return render(request, "hackathon/import_steps.html", {"event": event, "item": item, "title": title, "step": 4, "result": item.result})
     action = request.POST.get("action") if request.method == "POST" else None
@@ -386,13 +388,20 @@ def round_action(request, slug, pk, action):
     elif action == "close":
         services.close_round_now(round_)
         messages.success(request, f"{round_} is closed. Faculty can no longer change marks.")
-    elif action in ("publish", "unpublish"):
-        round_.results_published_at = timezone.now() if action == "publish" else None
-        round_.save(update_fields=["results_published_at"])
-        messages.success(request, f"Results for {round_} {'published: each team sees its own marks' if action == 'publish' else 'hidden again'}.")
+    elif action == "publish":
+        services.show_marks(round_)
+        messages.success(request, f"Results for {round_} published: each team sees its own marks.")
+    elif action == "unpublish":
+        services.hide_marks(round_)
+        messages.success(request, f"Results for {round_} hidden again.")
     else:
         raise Http404
-    return redirect("hackathon_dashboard", slug)
+    return redirect(_rounds_page(event), slug)
+
+
+def _rounds_page(event) -> str:
+    """The page with the buttons that open a round, close it, and show the teams their marks."""
+    return "hackathon_dashboard" if event.is_hackathon else "hackathon_manage_rounds"
 
 
 @login_required
@@ -761,7 +770,7 @@ def jury_switch(request, slug):
     event.show_jury_to_students = request.POST.get("show") == "1"
     event.save(update_fields=["show_jury_to_students"])
     messages.success(request, "Students now see their jury." if event.show_jury_to_students else "The jury is hidden from students.")
-    return redirect("hackathon_dashboard", slug)
+    return redirect(_rounds_page(event), slug)
 
 
 @login_required

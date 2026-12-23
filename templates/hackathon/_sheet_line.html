@@ -1,0 +1,18 @@
+{% load ui %}{% comment %}One line of a mark sheet that is being made. line: its form.{% endcomment %}
+<fieldset class="sheet-line" data-line>
+  {% for hidden in line.hidden_fields %}{{ hidden }}{% endfor %}
+  <div class="sheet-boxes">
+    <div><label class="form-label" for="{{ line.label.auto_id }}">{{ line.label.label }}</label>{{ line.label|add_class:"form-control" }}</div>
+    <div><label class="form-label" for="{{ line.max_marks.auto_id }}">{{ line.max_marks.label }}</label>{{ line.max_marks|add_class:"form-control" }}</div>
+  </div>
+  {% for error in line.label.errors %}<div class="field-error">What they look at: {{ error }}</div>{% endfor %}
+  {% for error in line.max_marks.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+  {% for error in line.non_field_errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+  <div class="sheet-more">
+    <details{% if line.is_explained %} open{% endif %}>
+      <summary>Explain it to the judges</summary>
+      {% for field in line.explains %}<label class="form-label" for="{{ field.auto_id }}">{{ field.label }}</label>{{ field|add_class:"form-control" }}{% for error in field.errors %}<div class="field-error">{{ error }}</div>{% endfor %}{% endfor %}
+    </details>
+    {% if line.instance.pk %}<label class="sheet-drop" for="{{ line.DELETE.auto_id }}">{{ line.DELETE|add_class:"form-check-input" }} Take it away</label>{% endif %}
+  </div>
+</fieldset>

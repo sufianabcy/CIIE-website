@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import attendance, day_views, manage_views, views
+from . import attendance, day_views, judging_views, manage_views, views
 
 urlpatterns = [
     path("manage/<slug:slug>/hackathon/", views.dashboard, name="hackathon_dashboard"),
@@ -53,6 +53,7 @@ urlpatterns = [
     path("manage/<slug:slug>/hackathon/faculty/<int:pk>/delete/", manage_views.faculty_remove, name="hackathon_manage_faculty_remove"),
     path("manage/<slug:slug>/hackathon/rounds/<int:pk>/delete/", manage_views.round_delete, name="hackathon_manage_round_delete"),
     path("manage/<slug:slug>/hackathon/allocations/<int:pk>/delete/", manage_views.allocation_delete, name="hackathon_manage_allocation_delete"),
+    path("manage/<slug:slug>/hackathon/allocations/judges/<int:pk>/", judging_views.judge_teams, name="hackathon_judge_teams"),
     path("manage/<slug:slug>/hackathon/fields/<int:pk>/delete/", manage_views.field_delete, name="hackathon_manage_field_delete"),
     path("manage/<slug:slug>/hackathon/allocate-random/", day_views.random_allocate, name="hackathon_random_allocate"),
     path("manage/<slug:slug>/hackathon/assign-rooms/", day_views.rooms_plan, name="hackathon_rooms_plan"),

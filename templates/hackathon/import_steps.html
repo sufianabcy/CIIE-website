@@ -21,7 +21,7 @@
   {% if result.kept %}<section class="panel mb-4"><h2 class="panel-title">{% include "ui/icon.html" with name="info" %}Not in the new sheet, but kept ({{ result.kept|length }})</h2><ul class="mb-0">{% for k in result.kept %}<li>{{ k }}</li>{% endfor %}</ul></section>{% endif %}
   {% if result.warnings %}<section class="panel mb-4"><h2 class="panel-title">{% include "ui/icon.html" with name="warning" %}Done, but check</h2><ul class="mb-0">{% for w in result.warnings %}<li>{{ w }}</li>{% endfor %}</ul></section>{% endif %}
   {% if result.skipped %}<section class="panel mb-4"><h2 class="panel-title">{% include "ui/icon.html" with name="x-circle" %}Skipped</h2><ul class="mb-0">{% for line, reasons in result.skipped.items %}{% for r in reasons %}<li class="text-danger">{{ r }}</li>{% endfor %}{% endfor %}</ul></section>{% endif %}
-  <a class="btn btn-primary" href="{% url 'hackathon_dashboard' event.slug %}">Back to the hackathon page</a>
+  <a class="btn btn-primary" href="{% url 'hackathon_dashboard' event.slug %}">Back to {{ event.title }}</a>
 {% else %}
   <form method="post" class="d-flex flex-wrap align-items-end gap-2 mb-3">{% csrf_token %}<input type="hidden" name="action" value="sheet">
     <div><label class="form-label" for="imp-sheet">Sheet</label><select id="imp-sheet" name="sheet" class="form-select">{% for name in sheets %}<option value="{{ name }}"{% if name == item.sheet_name or not item.sheet_name and forloop.first %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
@@ -76,7 +76,7 @@
     </section>
     {% endif %}
 
-    {% if item.kind == "students" %}
+    {% if item.kind == "students" and "teams" in event.blocks %}
     <section class="panel mb-4" aria-labelledby="team-mode">
       <h2 class="panel-title" id="team-mode">Form teams by:</h2>
       <div class="d-flex flex-column gap-1 mb-2">

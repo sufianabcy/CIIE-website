@@ -82,6 +82,7 @@ def report_numbers(event) -> dict:
         "manual_adds": by_method.get(CheckIn.Method.MANUAL_ADD, 0),
         "scanned": by_method.get(CheckIn.Method.SCAN, 0),
         "found_by_search": by_method.get(CheckIn.Method.SEARCH, 0),
+        "ticked": by_method.get(CheckIn.Method.LIST, 0),
         "backfilled": by_method.get(CheckIn.Method.BACKFILL, 0),
         "attended": here.count(),
         "kl_attended": here.filter(registration__person__kl_verified_at__isnull=False).count(),

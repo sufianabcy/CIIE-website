@@ -21,10 +21,10 @@ class WalkInForm(forms.Form):
     )
     phone = forms.CharField(label="Phone", max_length=20, required=False)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, event, **kwargs):
         super().__init__(*args, **kwargs)
-        for name in ("name", "kl_id_or_email", "phone"):
-            self.fields[name].widget.attrs["class"] = "form-control form-control-lg"
+        if not event.has("pass"):
+            del self.fields["kind"]  # it tells a pass that won't scan from someone new
 
     def split_identity(self) -> tuple[str, str]:
         value = self.cleaned_data["kl_id_or_email"].strip()

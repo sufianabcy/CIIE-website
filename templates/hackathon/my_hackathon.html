@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}My hackathon · {{ event.title }}{% endblock %}
+{% block title %}{% if event.is_hackathon %}My hackathon{% else %}My team{% endif %} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-mid">
   <a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>
   <header class="tool-head">
     <div>
-      <span class="eyebrow">My hackathon</span>
+      <span class="eyebrow">{% if event.is_hackathon %}My hackathon{% else %}{{ event.kind.name }}{% endif %}</span>
       <h1 class="heading-3">{{ event.title }}</h1>
       <p>{{ event.starts_at|date:"D j M, g:i A" }} – {{ event.ends_at|date:"D j M, g:i A" }}{% if event.venue %} · {{ event.venue }}{% endif %}</p>
     </div>
@@ -22,7 +22,7 @@
           {% if team.project_title %}<div><dt>Project</dt><dd>{{ team.project_title }}</dd></div>{% endif %}
           {% if team.project_description %}<div><dt>Description</dt><dd style="white-space:pre-wrap">{{ team.project_description }}</dd></div>{% endif %}
           {% if team.category %}<div><dt>Category</dt><dd>{{ team.category }}</dd></div>{% endif %}
-          <div><dt>Room</dt><dd>{% if team.room %}{{ team.room.name }}{% else %}Not allocated yet{% endif %}</dd></div>
+          {% if "rooms" in event.blocks %}<div><dt>Room</dt><dd>{% if team.room %}{{ team.room.name }}{% else %}Not allocated yet{% endif %}</dd></div>{% endif %}
           {% if show_mentor and team.mentor_display %}<div><dt>Mentor</dt><dd>{{ team.mentor_display }}</dd></div>{% endif %}
           <div><dt>Members</dt><dd>{% for m in team_members %}{% if m.is_leader %}★ {% endif %}{{ m.registration.person.display_name }}{% if m.registration.person.pk == person.pk %} (you){% endif %}{% if is_leader and not locked_reason and m.registration.person.pk != person.pk %}
             <form method="post" action="{% url 'my_team' event.slug %}" class="d-inline" onsubmit="return confirm('Remove {{ m.registration.person.display_name|escapejs }} from your team?');">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="member" value="{{ m.pk }}"><button class="btn btn-link btn-sm p-0 ms-2 align-baseline" type="submit">Remove</button></form>{% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</dd></div>
@@ -75,6 +75,7 @@
     </div>
   </div>
 
+  {% if "judges" in event.blocks %}
   <h2 class="heading-5 mt-5 mb-3">Rounds</h2>
   {% for r in rounds %}
   <section class="panel mb-3">
@@ -102,5 +103,6 @@
   {% empty %}
   <p class="text-secondary">The organisers haven't set the rounds yet.</p>
   {% endfor %}
+  {% endif %}
 </div>
 {% endblock %}

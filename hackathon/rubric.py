@@ -10,9 +10,12 @@ DEFAULT_WEIGHTS = {1: Decimal("0.25"), 2: Decimal("0.35"), 3: Decimal("0.40")}
 
 
 def settings_for(event) -> RubricSettings:
-    row, _ = RubricSettings.objects.get_or_create(
-        event=event, defaults={"bands": DEFAULT_BANDS, "recommendations": DEFAULT_RECOMMENDATIONS},
-    )
+    """What goes for all the mark sheets of an event. A hackathon starts with more on them than the other kinds."""
+    if event.is_hackathon:
+        start = {"recommendations": DEFAULT_RECOMMENDATIONS}
+    else:
+        start = {"self_score_max": None, "eliminate_teams": event.has("rounds")}
+    row, _ = RubricSettings.objects.get_or_create(event=event, defaults={"bands": DEFAULT_BANDS, **start})
     return row
 
 
@@ -39,7 +42,7 @@ def band_rank(event, name) -> int:
 
 
 def prompts(round_) -> list[str]:
-    return round_.comment_prompts or DEFAULT_PROMPTS
+    return round_.comment_prompts or (DEFAULT_PROMPTS if round_.event.is_hackathon else [])
 
 
 def weight(round_) -> Decimal:
@@ -58,6 +61,12 @@ def weights_problem(event) -> str:
 
 def criteria_total(round_) -> Decimal:
     return sum((c.max_marks for c in round_.criteria.all()), Decimal(0))
+
+
+def set_total(round_) -> None:
+    """Make the round out of what its criteria add up to."""
+    round_.total_marks = criteria_total(round_) or round_.total_marks
+    round_.save(update_fields=["total_marks"])
 
 
 def total_problem(round_) -> str:

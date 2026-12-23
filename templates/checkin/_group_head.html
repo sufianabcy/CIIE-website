@@ -1,0 +1,6 @@
+{% comment %}The name of a team, how many of it are here, and a button for all of them. oob: it replaces the one on the page.{% endcomment %}
+<div class="name-head" id="head-{{ group.team.pk|default:'none' }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2>{{ group.team.name|default:"Not in a team" }}</h2>
+  <span>{{ group.here }} of {{ group.total }}</span>
+  {% if group.team and not group.complete %}{% url "door_tick_team" event.slug group.team.pk as address %}<button class="btn btn-quiet btn-sm" type="submit" formaction="{{ address }}" hx-post="{{ address }}" hx-target="closest section" aria-label="All of {{ group.team.name }} are here">All here</button>{% endif %}
+</div>

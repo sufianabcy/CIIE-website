@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Advance teams · {{ round.name }}{% endblock %}
+{% block title %}{% if event.is_hackathon %}Advance teams{% else %}Who goes on{% endif %} · {{ round.name }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'hackathon_manage_rounds' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rounds and rubric</a>
+<a class="back-link" href="{% url 'hackathon_manage_rounds' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rounds{% if event.is_hackathon %} and rubric{% endif %}</a>
 <header class="tool-head">
   <div>
     <span class="eyebrow">{{ event.title }}</span>
-    <h1 class="heading-3">Advance teams from {{ round.name }}</h1>
+    <h1 class="heading-3">{% if event.is_hackathon %}Advance teams from{% else %}Who goes on after{% endif %} {{ round.name }}</h1>
     <p>{% if round.min_total is not None %}Rule: an average total of at least {{ round.min_total.normalize }}{% if round.key_criterion %}, and {{ round.key_criterion.label }} at least {{ round.key_min_band }}{% endif %}.{% else %}No advancement rule is set for this round.{% endif %}
       {% if round.allow_override %} Evaluators may recommend advancing a team anyway.{% endif %}
       {{ submitted }} of {{ total }} marksheets submitted. Teams that meet the rule are ticked; you decide.</p>

@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -13,9 +14,10 @@ from access.rules import can
 from access.selectors import event_for
 from access.services import give_job
 from events.models import Event
+from events.selectors import places
 from registrations.models import Registration
 
-from . import services
+from . import selectors, services
 from .forms import UndoForm, WalkInForm
 from .models import CheckIn, ScanLog
 
@@ -38,9 +40,62 @@ def _device(request) -> str:
     return request.META.get("HTTP_USER_AGENT", "")[:200]
 
 
+# --- The list of names ------------------------------------------------------------------------------
+
+
+def names(request, event):
+    """Everyone who has a place, to tick when they come."""
+    groups = selectors.names(event)
+    return render(request, "checkin/names.html", {
+        "event": event, "groups": groups, "here": sum(group.here for group in groups), "total": sum(group.total for group in groups),
+        "is_organiser": can(request.user, RUN_EVENT, event),
+    })
+
+
+@login_required
+@require_POST
+def tick(request, slug, registration_id):
+    """Someone is here, or isn't after all. The page sends how it should be, so two volunteers who tick the same name don't
+    undo each other."""
+    event = _door_event(request, slug)
+    registration = get_object_or_404(event.registrations, pk=registration_id)
+    here = request.POST.get("here") == "1"
+    if here:
+        services.check_in(registration, method=CheckIn.Method.LIST, by=request.user)
+    elif checkin := registration.active_checkin():
+        services.undo(checkin, by=request.user, reason="The tick was taken away")
+    if not registration.is_confirmed or not request.headers.get("HX-Request"):  # their place is gone: the list is shown again
+        return redirect(f"{reverse('door', args=[slug])}#name-{registration.pk}")
+    group = selectors.group_of(event, registration)
+    return render(request, "checkin/_ticked.html", {
+        "event": event, "person": next(person for person in group.people if person.pk == registration.pk), "group": group,
+        **selectors.how_many(event),
+    })
+
+
+@login_required
+@require_POST
+def tick_team(request, slug, team_id):
+    """Everyone in this team is here."""
+    event = _door_event(request, slug)
+    team = get_object_or_404(event.teams, pk=team_id)
+    for registration in places(event).filter(team_membership__team=team):
+        services.check_in(registration, method=CheckIn.Method.LIST, by=request.user)
+    if not request.headers.get("HX-Request"):
+        return redirect(f"{reverse('door', args=[slug])}#team-{team.pk}")
+    return render(request, "checkin/_ticked_team.html", {
+        "event": event, "group": selectors.team_group(event, team), **selectors.how_many(event),
+    })
+
+
+# --- The door, where people show a pass -------------------------------------------------------------
+
+
 @login_required
 def door(request, slug):
     event = _door_event(request, slug)
+    if not event.has("pass"):
+        return names(request, event)
     return render(
         request,
         "checkin/door.html",
@@ -83,7 +138,7 @@ def undo(request, slug, checkin_id):
 @login_required
 def walk_in(request, slug):
     event = _door_event(request, slug)
-    form = WalkInForm(request.POST or None)
+    form = WalkInForm(request.POST or None, event=event)
     result = None
     if request.method == "POST" and form.is_valid():
         try:
@@ -98,14 +153,14 @@ def walk_in(request, slug):
                     email=email,
                     kl_id=kl_id,
                     phone=form.cleaned_data["phone"],
-                    kind=form.cleaned_data["kind"],
+                    kind=form.cleaned_data.get("kind", CheckIn.Method.WALK_IN),
                     by=request.user,
                     gate=_gate(request),
                 )
             except services.WalkInError as exc:
                 form.add_error("kl_id_or_email", str(exc))
             else:
-                form = WalkInForm()
+                form = WalkInForm(event=event)
     return render(request, "checkin/walk_in.html", {"event": event, "form": form, "result": result})
 
 
@@ -133,6 +188,8 @@ def counts_for(event: Event) -> dict:
 @login_required
 def counts(request, slug):
     event = _door_event(request, slug, RUN_EVENT)
+    if not event.has("pass"):  # the list of names counts by itself
+        return redirect("door", slug)
     template = "checkin/_counts_panel.html" if request.headers.get("HX-Request") else "checkin/counts.html"
     return render(request, template, {"event": event, "c": counts_for(event)})
 
@@ -158,14 +215,12 @@ def join(request, slug, token):
 
 @login_required
 def door_list(request, slug):
-    """A printable list per gate, for when the network fails."""
+    """The list of names on paper, for when the network fails."""
     event = _door_event(request, slug, RUN_EVENT)
-    registrations = (
-        event.registrations.filter(status=Registration.Status.CONFIRMED)
-        .select_related("person")
-        .order_by("person__full_name")
-    )
-    return render(request, "checkin/door_list.html", {"event": event, "registrations": registrations, "printed_at": timezone.now()})
+    groups = selectors.names(event)
+    return render(request, "checkin/door_list.html", {
+        "event": event, "groups": groups, "total": sum(group.total for group in groups), "printed_at": timezone.now(),
+    })
 
 
 def healthz(request):

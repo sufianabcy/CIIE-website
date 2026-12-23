@@ -32,9 +32,11 @@ from registrations.notify import notify_added
 from registrations.services import RegistrationError, cancel, register
 
 from . import fields as detail_fields
-from . import services
+from . import judging_views, services
 from . import rooms as room_tools
+from .forms import BaseCriterionFormSet
 from .models import Assignment, Criterion, FieldDefinition, Room, Round, Team, TeamMember
+from .selectors import events_to_copy_from
 
 CLASH = "Not saved: someone else already uses that email, KL ID or employee ID (or this was just saved twice). Check and try again."
 
@@ -93,17 +95,25 @@ def _student_regs(event):
     )
 
 
+def _words(event) -> tuple[str, str]:
+    """What the list of everyone who takes part is called, and one of them. A hackathon has a list of its faculty too."""
+    return ("Students", "student") if event.is_hackathon else ("People", "person")
+
+
 @never_cache
 @login_required
 def students(request, slug):
+    """Everyone who has a place, with their team and their room where the event has those."""
     event = event_for(request.user, slug)
+    title, one = _words(event)
+    in_teams, in_rooms = event.has("teams"), event.has("rooms")
     defs = [d for d in detail_fields.ensure_fields(event, "student") if not d.builtin]
     can_edit = can(request.user, "edit_teams", event)
     details = {d.person_id: d.values for d in event.person_details.all()}
     rows = []
     regs = list(_student_regs(event))
     regs_exist = bool(regs) or event.teams.exists()
-    no_team = request.GET.get("no_team") == "1"
+    no_team = in_teams and request.GET.get("no_team") == "1"
     if no_team:
         regs = [r for r in regs if not hasattr(r, "team_membership")]
     can_send = can_send_logins(request.user, event, "students")
@@ -113,27 +123,34 @@ def students(request, slug):
         team = r.team_membership.team if hasattr(r, "team_membership") else None
         vals = details.get(p.pk, {})
         rows.append((
-            [p.display_name, p.email or "", p.student_id, team.name if team else "—", team.room.name if team and team.room else "—"]
+            [p.display_name, p.email or "", p.student_id]
+            + ([team.name if team else "—"] if in_teams else []) + ([team.room.name if team and team.room else "—"] if in_rooms else [])
             + [detail_fields.display(d, vals.get(d.key)) for d in defs] + ([_state_cell(states[p.pk])] if can_send else []),
             _url(event, "student_edit", r.pk) if can_edit else None,
             None,
             _send_button(request, event, "students", p, states.get(p.pk)) if can_send else None,
             r.pk,
         ))
-    return _list(request, event, "students", "Students",
-                 ["Name", "Email", "KL ID", "Team", "Room"] + [d.label for d in defs] + (["Login details"] if can_send else []), rows,
-                 add_url=_url(event, "student_add") if can_edit else None, add_label="Add a student", import_kind="students",
-                 filters=[("All students", "?", not no_team), ("Not in a team", "?no_team=1", no_team)],
-                 intro="Each student's team is shown here; change it on the student's page.",
+    headers = (["Name", "Email", "KL ID"] + (["Team"] if in_teams else []) + (["Room"] if in_rooms else []) + [d.label for d in defs]
+               + (["Login details"] if can_send else []))
+    return _list(request, event, "students", title, headers, rows,
+                 add_url=_url(event, "student_add") if can_edit else None, add_label=f"Add a {one}",
+                 import_kind="students" if event.has("excel") else None,
+                 filters=[(f"All {title.lower()}", "?", not no_team), ("Not in a team", "?no_team=1", no_team)] if in_teams else None,
+                 intro=(f"Each {one}'s team is shown here; change it on the {one}'s page." if in_teams
+                        else "Everyone who has a place, whether they signed up or an organiser added them."),
                  extra_url=reverse("hackathon_login_details", args=[event.slug, "students"]) if can_send else None,
                  extra_label="Email login details",
                  danger_url=_url(event, "students_clear") if is_admin(request.user) and regs_exist else None,
-                 danger_label="Remove all students and teams",
-                 bulk={"url": _url(event, "students_bulk"), "teams": _teams_by_number(event) if can_edit else None, "rooms": None,
-                       "actions": ([("team", "Put in a team", ""),
-                                    ("remove", "Remove from this event", "Remove the N ticked students from this event?")]
-                                   if can_edit else [])
-                                  + ([("email", "Email login details", "Email new login details to the N ticked students?")] if can_send else [])})
+                 danger_label=_clear_label(event),
+                 bulk={"url": _url(event, "students_bulk"), "teams": _teams_by_number(event) if can_edit and in_teams else None, "rooms": None,
+                       "actions": ([("team", "Put in a team", "")] if can_edit and in_teams else [])
+                                  + ([("remove", "Remove from this event", "Remove the N ticked people from this event?")] if can_edit else [])
+                                  + ([("email", "Email login details", "Email new login details to the N ticked people?")] if can_send else [])})
+
+
+def _clear_label(event) -> str:
+    return "Remove all students and teams" if event.has("teams") else "Remove all students"
 
 
 class TeamChoiceForm(forms.Form):
@@ -142,6 +159,11 @@ class TeamChoiceForm(forms.Form):
     def __init__(self, *args, event, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["team"].queryset = Team.objects.filter(event=event)
+
+
+def _team_choice(request, event, current=None) -> list:
+    """The box for someone's team, in a list, or an empty list at an event without teams."""
+    return [_style(TeamChoiceForm(request.POST or None, event=event, initial={"team": current}, prefix="t"))] if event.has("teams") else []
 
 
 def _set_team(event, registration, team):
@@ -175,14 +197,15 @@ def _say_already_here(request, person):
 def student_add(request, slug):
     event = event_for(request.user, slug, "edit_teams")
     details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="student", prefix="d")
-    team_form = _style(TeamChoiceForm(request.POST or None, event=event, prefix="t"))
-    if request.method == "POST" and details.is_valid() and team_form.is_valid():
+    in_a_team = _team_choice(request, event)
+    if request.method == "POST" and all([form.is_valid() for form in (details, *in_a_team)]):
         try:
             with transaction.atomic():
                 found = details.find_or_add()
                 registration, created = register(event=event, person=found.person, source=Registration.Source.IMPORT, created_by=request.user)
                 if created:
-                    _set_team(event, registration, team_form.cleaned_data["team"])
+                    for form in in_a_team:
+                        _set_team(event, registration, form.cleaned_data["team"])
                     transaction.on_commit(lambda: notify_added(registration))
         except ValidationError as exc:
             details.add_error(None, exc)
@@ -194,7 +217,7 @@ def student_add(request, slug):
                 return redirect("hackathon_manage_student_edit", slug, registration.pk)
             _say_added(request, found)
             return redirect("hackathon_manage_students", slug)
-    return _form(request, event, "students", "Add a student", [details, team_form], back=_url(event, "students"))
+    return _form(request, event, "students", f"Add a {_words(event)[1]}", [details, *in_a_team], back=_url(event, "students"))
 
 
 @never_cache
@@ -206,12 +229,13 @@ def student_edit(request, slug, pk):
     details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="student", person=person,
                                         email_editable=is_admin(request.user), prefix="d")
     current = registration.team_membership.team if hasattr(registration, "team_membership") else None
-    team_form = _style(TeamChoiceForm(request.POST or None, event=event, initial={"team": current}, prefix="t"))
-    if request.method == "POST" and details.is_valid() and team_form.is_valid():
+    in_a_team = _team_choice(request, event, current)
+    if request.method == "POST" and all([form.is_valid() for form in (details, *in_a_team)]):
         try:
             with transaction.atomic():
                 details.save_to(person)
-                _set_team(event, registration, team_form.cleaned_data["team"])
+                for form in in_a_team:
+                    _set_team(event, registration, form.cleaned_data["team"])
         except ValidationError as exc:
             details.add_error(None, exc)
         except IntegrityError:
@@ -219,7 +243,7 @@ def student_edit(request, slug, pk):
         else:
             messages.success(request, f"Saved {person.display_name}.")
             return redirect("hackathon_manage_students", slug)
-    return _form(request, event, "students", f"Edit {person.display_name}", [details, team_form], back=_url(event, "students"),
+    return _form(request, event, "students", f"Edit {person.display_name}", [details, *in_a_team], back=_url(event, "students"),
                  delete_url=_url(event, "student_remove", registration.pk), delete_label="Remove from this event")
 
 
@@ -256,14 +280,12 @@ def students_clear(request, slug):
             messages.error(request, f"Nothing was removed. Type {CLEAR_WORD} exactly to confirm.")
         else:
             done = bulk.clear_students_and_teams(event)
-            messages.success(
-                request,
-                f"Removed {done['students']} students, {done['teams']} teams, {done['marks']} marks and "
-                f"{done['allocations']} judging allocations. Faculty, rounds and the rubric were kept.",
-            )
+            also = (f", {done['teams']} teams, {done['marks']} marks and {done['allocations']} judging allocations. "
+                    "Faculty, rounds and the rubric were kept" if event.has("teams") else "")
+            messages.success(request, f"Removed {done['students']} students{also}.")
             return redirect(back)
     return render(request, "hackathon/clear_students.html", _ctx(
-        request, event, "students", title="Remove all students and teams", back=back,
+        request, event, "students", title=_clear_label(event), back=back,
         counts=bulk.clear_counts(event), word=CLEAR_WORD,
     ))
 
@@ -277,14 +299,21 @@ class TeamForm(forms.ModelForm):
         fields = ["number", "name", "project_title", "project_description", "category", "room", "mentor", "mentor_name"]
         widgets = {"project_description": forms.Textarea(attrs={"rows": 3})}
         labels = {"mentor": "Mentor (a faculty member of this event)", "mentor_name": "Or a mentor without an account"}
+        help_texts = {"number": "Each team has its own. Leave it empty when your teams have no numbers."}
 
     def __init__(self, *args, event, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance.event = event
-        self.fields["room"].queryset = Room.objects.filter(event=event)
-        self.fields["mentor"].queryset = Person.objects.filter(pk__in=event.jobs.faculty().values("person")).order_by("full_name")
-        self.fields["mentor"].help_text = ("This gives them the mentor's job, and they can never be allocated to judge this team. "
-                                           "Someone who isn't in the list is added under Who does what first.")
+        if event.has("rooms"):
+            self.fields["room"].queryset = Room.objects.filter(event=event)
+        else:
+            del self.fields["room"]
+        if event.has("mentors"):
+            self.fields["mentor"].queryset = Person.objects.filter(pk__in=event.jobs.faculty().values("person")).order_by("full_name")
+            self.fields["mentor"].help_text = ("This gives them the mentor's job, and they can never be allocated to judge this team. "
+                                               "Someone who isn't in the list is added under Who does what first.")
+        else:
+            del self.fields["mentor"], self.fields["mentor_name"]
 
     def clean_name(self):
         name = " ".join(self.cleaned_data["name"].split())
@@ -321,11 +350,12 @@ def teams(request, slug):
         request, event, "teams", title="Teams", rows=rows, can_edit=can_edit, low=low, high=high,
         free=list(services.not_in_a_team(event)), teams_for_choice=[(r["team"], r["size"]) for r in rows],
         locked_reason=services.teams_locked_reason(event),
-        bulk={"url": _url(event, "teams_bulk"), "teams": None, "rooms": list(Room.objects.filter(event=event)),
-              "actions": [("room", "Move to a room", ""),
-                          ("delete", "Delete", "Delete the N ticked teams? Their students go to Not in a team.")]} if can_edit else None,
+        bulk={"url": _url(event, "teams_bulk"), "teams": None, "rooms": list(Room.objects.filter(event=event)) if event.has("rooms") else None,
+              "actions": ([("room", "Move to a room", "")] if event.has("rooms") else [])
+                         + [("delete", "Delete", "Delete the N ticked teams? Their members go to Not in a team.")]} if can_edit else None,
         add_url=_url(event, "team_add") if can_edit else None,
-        import_url=(reverse("hackathon_import_start", args=[event.slug]) + "?kind=teams") if can(request.user, "import", event) else None,
+        import_url=(reverse("hackathon_import_start", args=[event.slug]) + "?kind=teams")
+        if event.has("excel") and can(request.user, "import", event) else None,
     ))
 
 
@@ -417,7 +447,8 @@ def team_edit(request, slug, pk=None):
         try:
             with transaction.atomic():
                 new.save()
-                services.set_mentor(new, new.mentor, new.mentor_name, by=request.user)
+                if event.has("mentors"):
+                    services.set_mentor(new, new.mentor, new.mentor_name, by=request.user)
         except IntegrityError:
             form.add_error("name", "Another team already has this name or number.")
             return _form(request, event, "teams", f"Edit {team.name}" if team else "Add a team", [form], back=_url(event, "teams"))
@@ -542,7 +573,10 @@ def room_delete(request, slug, pk):
 @never_cache
 @login_required
 def faculty(request, slug):
+    """A hackathon's judges. At other events they are on the page Who does what."""
     event = event_for(request.user, slug, block="judges")
+    if not event.is_hackathon:
+        return redirect("event_people", slug)
     defs = [d for d in detail_fields.ensure_fields(event, "faculty") if not d.builtin]
     can_edit = can(request.user, "add_judges", event)
     details = {d.person_id: d.values for d in event.person_details.all()}
@@ -574,19 +608,29 @@ def faculty(request, slug):
 
 # --- Login details by email (temporary passwords) -------------------------------------------------
 
-# Who they can go to: {part of the address: (title, "3 ...", what the email calls them, the page with their list)}
+# Who they can go to: {part of the address: ("3 ...", what the email calls them)}
 LOGINS_FOR = {
-    "faculty": ("Faculty", "faculty member(s)", "faculty", "hackathon_manage_faculty"),
-    "students": ("Students", "student(s)", "student", "hackathon_manage_students"),
-    "people": ("Who does what", "organiser(s), volunteer(s) and mentor(s)", "staff", "event_people"),
+    "faculty": ("faculty member(s)", "faculty"),
+    "students": ("student(s)", "student"),
+    "people": ("organiser(s), volunteer(s) and mentor(s)", "staff"),
 }
 
 
+def _list_of(event, who) -> tuple[str, str]:
+    """(the title of the page that lists these people, its address). A hackathon has one for its faculty; at other events the
+    judges are with everyone else who has a job."""
+    if who == "students":
+        return _words(event)[0], _url(event, "students")
+    if who == "faculty" and event.is_hackathon:
+        return "Faculty", _url(event, "faculty")
+    return "Who does what", reverse("event_people", args=[event.slug])
+
+
 def can_send_logins(user, event, who) -> bool:
-    """Faculty: admins, or organisers given "Make faculty passwords". Everyone else: admins only."""
-    if who == "faculty":
-        return can(user, "make_logins", event)
-    return who in LOGINS_FOR and is_admin(user)
+    """At events with teams. Faculty: admins, or organisers given "Make faculty passwords". Everyone else: admins only."""
+    if not event.has("teams") or who not in LOGINS_FOR:
+        return False
+    return can(user, "make_logins", event) if who == "faculty" else is_admin(user)
 
 
 def login_people(user, event, who):
@@ -630,7 +674,8 @@ def login_details(request, slug, who):
         raise PermissionDenied
     people, skipped = login_people(request.user, event, who)
     states = login_states(people)
-    title, noun, role, list_page = LOGINS_FOR[who]
+    noun, role = LOGINS_FOR[who]
+    title, back = _list_of(event, who)
     if request.method == "POST":
         if request.POST.get("person"):
             targets = [p for p in people if str(p.pk) == request.POST["person"]]
@@ -650,12 +695,12 @@ def login_details(request, slug, who):
             messages.info(request, f"{len(targets) - sent} not sent again: their login details went out a moment ago.")
         if not targets:
             messages.info(request, "Nobody to send to.")
-        return redirect(list_page, slug)
+        return redirect(back)
     emailable = [p for p in people if p.email]
     remaining = [p for p in emailable if not states[p.pk].done]
     rows = [(p, states[p.pk]) for p in people]
     return render(request, "hackathon/login_details.html", _ctx(
-        request, event, who, title=title, back=reverse(list_page, args=[slug]), noun=noun, rows=rows, skipped=skipped, emailable=emailable, remaining=remaining,
+        request, event, who, title=title, back=back, noun=noun, rows=rows, skipped=skipped, emailable=emailable, remaining=remaining,
         already=[(p, states[p.pk]) for p in emailable if states[p.pk].done],
         own_password=sum(1 for p in emailable if states[p.pk].code == "own_password"),
         emailed_before=sum(1 for p in emailable if states[p.pk].code in ("sent", "queued")),
@@ -789,19 +834,6 @@ class RoundForm(forms.ModelForm):
         return round_
 
 
-class BaseCriterionFormSet(forms.BaseInlineFormSet):
-    def clean(self):
-        super().clean()
-        for form in self.deleted_forms:
-            if form.instance.pk and form.instance.scores.exists():
-                raise ValidationError(f"Faculty already gave marks for \"{form.instance.label}\", so it can't be deleted.")
-        for form in self.forms:
-            if form.instance.pk and form.cleaned_data and not form.cleaned_data.get("DELETE"):
-                top = form.instance.scores.filter(rating__isnull=True).order_by("-marks").values_list("marks", flat=True).first()
-                if top is not None and form.cleaned_data.get("max_marks") is not None and form.cleaned_data["max_marks"] < top:
-                    form.add_error("max_marks", f"A faculty member already gave {top.normalize():f}.")
-
-
 class CriterionForm(forms.ModelForm):
     class Meta:
         model = Criterion
@@ -828,6 +860,8 @@ CriterionFormSet = inlineformset_factory(
 @login_required
 def rounds(request, slug):
     event = event_for(request.user, slug, block="judges")
+    if not event.is_hackathon:
+        return judging_views.rounds(request, event)
     can_edit = can(request.user, "edit_rounds", event)
     rows = [
         ([r.name, r.opens_at and r.opens_at.strftime("%d %b, %H:%M") or "—", r.closes_at and r.closes_at.strftime("%d %b, %H:%M") or "—",
@@ -850,6 +884,8 @@ def round_edit(request, slug, pk=None):
     from . import rubric
 
     event = event_for(request.user, slug, "edit_rounds", "judges")
+    if not event.is_hackathon:
+        return judging_views.round_page(request, event, pk)
     round_ = get_object_or_404(Round, pk=pk, event=event) if pk else None
     if request.method == "POST" and request.POST.get("action") == "unlock" and round_:
         if not is_admin(request.user):
@@ -920,6 +956,8 @@ def round_delete(request, slug, pk):
 @login_required
 def allocations(request, slug):
     event = event_for(request.user, slug, block="judges")
+    if not event.has("rooms"):
+        return judging_views.who_marks(request, event)
     can_edit = can(request.user, "edit_allocations", event)
     rows = [
         ([a.round.name, a.team.room.name if a.team.room else "—", a.faculty.person.display_name, a.team.name, a.get_source_display(),
@@ -1173,12 +1211,10 @@ def rubric_settings(request, slug):
     settings_row = rubric.settings_for(event)
     rounds = list(Round.objects.filter(event=event))
     if request.method == "POST" and request.POST.get("action") == "copy":
-        from events.models import Event
-
-        source = get_object_or_404(Event.objects.with_block("judges"), pk=request.POST.get("source"))
+        source = get_object_or_404(events_to_copy_from(event, request.user), pk=request.POST.get("source"))
         made = rubric.copy_rubric(source, event)
         messages.success(request, f"Copied {made} round(s) and the rubric settings from {source.title}. Rounds that already have marks were left alone.")
-        return redirect("hackathon_rubric_settings", slug)
+        return redirect("hackathon_rubric_settings" if event.is_hackathon else "hackathon_manage_rounds", slug)
     initial = {
         "bands_text": "\n".join(f"{b['name']} {b['min']:g}" for b in rubric.bands(event)),
         "red_flags_text": "\n".join(settings_row.red_flags), "self_score_max": settings_row.self_score_max,
@@ -1210,11 +1246,8 @@ def rubric_settings(request, slug):
             r.save(update_fields=["weight"])
         messages.success(request, "Rubric settings saved.")
         return redirect("hackathon_rubric_settings", slug)
-    from events.models import Event
-
-    others = Event.objects.with_block("judges").exclude(pk=event.pk).order_by("-starts_at")
     return _form(request, event, "rounds", "Rubric settings", [form], back=_url(event, "rounds"),
-                 extra_template="hackathon/_rubric_copy.html", others=others)
+                 extra_template="hackathon/_rubric_copy.html", others=events_to_copy_from(event, request.user))
 
 
 @login_required

@@ -11,10 +11,10 @@
   </ul>
   {% if free %}
   <form method="post" class="d-flex gap-2">{% csrf_token %}<input type="hidden" name="member_action" value="add">
-    <select name="registration" class="form-select form-select-sm" aria-label="Student to add">{% for r in free %}<option value="{{ r.pk }}">{{ r.person.display_name }}</option>{% endfor %}</select>
+    <select name="registration" class="form-select form-select-sm" aria-label="Who to add">{% for r in free %}<option value="{{ r.pk }}">{{ r.person.display_name }}</option>{% endfor %}</select>
     <button class="btn btn-quiet btn-sm" type="submit">Add</button>
   </form>
-  {% else %}<p class="caption-2 text-secondary mb-0">Every registered student is already in a team. To move someone, open them on the Students page.</p>{% endif %}
+  {% else %}<p class="caption-2 text-secondary mb-0">Everyone who has a place is already in a team. To move someone, open them on the {% if event.is_hackathon %}Students{% else %}People{% endif %} page.</p>{% endif %}
 </section>
 {% else %}
 <section class="panel"><p class="text-secondary mb-0">Save the team first, then add members.</p></section>

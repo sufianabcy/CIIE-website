@@ -8,7 +8,7 @@
     <div>
       <span class="eyebrow">{{ event.title }} · {{ row.get_job_display }}</span>
       <h1 class="heading-3">{{ row.person.display_name }}</h1>
-      <p>{% if row.job == "organiser" %}Every organiser can open this event's pages and see who takes part. The switches say what else they can do here.{% else %}Volunteers never see marks.{% if "rooms" in event.blocks %} They can't judge a team in a room they look after.{% endif %}{% endif %}</p>
+      <p>{% if row.job == "organiser" %}Every organiser can open this event's pages and see who takes part. The switches say what else they can do here.{% elif row.job == "judge" %}A judge gives marks to the teams that they are given, and sees only their own marks.{% else %}Volunteers never see marks.{% if "rooms" in event.blocks %} They can't judge a team in a room they look after.{% endif %}{% endif %}</p>
     </div>
   </header>
   <form class="form-card" method="post" novalidate>

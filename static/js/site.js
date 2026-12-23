@@ -109,6 +109,31 @@
     });
   });
 
+  // The lines of a mark sheet: a button adds one more, and the marks add up while they are typed.
+  document.querySelectorAll("[data-lines]").forEach(function (lines) {
+    var form = lines.closest("form");
+    var count = form.querySelector('[name="' + lines.getAttribute("data-lines") + '-TOTAL_FORMS"]');
+    var empty = form.querySelector("[data-empty-line]");
+    var add = form.querySelector("[data-add-line]");
+    var total = form.querySelector("[data-lines-total]");
+    function addUp() {
+      var sum = 0;
+      lines.querySelectorAll("[data-line]").forEach(function (line) {
+        var taken = line.querySelector('[name$="-DELETE"]');
+        if (line.querySelector('[name$="-label"]').value.trim() && !(taken && taken.checked)) sum += parseFloat(line.querySelector("[data-line-marks]").value) || 0;
+      });
+      total.textContent = Math.round(sum * 100) / 100;
+    }
+    add.hidden = false;
+    add.addEventListener("click", function () {
+      lines.insertAdjacentHTML("beforeend", empty.innerHTML.replace(/__prefix__/g, count.value));
+      count.value = parseInt(count.value, 10) + 1;
+      lines.lastElementChild.querySelector('[name$="-label"]').focus();
+    });
+    form.addEventListener("input", addUp);
+    addUp();
+  });
+
   // On a laptop, the first box of a short form is ready to type in. On a phone, the keys would cover half of the page.
   var shortForm = finePointer && document.querySelector("[data-short-form]");
   if (shortForm) {

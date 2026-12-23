@@ -12,7 +12,7 @@ from django.utils.text import capfirst, get_text_list
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from hackathon.selectors import mentored_teams, teams_to_mentor
+from hackathon.selectors import judged_teams, mentored_teams, teams_to_mentor
 from hackathon.services import RoomsRefused, claim_teams, set_volunteer_rooms
 from people.finder import find_or_create, search
 from people.logins import login_states
@@ -23,15 +23,17 @@ from .forms import JobForm, NewPersonForm
 from .models import EventJob, EventStarter
 from .parts import presets_for
 from .rules import Rights
-from .selectors import event_for
+from .selectors import event_for, own_password_only
 from .services import change_job, give_job, let_start_events, remove_job, stop_starting_events
 
 Job = EventJob.Job
 
 
 def _jobs_listed(event) -> list:
-    """The jobs on this event's page. The judges have a page of their own, with the teams they mark."""
-    return [Job.ORGANISER] + ([Job.VOLUNTEER] if event.has("names") else []) + ([Job.MENTOR] if event.has("mentors") else [])
+    """The jobs on this event's page. A hackathon's judges are on its Faculty page."""
+    listed = {Job.ORGANISER: True, Job.VOLUNTEER: event.has("names"), Job.JUDGE: event.has("judges") and not event.is_hackathon,
+              Job.MENTOR: event.has("mentors")}
+    return [job for job, is_listed in listed.items() if is_listed]
 
 
 def _jobs_they_give(rights, event) -> list:
@@ -57,12 +59,10 @@ def people(request, slug):
     query = _typed(request)
     here = {(row.person_id, row.job) for row in rows}
     found = [(person, [(job, (person.pk, job) in here) for job in gives if _may_have(person, job)]) for person in search(query)] if gives else []
-    # At an event with teams an admin can email people a temporary password, and sees who has one.
-    logins = login_states(row.person for row in rows) if rights.is_admin and event.has("teams") else {}
-    mentored = mentored_teams(event) if event.has("mentors") else {}
-    for row in rows:
-        row.login, row.teams = logins.get(row.person_id), mentored.get(row.person_id, [])
-    lists = [(job, [row for row in rows if row.job == job], job in gives, _can_be_changed(job, rights, event)) for job in _jobs_listed(event)]
+    _add_teams(rows, event)
+    _add_logins(rows, rights, event, request.user)
+    lists = [(job, [row for row in rows if row.job == job], job in gives, _can_be_changed(job, rights, event), _may_send_login(job, rights, event))
+             for job in _jobs_listed(event)]
     return render(request, "access/people.html", {
         "event": event, "can": rights, "lists": lists, "gives": gives, "query": query, "found": found,
         "join_url": request.build_absolute_uri(reverse("door_join", args=[slug, event.door_token]))
@@ -70,9 +70,32 @@ def people(request, slug):
     })
 
 
+def _add_teams(rows, event) -> None:
+    """row.teams: the ones that a judge marks, or that a mentor guides."""
+    judged = judged_teams(event) if event.has("judges") else {}
+    mentored = mentored_teams(event) if event.has("mentors") else {}
+    for row in rows:
+        row.teams = {Job.JUDGE: judged, Job.MENTOR: mentored}.get(row.job, {}).get(row.person_id, [])
+
+
+def _may_send_login(job, rights, event) -> bool:
+    """Whether they may email the people with this job a temporary password (hackathon.manage_views.login_details)."""
+    return event.has("teams") and (rights.is_admin or (job == Job.JUDGE and rights.can("make_logins")))
+
+
+def _add_logins(rows, rights, event, by) -> None:
+    """row.login: how someone's login details stand, for whoever may send them; row.may_send: whether they may to this person."""
+    rows = [row for row in rows if _may_send_login(row.job, rights, event)]
+    people = [row.person for row in rows]
+    states, left_out = login_states(people), own_password_only(people, by)
+    for row in rows:
+        row.login = states[row.person_id]
+        row.may_send = bool(row.person.email) and row.person_id not in left_out
+
+
 def _can_be_changed(job, rights, event) -> bool:
     """Whether the page of someone with this job (see job() and JobForm) has anything for this person to change."""
-    return job != Job.MENTOR and (rights.is_admin or (job == Job.VOLUNTEER and event.has("rooms")))
+    return job == Job.JUDGE or (job != Job.MENTOR and (rights.is_admin or (job == Job.VOLUNTEER and event.has("rooms"))))
 
 
 def _the_job(row) -> str:
@@ -89,7 +112,7 @@ def _after_giving(request, row, new):
     if row.job == Job.MENTOR:
         if teams := claim_teams(row):
             messages.info(request, f"The teams that already named them are theirs now: {_names(teams)}.")
-    elif row.job == Job.ORGANISER or row.event.has("rooms"):
+    elif row.job == Job.ORGANISER or (row.job == Job.VOLUNTEER and row.event.has("rooms")):
         return redirect("event_job", row.event.slug, row.pk)
     return redirect("event_people", row.event.slug)
 
@@ -118,8 +141,9 @@ def add(request, slug):
         raise PermissionDenied
     searched = request.GET.get("q", "")
     box = "email" if "@" in searched else "id_number" if any(c.isdigit() for c in searched) else "name"
-    form = NewPersonForm(request.POST or None, jobs=gives, initial={box: searched, "job": Job.VOLUNTEER,
-                                                                    "kind": "faculty" if gives == [Job.MENTOR] else "student"})
+    job = request.GET.get("job") if request.GET.get("job") in gives else Job.VOLUNTEER if Job.VOLUNTEER in gives else gives[0]
+    form = NewPersonForm(request.POST or None, jobs=gives, initial={box: searched, "job": job,
+                                                                    "kind": "faculty" if job in EventJob.FOR_FACULTY else "student"})
     if request.method == "POST" and form.is_valid():
         found = find_or_create(**form.person())
         if not found.problem:
@@ -151,7 +175,7 @@ def job(request, slug, pk):
     if request.method == "POST" and form.is_valid():
         try:
             with transaction.atomic():
-                if rights.is_admin:
+                if "is_active" in form.fields:
                     change_job(row, switches=form.switches, is_active=form.cleaned_data["is_active"])
                 if "rooms" in form.fields:
                     set_volunteer_rooms(row, form.cleaned_data["rooms"])
@@ -173,6 +197,10 @@ def remove(request, slug, pk):
     teams = teams_to_mentor(row) if row.job == Job.MENTOR else []
     if teams:
         messages.error(request, f"{row.person.display_name} still mentors {_names(teams)}. Choose another mentor on each team's page first.")
+    elif row.job == Job.JUDGE and row.assignments.exists():
+        change_job(row, is_active=False)
+        messages.warning(request, f"{row.person.display_name} already has teams to mark, so they were switched off instead. "
+                                  "They can't give marks any more, and the marks they gave stay.")
     else:
         remove_job(row)
         messages.success(request, f"{row.person.display_name} is no longer {_the_job(row)} here.")

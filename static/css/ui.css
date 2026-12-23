@@ -137,6 +137,58 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
   .stop > .btn { grid-column: 3; align-self: start; margin-top: 0; }
 }
 
+/* The list of names to tick on the day: checkin/names.html. The box to type in stays in sight. */
+.find-name { position: sticky; z-index: 2; top: 84px; margin-bottom: var(--s-300); padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); box-shadow: var(--shadow-lift); }
+.find-says { min-height: 20px; margin: var(--s-75) 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
+.find-says.is-wrong { color: var(--red-text); font-weight: 600; }
+.find-missing { display: flex; align-items: center; gap: var(--s-100); min-height: 32px; font-size: 14px; }
+.has-banner .find-name { top: 120px; }
+.name-group { margin-bottom: var(--s-300); scroll-margin-top: 260px; }
+.name-head { display: flex; align-items: center; gap: var(--s-100); min-height: 36px; margin-bottom: var(--s-75); }
+.name-head h2 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.name-head span { flex: 1; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.names { margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); list-style: none; }
+.names li { scroll-margin-top: 260px; }
+.names li + li { border-top: 1px solid var(--line); }
+.tick { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: var(--s-200); width: 100%; padding: var(--s-100) var(--s-200); border: 0; background: none; color: var(--text); text-align: left; }
+.tick:hover { background: var(--surface-2); }
+.tick:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.tick.htmx-request { opacity: .5; }
+.tick small { display: block; font-size: 14px; line-height: 20px; color: var(--muted); }
+.tick-mark { display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--line-strong); border-radius: var(--r-full); color: transparent; }
+.tick[aria-pressed="true"] .tick-mark { border-color: #146c43; background: #146c43; color: #fff; }
+.tick-name { font-weight: 600; overflow-wrap: anywhere; }
+.tick-name small { font-weight: 400; }
+.tick-when { max-width: 130px; text-align: right; overflow-wrap: anywhere; }
+
+/* The lines of a mark sheet while it is made: hackathon/round.html */
+.sheet-line { margin: 0 0 var(--s-100); padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); }
+.sheet-line:has(.sheet-drop :checked) { opacity: .5; }
+.sheet-boxes { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: var(--s-100); }
+.sheet-more { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s-75) var(--s-200); margin-top: var(--s-100); font-size: 14px; }
+.sheet-more details[open] { flex: 1 1 100%; }
+.sheet-more .form-label { margin-top: var(--s-100); }
+.sheet-drop { display: flex; align-items: center; gap: var(--s-75); }
+.sheet-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-100); margin-bottom: var(--s-300); }
+.form-more { margin-bottom: var(--s-300); }
+.form-more > summary { margin-bottom: var(--s-200); font-weight: 600; }
+
+/* What is on a mark sheet: hackathon/rounds.html */
+.sheet-list { margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; }
+.sheet-list li { display: flex; justify-content: space-between; gap: var(--s-200); padding: 6px 0; border-top: 1px solid var(--line); }
+.sheet-list li:last-child { font-weight: 600; }
+.sheet-list li > :last-child { font-variant-numeric: tabular-nums; }
+
+/* Who marks which team: a card that folds up once every team has a judge */
+.share-out > summary { cursor: pointer; }
+.share-out > summary h2 { display: inline; }
+.share-out[open] > summary { margin-bottom: var(--s-100); }
+
+/* A long list to tick: hackathon/judge_teams.html */
+.tick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s-75); margin: 0 0 var(--s-300); padding: 0; list-style: none; }
+.tick-list .choice { width: 100%; height: 100%; align-items: flex-start; }
+.tick-list .choice:has(:disabled) { background: var(--surface-2); cursor: default; opacity: .75; }
+
 /* Boxes that only matter with another answer: the answers of a question to pick from, and the times of sign-up */
 .choices-only { display: none; }
 form:has([name="kind"]:is([value="choice"], [value="multi_choice"]):checked) .choices-only { display: block; }

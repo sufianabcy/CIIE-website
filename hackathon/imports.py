@@ -13,7 +13,7 @@ from django.db import transaction
 from openpyxl.utils import get_column_letter
 
 from access.models import EventJob
-from access.parts import PARTS
+from access.parts import PARTS, parts_of
 from people.finder import clean_id, find
 from people.models import normalise_email
 
@@ -23,8 +23,21 @@ from .fields import clean_value, ensure_fields
 KINDS = {"students": "Students (one row per student)", "teams": "Teams (one row per team, with its members)",
          "faculty": "Faculty (judges)", "people": "Organisers, volunteers and mentors (one row per person, with a Role column)",
          "allocations": "Allocations", "rooms": "Rooms"}
+OTHER_WORDS = {"students": "People who take part (one row per person)", "faculty": "Judges (one row per person)",
+               "people": "Organisers and volunteers (one row per person, with a Role column)",
+               "allocations": "Which judge marks which team"}  # at an event that is no hackathon
+# The block that an event needs for a sheet, and for a column of one, to mean something (events/blocks.py).
+NEEDS = {"teams": "teams", "faculty": "judges", "allocations": "judges", "rooms": "rooms"}
+COLUMN_NEEDS = {"team": "teams", "team_number": "teams", "project_title": "teams", "project_description": "teams", "category": "teams",
+                "room": "rooms", "rooms": "rooms", "mentor": "mentors"}
 # Where "+ New field" adds a custom field, by import type.
 NEW_FIELD_FOR = {"students": "student", "faculty": "faculty"}
+
+
+def kinds_for(event, *, admin: bool) -> dict[str, str]:
+    """The sheets that can be uploaded for this event, and what each one holds. The one that makes organisers is for admins."""
+    words = KINDS if event.is_hackathon else {**KINDS, **OTHER_WORDS}
+    return {kind: words[kind] for kind in KINDS if (kind != "people" or admin) and (kind not in NEEDS or event.has(NEEDS[kind]))}
 
 
 @dataclass
@@ -46,6 +59,11 @@ def col_name(i: int, headers) -> str:
 
 
 def targets(event, kind, user=None) -> list[Target]:
+    """What a column of such a sheet can be, at this event."""
+    return [target for target in _all_targets(event, kind) if target.key not in COLUMN_NEEDS or event.has(COLUMN_NEEDS[target.key])]
+
+
+def _all_targets(event, kind) -> list[Target]:
     out = []
     if kind in ("students", "faculty"):
         applies = "student" if kind == "students" else "faculty"
@@ -89,15 +107,17 @@ def targets(event, kind, user=None) -> list[Target]:
         for key, label in (("name", "Room number (like L502)"), ("capacity", "Max capacity (teams)")):
             out.append(Target(key, label, key == "name", services.ROOM_COLUMNS[key]))
     elif kind == "people":
-        for key, label, required in (("name", "Name", True), ("role", "Role (Organiser, Volunteer or Mentor)", True),
+        role = "Role (Organiser, Volunteer or Mentor)" if event.has("mentors") else "Role (Organiser or Volunteer)"
+        for key, label, required in (("name", "Name", True), ("role", role, True),
                                      ("employee_id", "Employee ID (makes a Faculty person if new)", False),
                                      ("student_id", "KL ID (makes a Student if new)", False), ("email", "Email", False),
                                      ("phone", "Phone", False), ("rooms", "Rooms, for volunteers (like L502, L503)", False)):
             out.append(Target(key, label, required, services.JOB_COLUMNS[key]))
         for key, headers in services.switch_columns().items():
-            who = " and ".join(f"{EventJob.Job(job).label.lower()}s" for job, parts in PARTS.items() if key in parts)
-            label = next(parts[key].label for parts in PARTS.values() if key in parts)
-            out.append(Target(key, f"{label} (Yes/No, for {who})", False, headers))
+            parts = {job: known[key] for job in PARTS if key in (known := parts_of(job, event))}
+            if parts:
+                who = " and ".join(f"{EventJob.Job(job).label.lower()}s" for job in parts)
+                out.append(Target(key, f"{next(iter(parts.values())).label} (Yes/No, for {who})", False, headers))
     else:
         for key, label in (("round", "Round"), ("faculty", "Faculty (email, employee ID, login ID or name)"),
                            ("team", "Team"), ("member", "Or a team member (email or KL ID)"), ("room", "Or a whole room")):

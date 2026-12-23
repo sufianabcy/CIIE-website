@@ -308,7 +308,7 @@ def _same(a, b) -> bool:
         json.dumps(b, sort_keys=True, default=lambda d: str(Decimal(str(d)).normalize()))
 
 
-def _file_round_as_dict(spec_round) -> dict:
+def _file_round_as_dict(spec_round, event) -> dict:
     """A cleaned file round in the same shape as round_dict(), to see whether importing would change a round."""
     advance = spec_round["advance"]
     return {
@@ -319,7 +319,7 @@ def _file_round_as_dict(spec_round) -> dict:
             "key_min_band": advance["key_min_band"] or None if advance["key_criterion"] else None,
             "may_advance_anyway": advance["may_advance_anyway"],
         },
-        "comment_prompts": spec_round["comment_prompts"] or list(rubric.prompts(Round())),
+        "comment_prompts": spec_round["comment_prompts"] or list(rubric.prompts(Round(event=event))),
         "criteria": [{"name": c["name"], "tag": c["tag"], "max": _number(c["max"]), "strong": c["strong"], "weak": c["weak"]}
                      for c in spec_round["criteria"]],
     }
@@ -336,7 +336,7 @@ def plan(event, spec) -> dict:
         changes = True
         if current is not None:
             same_weight = weights is None or (current.weight is not None and current.weight == weights[i])
-            changes = not (_same(round_dict(current), _file_round_as_dict(spec_round)) and same_weight)
+            changes = not (_same(round_dict(current), _file_round_as_dict(spec_round, event)) and same_weight)
             if changes and Score.objects.filter(criterion__round=current).exists():
                 locked.append(current.name)  # marks exist: the rubric is locked, and its criteria can't be replaced
         rows.append({"spec": spec_round, "current": current, "changes": changes,

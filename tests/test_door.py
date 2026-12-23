@@ -68,7 +68,7 @@ def test_the_walk_in_desk_finds_people_already_here_by_any_email_or_id(client, e
     url = reverse("door_walk_in", args=[event.slug])
     for typed, person in (("asha@gmail.com", asha), ("2300077777@kluniversity.in", mia), ("klf100", kavya)):
         page = client.post(url, {"kind": "walk_in", "name": "As Typed", "kl_id_or_email": typed, "phone": ""}).content.decode()
-        assert "Checked in" in page and person.full_name in page
+        assert f"<strong>{person.full_name}</strong> is here." in page
         assert Registration.objects.filter(event=event, person=person).exists()
     assert Person.objects.count() == people
     assert scan(event, "asha@gmail.com", by=organiser).matches == [Registration.objects.get(event=event, person=asha)]

@@ -3,11 +3,14 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from access.models import EventJob
 from access.parts import RUN_EVENT
 from access.rules import Rights
+from access.selectors import events_where
+from events.models import Event
 
 from . import rubric
 from .models import Assignment, AttendanceSession, Round, Team, team_number_order
@@ -85,6 +88,28 @@ def rounds_to_judge(job: EventJob, *also) -> list[JudgedRound]:
         if teams:
             out.append(JudgedRound(round_, teams))
     return out
+
+
+def rounds_with_counts(event) -> list[Round]:
+    """The rounds of an event with their criteria, how many mark sheets the judges have (round.sheets) and how many of those
+    are in (round.handed_in)."""
+    return list(event.rounds.prefetch_related("criteria").annotate(
+        sheets=Count("assignments"), handed_in=Count("assignments", filter=Q(assignments__submitted_at__isnull=False))))
+
+
+def events_to_copy_from(event, person):
+    """The other events with judges, whose rounds and mark sheets can be used again at this one. Someone else's draft is not
+    among them."""
+    known = ~Q(status=Event.Status.DRAFT) | Q(pk__in=events_where(person))
+    return Event.objects.with_block("judges").filter(known).exclude(pk=event.pk).order_by("-starts_at")
+
+
+def judged_teams(event) -> dict[int, list[Team]]:
+    """{person: the teams they mark, in any round}, for the judges of this event."""
+    teams = defaultdict(set)
+    for assignment in Assignment.objects.filter(round__event=event).select_related("faculty", "team"):
+        teams[assignment.faculty.person_id].add(assignment.team)
+    return {person: sorted(theirs, key=team_number_order) for person, theirs in teams.items()}
 
 
 # --- Mentors ----------------------------------------------------------------------------------------

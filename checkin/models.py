@@ -13,6 +13,7 @@ class CheckIn(models.Model):
     class Method(models.TextChoices):
         SCAN = "scan", "Scanned"
         SEARCH = "search", "Found by search"
+        LIST = "list", "Ticked on the list"
         WALK_IN = "walk_in", "Walk-in"
         MANUAL_ADD = "manual_add", "Manual add"
         BACKFILL = "backfill", "Outage backfill"
