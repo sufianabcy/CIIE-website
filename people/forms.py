@@ -1,6 +1,8 @@
+from allauth.account.forms import AddEmailForm as AllauthAddEmailForm
 from django import forms
 
 from .models import Person
+from .services import keep_main_email
 
 
 class SignInForm(forms.Form):
@@ -29,6 +31,14 @@ class RegisterForm(forms.Form):
         ),
     )
     next = forms.CharField(required=False, widget=forms.HiddenInput)
+
+
+class AddEmailForm(AllauthAddEmailForm):
+    """Another address for your own account, such as your KL email. You keep signing in with the one you have."""
+
+    def save(self, request):
+        keep_main_email(self.user)
+        return super().save(request)
 
 
 class ProfileForm(forms.ModelForm):

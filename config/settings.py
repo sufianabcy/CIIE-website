@@ -187,6 +187,7 @@ ACCOUNT_SESSION_REMEMBER = True
 ACCOUNT_PREVENT_ENUMERATION = False
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "[KL-CIIE] "
 ACCOUNT_ADAPTER = "people.adapters.AccountAdapter"
+ACCOUNT_FORMS = {"add_email": "people.forms.AddEmailForm"}
 # Caddy stands in front of the site and passes on each visitor's own address. Without this, every visitor would seem to
 # come from Caddy's address, and the limits per address would count them all as one person.
 ALLAUTH_TRUSTED_PROXY_COUNT = 1

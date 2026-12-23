@@ -131,6 +131,22 @@ def test_forgot_password_sets_a_new_one_and_lifts_a_lockout(client, make_person,
     assert client.post(reverse("signin"), {"login": person.email, "password": PASSWORD})["Location"] == reverse("my_registrations")
 
 
+def test_adding_a_kl_email_keeps_the_email_they_sign_in_with(client, make_person, django_capture_on_commit_callbacks):
+    person = make_person(full_name="Dr. Raju", email="raju@gmail.com", kind="faculty")
+    person.set_password(PASSWORD)
+    person.save()
+    client.post(reverse("signin"), {"login": "raju@gmail.com", "password": PASSWORD})
+    with django_capture_on_commit_callbacks(execute=True):
+        client.post(reverse("account_email"), {"action_add": "", "email": "raju@kluniversity.in"})
+    client.post(reverse("account_email_verification_sent"), {"code": _code(mail.outbox[-1].body)})
+    person.refresh_from_db()
+    assert (person.email, person.kl_email, person.is_kl_verified) == ("raju@gmail.com", "raju@kluniversity.in", True)
+    for login in ("raju@gmail.com", "raju@kluniversity.in"):
+        client.logout()
+        client.post(reverse("signin"), {"login": login, "password": PASSWORD})
+        assert client.session.get("_auth_user_id") == str(person.pk), login
+
+
 def test_changing_a_chosen_password_needs_the_current_one(client, make_person):
     person = make_person(email="change@example.com")
     person.set_password(PASSWORD)
