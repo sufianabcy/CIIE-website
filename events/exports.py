@@ -45,15 +45,16 @@ def _sheet(wb, title, headers, rows, text_columns=(), if_filled=()):
         cell.font = Font(bold=True)
     ws.freeze_panes = "A2"
     text_idx = {headers.index(h) + 1 for h in text_columns if h in headers}
-    for row in rows:
+    for r, row in enumerate(rows, start=2):
         ws.append(row)
-        if text_idx:
-            r = ws.max_row
-            for idx in text_idx:
-                cell = ws.cell(row=r, column=idx)
-                if cell.value is not None:
-                    cell.value = str(cell.value)
-                cell.number_format = TEXT
+        for idx in text_idx:
+            cell = ws.cell(row=r, column=idx)
+            if cell.value is not None:
+                cell.value = str(cell.value)
+            cell.number_format = TEXT
+        for idx, value in enumerate(row, start=1):
+            if str(value).startswith("="):
+                ws.cell(row=r, column=idx).data_type = "s"  # what somebody typed never runs as a formula
     for i, header in enumerate(headers, start=1):
         width = max([len(str(header))] + [len(str(c.value or "")) for c in ws[get_column_letter(i)][1:200]])
         ws.column_dimensions[get_column_letter(i)].width = min(max(width + 2, 10), 50)

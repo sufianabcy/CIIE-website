@@ -195,6 +195,12 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .sheet-list li:last-child { font-weight: 600; }
 .sheet-list li > :last-child { font-variant-numeric: tabular-nums; }
 
+/* The sheets that can be uploaded, each with its sample file: hackathon/import_start.html */
+.sheet-kind { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s-200); padding: var(--s-100) 0; border-top: 1px solid var(--line); }
+.sheet-kind label { display: flex; flex: 1 1 300px; gap: var(--s-100); }
+.sheet-kind .form-check-input { flex: none; margin-top: 2px; }
+.sheet-kind a { display: inline-flex; align-items: center; gap: var(--s-50); margin-left: 28px; font-size: 14px; line-height: 24px; }
+
 /* The prizes of an event while they are given: results/choose.html */
 .prize-line { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-100); margin-bottom: var(--s-200); }
 

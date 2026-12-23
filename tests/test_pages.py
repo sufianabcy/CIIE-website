@@ -88,6 +88,13 @@ def test_exports_keep_phone_as_text(event, make_person, organiser):
     assert phone.value == "09876543210" and phone.number_format == "@"
 
 
+def test_what_somebody_typed_never_runs_as_a_formula(event, make_person, organiser):
+    register(event=event, person=make_person(full_name="=1+1", phone="=2+2"))
+    sheet = load_workbook(BytesIO(build_export(event, "registrations", organiser)[1]))["Registrations"]
+    typed = [cell for cell in sheet[2] if str(cell.value).startswith("=")]
+    assert [cell.value for cell in typed] == ["=1+1", "=2+2"] and {cell.data_type for cell in typed} == {"s"}
+
+
 def test_organiser_pages(client, event, organiser):
     client.force_login(organiser)
     for name in ("door_counts", "door_list", "event_report"):

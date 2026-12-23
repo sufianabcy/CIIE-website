@@ -7,14 +7,17 @@
   <div>
     <span class="eyebrow">Import from Excel</span>
     <h1 class="heading-3">What's in your file?</h1>
-    <p>Any column layout works. After uploading you'll say what each column is (or skip it), see every problem by row and column before anything is saved, and then import.</p>
+    <p>Fill in a sample file, or use a sheet of your own. After uploading you say what each column is, and see every problem before anything is saved.</p>
   </div>
 </header>
 <form method="post" enctype="multipart/form-data" class="form-card" style="max-width:640px">{% csrf_token %}
   <fieldset class="mb-3">
     <legend class="form-label">This file has</legend>
     {% for key, label in kinds %}
-    <label class="d-flex gap-2 align-items-start mb-2"><input type="radio" name="kind" value="{{ key }}"{% if key == chosen %} checked{% endif %} class="form-check-input mt-1"> <span>{{ label }}</span></label>
+    <div class="sheet-kind">
+      <label><input type="radio" name="kind" value="{{ key }}"{% if key == chosen %} checked{% endif %} class="form-check-input"> <span>{{ label }}</span></label>
+      <a href="{% url 'hackathon_template' event.slug key %}" aria-label="Sample file: {{ label }}">{% include "ui/icon.html" with name="download" %}Sample file</a>
+    </div>
     {% endfor %}
   </fieldset>
   <div class="mb-3"><label class="form-label" for="{{ upload_form.file.id_for_label }}">{{ upload_form.file.label }}</label>{{ upload_form.file }}</div>

@@ -240,6 +240,8 @@ def find_or_create(*, name="", student_id="", employee_id="", email="", phone=""
     person, created = match.person, match.person is None
     if person and not fill:
         return Found(person)
+    if created and not employee_id:
+        student_id = student_id or student_id_from_kl_email(email)  # a student's KL address is their KL ID
     values = {"full_name": " ".join(str(name or "").split()), "student_id": student_id, "employee_id": employee_id,
               "phone": clean_phone(phone), **details}
     if created and not values["full_name"]:

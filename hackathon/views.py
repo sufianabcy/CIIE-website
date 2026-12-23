@@ -28,9 +28,10 @@ from teams.signup import bring_teammate, create_team
 
 from . import imports, judging_views, rubric, services
 from .day_views import RandomForm
-from .exports import TEMPLATES, credentials_file, template_file
+from .exports import credentials_file
 from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
 from .models import Assignment, Room, Round, Team, TeamMember
+from .samples import sample_file
 from .selectors import rounds_for_students, rounds_to_judge, teams_to_mentor
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -113,16 +114,6 @@ def _pending_requests(user, event) -> int:
     return pending.filter(event=event).count() if can(user, "approve_requests", event) else 0
 
 
-UPLOADS = {  # what each sheet is called, and what it adds
-    "students": ("Students", "student(s)"),
-    "faculty": ("Faculty", "faculty"),
-    "people": ("Who does what", "person(s)"),
-    "allocations": ("Allocations", "allocation(s)"),
-    "rooms": ("Rooms", "room(s)"),
-    "teams": ("Teams", "team(s)"),
-}
-
-
 @login_required
 @require_POST
 def upload(request, slug, kind):
@@ -157,10 +148,6 @@ def _import_allowed(request, event, kind):
         raise Http404
     if kind not in imports.kinds_for(event, admin=is_admin(request.user)):
         raise PermissionDenied
-
-
-def _upload_words(event, kind) -> tuple[str, str]:
-    return ("People", "people") if kind == "students" and not event.is_hackathon else UPLOADS[kind]
 
 
 @never_cache
@@ -204,11 +191,11 @@ def import_step(request, slug, pk):
     from .models import ImportUpload
 
     event = event_for(request.user, slug, block="excel")
-    item = get_object_or_404(ImportUpload, pk=pk, event=event, kind__in=UPLOADS)
+    item = get_object_or_404(ImportUpload, pk=pk, event=event)
     _import_allowed(request, event, item.kind)
-    title, noun = _upload_words(event, item.kind)
+    words = imports.sheet_words(event, item.kind)
     if item.imported_at:
-        return render(request, "hackathon/import_steps.html", {"event": event, "item": item, "title": title, "step": 4, "result": item.result})
+        return render(request, "hackathon/import_steps.html", {"event": event, "item": item, "title": words.name, "step": 4, "result": item.result})
     action = request.POST.get("action") if request.method == "POST" else None
     if action == "sheet":
         item.sheet_name = request.POST.get("sheet", "")
@@ -273,16 +260,13 @@ def import_step(request, slug, pk):
     mode = imports.team_mode(c_mapping, item.options) if item.kind == "students" else ""
     no_team = imports.no_team_rows(c_headers, c_rows, c_mapping, numbers, mode) if item.kind == "students" else []
     teams_preview = imports.team_preview(event, c_headers, c_rows, c_mapping, numbers, mode) if item.kind == "students" else {}
-    leaving = 0  # of those, how many are in a team now (they'll be taken out of it)
-    keys = [key.lower() for _, _, key in no_team if key]  # their KL ID, else their email
-    if keys:
-        from django.db.models.functions import Lower
-
-        theirs = [Q(**{f"registration__person__{email}__in": keys}) for email in ("email", "kl_email", "contact_email")]
-        leaving = (TeamMember.objects.filter(team__event=event).annotate(sid=Lower("registration__person__student_id"))
-                   .filter(Q(sid__in=keys) | theirs[0] | theirs[1] | theirs[2]).count())
+    leaving = imports.leaving_a_team(event, no_team)
     errors, warnings = imports.sheet_checks(c_headers, c_rows, c_mapping, targets_, item.kind, item.options.get("team_mode", ""))
     warnings += teams_preview.get("warnings", [])
+    if leaving and len(no_team) == len(rows):
+        column = headers[mapping[services.team_column_for(mode)]]
+        warnings.insert(0, f"The column \"{column}\" is empty, so {leaving} of these people would be taken out of the team they are in. "
+                           f"To leave every team as it is, choose \"Skip this column\" for it.")
     errors = twice + errors
     problems, step, new_people, replace_plan = None, 2, 0, None
     if action in ("check", "import") and not errors and imports.replacing(item.kind, item.options):
@@ -311,7 +295,7 @@ def import_step(request, slug, pk):
                 line = message.split(":")[0].split(",")[0].replace("Row ", "")
                 if line.isdigit():
                     skipped.setdefault(line, []).append(message)
-            summary = report.summary(noun)
+            summary = report.summary(words.adds)
             if report.removed:
                 summary += f" {len(report.removed)} removed (not in the new sheet)."
             item.result = {"summary": summary, "added": report.created, "updated": report.updated, "emailed": emailed,
@@ -322,7 +306,7 @@ def import_step(request, slug, pk):
             imports.remember(event, item.kind, headers, {k: v for k, v in mapping.items() if v is not None and v < len(headers)})
             return redirect("hackathon_import", slug, item.pk)
     return render(request, "hackathon/import_steps.html", {
-        "event": event, "item": item, "title": title, "step": step, "targets": targets_,
+        "event": event, "item": item, "title": words.name, "step": step, "targets": targets_,
         "columns": imports.columns_view(headers, rows, mapping), "sheets": imports.sheets(item.content),
         "unmapped": [t for t in targets_ if mapping.get(t.key) is None],
         "constant_rows": (list(item.constants.items()) + [("", "")] * 3)[:3],
@@ -332,6 +316,7 @@ def import_step(request, slug, pk):
         "no_team": no_team, "leaving": leaving, "team_mode": mode, "team_modes": services.TEAM_MODES.items(),
         "team_summary": teams_preview.get("summary", ""), "can_replace": can_replace, "replacing": imports.replacing(item.kind, item.options),
         "replace_remove": [bulk._label(r) for r in replace_plan.remove] if replace_plan else [],
+        "replace_who": words.who[len(replace_plan.remove) != 1] if replace_plan else "",
         "replace_keep": [(bulk._label(r), why) for r, why in replace_plan.keep] if replace_plan else [],
     })
 
@@ -348,10 +333,11 @@ def import_skipped(request, slug, pk):
 
 @login_required
 def template(request, slug, kind):
-    event_for(request.user, slug, block="excel")
-    if kind not in TEMPLATES:
+    """The sample of a sheet: its columns, an example, and what goes in them."""
+    event = event_for(request.user, slug, block="excel")
+    if kind not in imports.kinds_for(event, admin=True):
         raise Http404
-    return _download(*template_file(kind))
+    return _download(*sample_file(event, kind))
 
 
 @login_required

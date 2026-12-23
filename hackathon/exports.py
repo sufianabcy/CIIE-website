@@ -1,4 +1,4 @@
-"""Excel files for hackathons: teams, allocations, final marks, logins, and blank templates."""
+"""Excel files for hackathons: teams, allocations, final marks and logins."""
 
 import re
 from decimal import Decimal
@@ -284,32 +284,3 @@ def credentials_file(event, issued, user) -> tuple[str, bytes]:
     wb.save(buffer)
     stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M")
     return f"{event.slug}-logins-{stamp}.xlsx", buffer.getvalue()
-
-
-TEMPLATES = {
-    "students": ("Students", ["Name", "Email", "Phone", "KL ID", "Branch", "Year", "Team No", "Team name", "Project title", "Category",
-                              "Project description", "Room", "Mentor"],
-                 ["A. Student", "2300012345@kluniversity.in", "9000000000", "2300012345", "CSE", "3", "1", "Team Rocket", "Smart attendance",
-                  "Campus", "Face-based attendance for labs.", "R&D 101", "faculty@kluniversity.in"]),
-    "faculty": ("Faculty", ["Name", "Email", "Employee ID", "Department", "Phone"],
-                ["Dr. A. Example", "a.example@kluniversity.in", "KLF1234", "CSE", "9000000000"]),
-    "people": ("Who does what", ["Name", "Role", "Employee ID", "KL ID", "Email", "Phone", "Rooms", "Change marks", "Take attendance"],
-               ["A. Volunteer", "Volunteer", "", "2300012345", "2300012345@kluniversity.in", "9000000000", "L502, L503", "", "Yes"]),
-    "allocations": ("Allocations", ["Round", "Faculty email", "Team", "Member email or KL ID"],
-                    ["Round 1", "a.example@kluniversity.in", "Team Rocket", ""]),
-    "rooms": ("Rooms", ["Room", "Max teams"], ["L502", "4"]),
-}
-
-
-def template_file(kind) -> tuple[str, bytes]:
-    title, headers, sample = TEMPLATES[kind]
-    wb = Workbook()
-    ws = wb.active
-    ws.title = title
-    ws.append(headers)
-    ws.append(sample)
-    for i in range(len(headers)):
-        ws.column_dimensions[chr(65 + i)].width = 24
-    buffer = BytesIO()
-    wb.save(buffer)
-    return f"{kind}-template.xlsx", buffer.getvalue()

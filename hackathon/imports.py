@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from io import BytesIO
 
 from django.db import transaction
+from django.db.models import Q
+from django.db.models.functions import Lower
 from openpyxl.utils import get_column_letter
 
 from access.models import EventJob
@@ -19,13 +21,34 @@ from people.models import normalise_email
 
 from . import services
 from .fields import clean_value, ensure_fields
+from .models import TeamMember
 
-KINDS = {"students": "Students (one row per student)", "teams": "Teams (one row per team, with its members)",
-         "faculty": "Faculty (judges)", "people": "Organisers, volunteers and mentors (one row per person, with a Role column)",
-         "allocations": "Allocations", "rooms": "Rooms"}
-OTHER_WORDS = {"students": "People who take part (one row per person)", "faculty": "Judges (one row per person)",
-               "people": "Organisers and volunteers (one row per person, with a Role column)",
-               "allocations": "Which judge marks which team"}  # at an event that is no hackathon
+
+@dataclass(frozen=True)
+class Sheet:
+    """The words for a kind of sheet."""
+
+    name: str
+    holds: str  # what the upload page says is in it
+    adds: str  # what its rows are, once they are in
+    who: tuple[str, str] = ("person", "people")  # one of them, and more
+
+
+SHEETS = {
+    "students": Sheet("Students", "Students (one row per student)", "student(s)", ("student", "students")),
+    "teams": Sheet("Teams", "Teams (one row per team, with its members)", "team(s)"),
+    "faculty": Sheet("Faculty", "Faculty (judges)", "faculty", ("faculty member", "faculty members")),
+    "people": Sheet("Who does what", "Organisers, volunteers and mentors (one row per person, with a Role column)", "person(s)"),
+    "allocations": Sheet("Allocations", "Allocations", "allocation(s)"),
+    "rooms": Sheet("Rooms", "Rooms", "room(s)"),
+}
+OTHER_SHEETS = {  # the same at an event that is no hackathon
+    **SHEETS,
+    "students": Sheet("People", "People who take part (one row per person)", "people"),
+    "faculty": Sheet("Judges", "Judges (one row per person)", "judges", ("judge", "judges")),
+    "people": Sheet("Who does what", "Organisers and volunteers (one row per person, with a Role column)", "people"),
+    "allocations": Sheet("Who marks which team", "Which judge marks which team", "teams to mark"),
+}
 # The block that an event needs for a sheet, and for a column of one, to mean something (events/blocks.py).
 NEEDS = {"teams": "teams", "faculty": "judges", "allocations": "judges", "rooms": "rooms"}
 COLUMN_NEEDS = {"team": "teams", "team_number": "teams", "project_title": "teams", "project_description": "teams", "category": "teams",
@@ -34,10 +57,14 @@ COLUMN_NEEDS = {"team": "teams", "team_number": "teams", "project_title": "teams
 NEW_FIELD_FOR = {"students": "student", "faculty": "faculty"}
 
 
+def sheet_words(event, kind) -> Sheet:
+    return (SHEETS if event.is_hackathon else OTHER_SHEETS)[kind]
+
+
 def kinds_for(event, *, admin: bool) -> dict[str, str]:
     """The sheets that can be uploaded for this event, and what each one holds. The one that makes organisers is for admins."""
-    words = KINDS if event.is_hackathon else {**KINDS, **OTHER_WORDS}
-    return {kind: words[kind] for kind in KINDS if (kind != "people" or admin) and (kind not in NEEDS or event.has(NEEDS[kind]))}
+    return {kind: sheet_words(event, kind).holds for kind in SHEETS
+            if (kind != "people" or admin) and (kind not in NEEDS or event.has(NEEDS[kind]))}
 
 
 @dataclass
@@ -47,6 +74,7 @@ class Target:
     required: bool = False
     aliases: list = field(default_factory=list)
     defn: object = None  # a FieldDefinition when values are checked by type
+    question: object = None  # the question at sign-up that it answers
 
 
 def _k(text) -> str:
@@ -85,12 +113,14 @@ def _all_targets(event, kind) -> list[Target]:
             else:
                 out.append(Target(f"f:{d.key}", d.label, d.required, [_k(d.label), _k(d.key)], d))
         if kind == "students":
+            if not event.needs_kl_ids:
+                out.append(Target("institution", "College", False, services.STUDENT_COLUMNS["institution"]))
             for key, label in (("team", "Team name"), ("team_number", "Team number"), ("project_title", "Project title"),
                                ("project_description", "Project description (problem statement)"), ("category", "Category"),
                                ("room", "Room"), ("mentor", "Mentor")):
                 out.append(Target(key, label, False, services.STUDENT_COLUMNS[key]))
             for q in event.questions_asked():
-                out.append(Target(f"q:{q.key}", f"Question: {q.label}", False, [_k(q.label), _k(q.key)]))
+                out.append(Target(f"q:{q.key}", f"Question: {q.label}", False, [_k(q.label), _k(q.key)], question=q))
     elif kind == "teams":
         from .models import FieldDefinition
 
@@ -118,7 +148,8 @@ def _all_targets(event, kind) -> list[Target]:
                 who = " and ".join(f"{EventJob.Job(job).label.lower()}s" for job in parts)
                 out.append(Target(key, f"{next(iter(parts.values())).label} (Yes/No, for {who})", False, headers))
     else:
-        for key, label in (("round", "Round"), ("faculty", "Faculty (email, employee ID, login ID or name)"),
+        judge = "Faculty (email, employee ID, login ID or name)" if event.is_hackathon else "Judge (email, employee ID or name)"
+        for key, label in (("round", "Round"), ("faculty", judge),
                            ("team", "Team"), ("member", "Or a team member (email or KL ID)"), ("room", "Or a whole room")):
             out.append(Target(key, label, key == "faculty", services.ALLOCATION_COLUMNS[key]))
     return out
@@ -192,6 +223,16 @@ def no_team_rows(headers, rows, mapping, line_numbers, mode="name"):
     return out
 
 
+def leaving_a_team(event, no_team) -> int:
+    """How many of the people in those rows are in a team now, and would be taken out of it."""
+    keys = [key.lower() for _, _, key in no_team if key]
+    if not keys:
+        return 0
+    theirs = [Q(**{f"registration__person__{email}__in": keys}) for email in ("email", "kl_email", "contact_email")]
+    return (TeamMember.objects.filter(team__event=event).annotate(student_id=Lower("registration__person__student_id"))
+            .filter(Q(student_id__in=keys) | theirs[0] | theirs[1] | theirs[2]).count())
+
+
 def _sheet_data(headers, rows, mapping):
     return [{key: (row[i] if i < len(row) else "") for key, i in mapping.items() if i is not None} for row in rows]
 
@@ -226,7 +267,8 @@ def team_preview(event, headers, rows, mapping, line_numbers, mode) -> dict:
         missing = "no team number"
     if plan.no_team:
         k = len(plan.no_team)
-        text += f" {k} student{'s' if k != 1 else ''} {'has' if k == 1 else 'have'} {missing} and will be listed under Not in a team yet."
+        one, many = sheet_words(event, "students").who
+        text += f" {k} {one if k == 1 else many} {'has' if k == 1 else 'have'} {missing} and will be listed under Not in a team yet."
     return {"summary": text, "warnings": real_rows(plan.warnings, line_numbers)}
 
 

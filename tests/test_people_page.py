@@ -495,10 +495,6 @@ def test_organisers_and_volunteers_from_excel(client, hack, admin_user, make_per
     assert volunteer.person == known and sorted(room.name for room in volunteer.rooms.all()) == ["L502", "L503"]
     assert "change_marks" not in volunteer.parts
     assert Person.objects.filter(student_id="2300000601").count() == 1 and not Person.objects.filter(student_id="2300000602").exists()
-    # The sample file has a column for each thing it explains, and reads back without problems.
-    sample = client.get(reverse("hackathon_template", args=[event.slug, "people"]))
-    report = services.import_people(event, BytesIO(sample.content))
-    assert report.problems == [] and report.created == 1
 
 
 def test_a_sheet_gives_only_the_jobs_that_an_event_has(ideathon):
