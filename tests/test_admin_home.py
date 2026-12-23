@@ -87,6 +87,13 @@ def test_creating_an_event_is_one_short_screen_then_the_details(client, portal_a
     assert "Door-team link" not in change and "show_jury_to_students" in change
 
 
+def test_short_link_hint_shows_all_its_words(client, portal_admin, event):
+    """Hints are printed as HTML, so a word in <angle brackets> would vanish from the page."""
+    client.force_login(portal_admin)
+    change = client.get(reverse("admin:events_event_change", args=[event.pk])).content.decode()
+    assert "The last part of the event's web address, after /e/." in change and "/e/<" not in change
+
+
 def test_normal_event_form_has_no_hackathon_section(client, portal_admin, event):
     client.force_login(portal_admin)
     change = client.get(reverse("admin:events_event_change", args=[event.pk])).content.decode()

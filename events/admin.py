@@ -45,7 +45,7 @@ class EventAdmin(admin.ModelAdmin):
     HELP = {
         "kind": "A hackathon has teams, rooms, rounds and faculty marking, and no passes or door check-in.",
         "status": "Draft events are hidden from students. Publish when registration details are ready.",
-        "slug": "The short link: /e/<this>/. Made from the title; change it only before anyone shares it.",
+        "slug": "The last part of the event's web address, after /e/. Made from the title; change it only before anyone shares it.",
         "summary": "One line for the event card.",
         "registration_closes_at": "Leave empty to keep registration open until the event ends.",
         "coordinators": "People who run this event. They also need the Coordinator role (People page).",
