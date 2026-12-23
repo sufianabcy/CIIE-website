@@ -77,7 +77,7 @@ def new_when(request):
     what = WhatForm(request.GET)
     if not what.is_valid():
         return _first_page(request, what)
-    form = WhenForm(request.POST or None)
+    form = WhenForm(request.POST or None, instance=Event(kind=what.cleaned_data["kind"]))
     if request.method == "POST" and form.is_valid():
         event = services.make_event(request.user, **what.cleaned_data, **form.cleaned_data)
         request.session["event_made"] = (request.GET.get("key"), event.pk)

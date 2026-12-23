@@ -146,6 +146,7 @@ def _judging(event, rights) -> Stop | None:
     stop = Stop("Judges and marks", "star-four", says, missing=bool(needs) and not event.is_over)
     if needs and all(rights.is_admin if right == ADMIN else rights.can(right) for right in needs):
         stop.url, stop.button = page, button
+        stop.now = needs == [ADMIN]  # the teams wait to hear whether they go on
     elif needs:
         stop.says += " Ask an admin to do this."
         stop.url, stop.button = _look_at(needs[0], event)

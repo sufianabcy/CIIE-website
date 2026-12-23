@@ -30,6 +30,7 @@ class EventKind(models.Model):
     summary = models.CharField("in one line", max_length=150, blank=True)
     blocks = models.JSONField(default=list, help_text="Names from events/blocks.py.")
     kl_only = models.BooleanField("KL students only", default=False)
+    hours = models.PositiveSmallIntegerField("usual length in hours", null=True, blank=True)
     is_offered = models.BooleanField("offered for new events", default=True)
     position = models.PositiveSmallIntegerField(default=0)
 

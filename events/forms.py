@@ -50,14 +50,19 @@ class WhatForm(forms.ModelForm):
 
 
 class WhenForm(forms.ModelForm):
-    """When and where?"""
+    """When and where? The end fills in by itself for a kind of event that usually takes the same time."""
 
     class Meta:
         model = Event
         fields = ["starts_at", "ends_at", "venue"]
         labels = {"starts_at": "Starts", "ends_at": "Ends", "venue": "Place"}
         help_texts = {"venue": "Leave it empty if you don't know it yet."}
-        widgets = {"starts_at": MomentInput, "ends_at": MomentInput(attrs={"data-two-hours-after": "id_starts_at"})}
+        widgets = {"starts_at": MomentInput, "ends_at": MomentInput}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if hours := self.instance.kind.hours:
+            self.fields["ends_at"].widget.attrs.update({"data-hours-after": "id_starts_at", "data-hours": hours})
 
     def clean(self):
         starts, ends = self.cleaned_data.get("starts_at"), self.cleaned_data.get("ends_at")
@@ -145,11 +150,14 @@ class BlocksForm(forms.Form):
 class KindForm(BlocksForm, forms.ModelForm):
     """A kind of event: its name, and what a new event of this kind starts with."""
 
+    hours = forms.IntegerField(
+        label="How many hours does it usually take?", min_value=1, max_value=99, required=False,
+        help_text="Then the end of a new event fills in by itself. Leave it empty when every event is different.")
     is_offered = forms.BooleanField(label="Offer it for new events", help_text="Off: nobody can pick it any more. Its events stay.", required=False)
 
     class Meta:
         model = EventKind
-        fields = ["name", "summary", "kl_only", "is_offered"]
+        fields = ["name", "summary", "hours", "kl_only", "is_offered"]
         labels = {"name": "Name", "summary": "One short line"}
         help_texts = {"summary": "It stands under the name when someone makes a new event."}
 

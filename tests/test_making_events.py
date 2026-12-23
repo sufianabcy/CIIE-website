@@ -169,6 +169,12 @@ def test_the_event_ends_after_it_starts():
     assert form.errors == {"ends_at": ["The event must end after it starts."]}
 
 
+def test_the_end_fills_in_only_for_a_kind_that_always_takes_the_same_time(client, starter):
+    client.force_login(starter)
+    pages = {kind: client.get(reverse("event_new_when"), {"title": "Something", "kind": kind}).content.decode() for kind in ("session", "ideathon")}
+    assert 'data-hours="2"' in pages["session"] and "data-hours" not in pages["ideathon"]
+
+
 def test_sign_up_and_team_sizes_make_sense(draft):
     event = draft("ideathon")
     right = {"registration_enabled": "yes", "registration_opens_at": "", "registration_closes_at": "", "team_size_min": 2, "team_size_max": 5}
@@ -412,9 +418,10 @@ def test_an_admin_adds_a_kind_of_event_without_a_programmer(client, starter, dra
     client.force_login(starter)
     assert client.get(reverse("event_kinds")).status_code == client.get(reverse("event_kind_add")).status_code == 403
     client.force_login(admin_user)
-    client.post(reverse("event_kind_add"), {"name": "Quiz night", "summary": "Teams answer questions.", "teams": "on", "names": "on", "is_offered": "on"})
+    client.post(reverse("event_kind_add"),
+                {"name": "Quiz night", "summary": "Teams answer questions.", "hours": "3", "teams": "on", "names": "on", "is_offered": "on"})
     kind = EventKind.objects.get(name="Quiz night")
-    assert (kind.slug, kind.blocks, kind.is_offered) == ("quiz-night", ["teams", "names"], True)
+    assert (kind.slug, kind.blocks, kind.is_offered, kind.hours) == ("quiz-night", ["teams", "names"], True, 3)
     assert "Quiz night" in client.get(reverse("event_new")).content.decode() and "Quiz night" in client.get(reverse("event_kinds")).content.decode()
 
     # A change counts for the events that come after it. The ones that are there keep what they have.

@@ -97,14 +97,14 @@
     });
   });
 
-  // The end of an event: two hours after its start, until someone picks another time.
-  document.querySelectorAll("[data-two-hours-after]").forEach(function (end) {
-    var start = document.getElementById(end.getAttribute("data-two-hours-after"));
+  // The end of an event: so many hours after its start, until someone picks another time.
+  document.querySelectorAll("[data-hours-after]").forEach(function (end) {
+    var start = document.getElementById(end.getAttribute("data-hours-after"));
     var filledIn = "";
     start.addEventListener("change", function () {
       var at = new Date(start.value);
       if (isNaN(at) || end.value !== filledIn) return;
-      at.setMinutes(at.getMinutes() + 120 - at.getTimezoneOffset());
+      at.setMinutes(at.getMinutes() + 60 * end.getAttribute("data-hours") - at.getTimezoneOffset());
       end.value = filledIn = at.toISOString().slice(0, 16);
     });
   });

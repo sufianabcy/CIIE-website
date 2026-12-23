@@ -107,7 +107,7 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .answers li:first-child { padding-top: 0; }
 .answers li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .answers h2 { margin: 0 0 var(--s-25); font-size: 14px; line-height: 24px; font-weight: 500; color: var(--muted); }
-.answers p { margin: 0; }
+.answers p { text-wrap: wrap; margin: 0; }
 .answers p:first-of-type { font-weight: 600; }
 .answer-mark { flex: none; color: #15803d; }
 [data-bs-theme="dark"] .answer-mark { color: #4ade80; }

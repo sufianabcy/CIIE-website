@@ -173,6 +173,9 @@ def test_between_two_rounds_an_admin_chooses_who_goes_on(run, organiser, admin_u
     closes(now - timedelta(hours=1))
     shown = judging(admin_user)
     assert (shown.says, shown.button) == ("First look is over. Which teams go on to Final?", "Choose who goes on")
+    Event.objects.filter(pk=event.pk).update(starts_at=now - timedelta(hours=5), ends_at=now + timedelta(hours=5))
+    event.refresh_from_db()  # on the day itself too, that is what an admin does next, and the others tick names
+    assert judging(admin_user).now and not judging(organiser).now and stops(event, organiser)["Who came"].now
     assert shown.url == reverse("hackathon_advance", args=[event.slug, first.pk])
     assert judging(organiser).says.endswith("Ask an admin to do this.") and judging(organiser).button == "See the rounds"
     decide(first, teams, teams[:1], by=admin_user)

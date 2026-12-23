@@ -64,6 +64,9 @@ def event_detail(request, slug):
     if (event.is_draft or event.is_practice) and not can.can(RUN_EVENT):
         raise Http404
     open_now, closed_reason = event.registration_state()
+    winners = prizes(event, only_shown=True)
+    if open_now and winners:
+        open_now, closed_reason = False, "The winners are here already, so sign-up is over."
     registration = None
     if request.user.is_authenticated:
         registration = Registration.objects.filter(event=event, person=request.user).first()
@@ -76,7 +79,7 @@ def event_detail(request, slug):
             "open_now": open_now,
             "closed_reason": closed_reason,
             "can": can,
-            "prizes": prizes(event, only_shown=True),
+            "prizes": winners,
         },
     )
 

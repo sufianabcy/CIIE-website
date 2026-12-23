@@ -44,7 +44,7 @@ BLOCKS = {
 # The kinds that a new copy of the website starts with. Admins change them, and add others, on the website itself.
 FIRST_KINDS = [
     {
-        "slug": "session", "name": "2-hour session", "summary": "A talk, a workshop or an activity.", "kl_only": True,
+        "slug": "session", "name": "2-hour session", "summary": "A talk, a workshop or an activity.", "kl_only": True, "hours": 2,
         "blocks": ["signup", "excel", "names", "certificates", "feedback", "report"],
     },
     {

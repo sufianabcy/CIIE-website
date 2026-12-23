@@ -94,7 +94,7 @@ def test_from_choosing_to_the_event_page(client, ideathon, teams, organiser, sec
     said = words(answer.content.decode())
     assert "1st place Rocket Asha, Ravi 2nd place Comet Meena" in said and "3rd place" not in said
     assert "You chose these." in said and "Yes, show them" not in said
-    assert "Rocket" not in public()
+    assert "Rocket" not in public() and "Register for free" in public()
 
     # Whoever chose them can't put them on the page, whatever they send.
     client.post(page(ideathon, "show"))
@@ -104,7 +104,7 @@ def test_from_choosing_to_the_event_page(client, ideathon, teams, organiser, sec
     said = words(client.get(page(ideathon)).content.decode())
     assert "Organiser One chose these. Are they right?" in said and "Yes, show them" in said
     client.post(page(ideathon, "show"))
-    assert "Winners 1st place Rocket Asha, Ravi 2nd place Comet Meena" in public()
+    assert "Winners 1st place Rocket Asha, Ravi 2nd place Comet Meena" in public() and "Register for free" not in public()
     row = ideathon.results.first()
     assert (row.status, row.drafted_by, row.checked_by) == (Status.PUBLISHED, organiser, second) and row.published_at
 
