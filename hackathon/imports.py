@@ -113,8 +113,6 @@ def _all_targets(event, kind) -> list[Target]:
             else:
                 out.append(Target(f"f:{d.key}", d.label, d.required, [_k(d.label), _k(d.key)], d))
         if kind == "students":
-            if not event.needs_kl_ids:
-                out.append(Target("institution", "College", False, services.STUDENT_COLUMNS["institution"]))
             for key, label in (("team", "Team name"), ("team_number", "Team number"), ("project_title", "Project title"),
                                ("project_description", "Project description (problem statement)"), ("category", "Category"),
                                ("room", "Room"), ("mentor", "Mentor")):

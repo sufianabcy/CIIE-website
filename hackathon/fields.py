@@ -25,6 +25,7 @@ BUILTINS = {
         ("email", "Email", K.EMAIL, "email"),
         ("phone", "Phone", K.PHONE, "phone"),
         ("student_id", "KL ID", K.TEXT, "student_id"),
+        ("institution", "College", K.TEXT, "institution"),  # only where people from other colleges take part
         ("branch", "Branch", K.TEXT, "branch"),
         ("year", "Year", K.TEXT, "year_of_study"),
     ],
@@ -44,7 +45,7 @@ def ensure_fields(event, applies_to):
     """The fields for students or faculty at this event, creating the built-in ones the first time."""
     existing = set(FieldDefinition.objects.filter(event=event, applies_to=applies_to, builtin__gt="").values_list("builtin", flat=True))
     for i, (key, label, kind, _) in enumerate(BUILTINS[applies_to]):
-        if key not in existing:
+        if key not in existing and not (key == "institution" and event.needs_kl_ids):
             FieldDefinition.objects.get_or_create(
                 event=event, applies_to=applies_to, key=key,
                 defaults=dict(label=label, kind=kind, builtin=key, position=i, required=key in ("name", "email")),
