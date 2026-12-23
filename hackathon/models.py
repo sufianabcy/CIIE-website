@@ -1,8 +1,8 @@
-"""Hackathons: who judges and supervises, rooms, teams, rounds, rubrics, allocations and marks.
+"""Hackathons: rooms, teams, rounds, rubrics, allocations and marks.
 
-Faculty and supervisors are ordinary portal accounts (people.Person) linked to
-one event here. Students are registrations, grouped into teams; a student who
-isn't in a team yet is listed under "Not in a team" (never put in a made-up team).
+Who judges, organises and helps is in access.EventJob; "faculty" here is the job row of a judge. Students are
+registrations, grouped into teams; a student who isn't in a team yet is listed under "Not in a team" (never put in a
+made-up team).
 """
 
 from decimal import ROUND_HALF_UP, Decimal
@@ -49,29 +49,6 @@ def marks_for_rating(rating, max_marks) -> Decimal:
 
 # The same normalisation in SQL, so the database itself refuses "Team  A" next to "team a".
 TEAM_NAME_KEY = Lower(Trim(Func(F("name"), Value(r"\s+"), Value(" "), Value("g"), function="REGEXP_REPLACE")))
-
-
-@pghistory.track()
-class EventFaculty(models.Model):
-    """A faculty member who judges (and may mentor) at one hackathon."""
-
-    event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="faculty")
-    person = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="faculty_roles")
-    extra = models.JSONField(
-        "other columns from the upload", default=dict, blank=True,
-        help_text="Columns in the faculty Excel that the portal does not use yet.",
-    )
-    is_active = models.BooleanField("can judge", default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["event", "person__full_name"]
-        verbose_name = "event faculty"
-        verbose_name_plural = "event faculty"
-        constraints = [models.UniqueConstraint(fields=["event", "person"], name="event_faculty_unique")]
-
-    def __str__(self):
-        return self.person.display_name
 
 
 @pghistory.track()
@@ -396,7 +373,7 @@ class Assignment(models.Model):
         RANDOM = "random", "Allocated randomly"
 
     round = models.ForeignKey(Round, on_delete=models.PROTECT, related_name="assignments")
-    faculty = models.ForeignKey(EventFaculty, on_delete=models.PROTECT, related_name="assignments")
+    faculty = models.ForeignKey("access.EventJob", on_delete=models.PROTECT, related_name="assignments")
     team = models.ForeignKey(Team, on_delete=models.PROTECT, related_name="assignments")
     source = models.CharField(max_length=20, choices=Source.choices, default=Source.WEBSITE)
     remarks = models.TextField(blank=True)
@@ -672,7 +649,7 @@ class Attendance(models.Model):
 
     round = models.ForeignKey(Round, on_delete=models.CASCADE, related_name="attendance")
     team = models.ForeignKey(Team, null=True, blank=True, on_delete=models.CASCADE, related_name="attendance")
-    faculty = models.ForeignKey(EventFaculty, null=True, blank=True, on_delete=models.CASCADE, related_name="attendance")
+    faculty = models.ForeignKey("access.EventJob", null=True, blank=True, on_delete=models.CASCADE, related_name="attendance")
     present = models.BooleanField()
     members_present = models.JSONField(default=list, blank=True, help_text="Registration IDs of members ticked present.")
     marked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")

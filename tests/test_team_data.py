@@ -14,9 +14,10 @@ from django.db import IntegrityError, connection, transaction
 from django.urls import NoReverseMatch, reverse
 from openpyxl import Workbook
 
+from access.services import give_job
 from events.models import Event
 from hackathon import services
-from hackathon.models import Assignment, Attendance, EventFaculty, ImportUpload, Round, Team, TeamMember
+from hackathon.models import Assignment, Attendance, ImportUpload, Round, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -69,7 +70,7 @@ def choose(client, url, columns, action="check"):
 def allocate(event, team):
     round_ = Round.objects.create(event=event, name="Round 1")
     judge = Person.objects.create_user(email="judge@example.com", full_name="Dr. Judge Example", employee_id="EMP900")
-    faculty = EventFaculty.objects.create(event=event, person=judge)
+    faculty = give_job(event, judge, "judge")[0]
     return Assignment.objects.create(round=round_, faculty=faculty, team=team)
 
 

@@ -18,15 +18,16 @@ from django.db.models import Count, F, Q
 from django.utils import timezone
 from openpyxl import load_workbook
 
+from access.models import EventJob
+from access.services import give_job
 from people.finder import Found, clean_id, find, find_or_create, find_typed
 from people.models import Person, normalise_email
-from people.services import issue_temp_password
+from people.services import issue_temp_password, make_faculty
 from registrations.models import Registration
 from registrations.services import RegistrationError, register
 
 from .models import (
-    STAR_SCALE, Assignment, EventFaculty, Room, Round, Score, Supervisor, Team, TeamMember, clean_team_name, clean_team_number, member_conflict,
-    room_conflict,
+    STAR_SCALE, Assignment, Room, Round, Score, Supervisor, Team, TeamMember, clean_team_name, clean_team_number, member_conflict, room_conflict,
 )
 
 # --- Reading Excel ------------------------------------------------------------
@@ -186,22 +187,6 @@ def _group(name):
     return Group.objects.get_or_create(name=name)[0]
 
 
-def make_faculty_type(person):
-    if person.kind != "faculty":
-        person.kind = "faculty"
-        person.save(update_fields=["kind"])
-    person.groups.add(_group("Faculty"))
-
-
-def add_faculty(event, person, extra=None) -> tuple[EventFaculty, bool]:
-    make_faculty_type(person)
-    role, created = EventFaculty.objects.get_or_create(event=event, person=person, defaults={"extra": extra or {}})
-    if not created and extra:
-        role.extra = {**role.extra, **extra}
-        role.save(update_fields=["extra"])
-    return role, created
-
-
 def _switch_columns():
     """Supervisor Excel columns that set permission switches, e.g. "Change marks" or "can_change_marks"."""
     from .access import PERMISSIONS
@@ -237,7 +222,7 @@ def add_volunteer(event, person, extra=None, switches=None):
 def add_supervisor(event, person, kind=Supervisor.Kind.FACULTY, extra=None, switches=None) -> tuple[Supervisor, bool]:
     person.groups.add(_group("Supervisor"))
     if kind == Supervisor.Kind.FACULTY:
-        make_faculty_type(person)
+        make_faculty(person)
     role, created = Supervisor.objects.get_or_create(event=event, person=person, defaults={"kind": kind, "extra": extra or {}})
     if not created:
         role.kind = kind
@@ -277,7 +262,7 @@ def import_staff(event, upload, role: str, columns=None, only_rows=None) -> Impo
             person = found.person
             save_custom_values(event, person, data, "faculty" if role == "faculty" else None)
             if role == "faculty":
-                _, created = add_faculty(event, person, extra)
+                _, created = give_job(event, person, EventJob.Job.JUDGE, extra=extra)
             elif role == "volunteer":
                 switches = {}
                 for name in _volunteer_switch_columns():
@@ -316,7 +301,7 @@ def issue_credentials(event, expires_at, which="new", faculty_only=False):
     faculty_only (for supervisors given the switch) skips supervisors and anyone with a bigger role.
     """
     people = {}
-    for f in EventFaculty.objects.filter(event=event, is_active=True).select_related("person"):
+    for f in event.jobs.judges().active().select_related("person"):
         if faculty_only and _privileged(f.person):
             continue
         people.setdefault(f.person.pk, [f.person, []])[1].append("Faculty")
@@ -339,12 +324,12 @@ def issue_credentials(event, expires_at, which="new", faculty_only=False):
 # --- Students and teams -------------------------------------------------------
 
 
-def _find_faculty(event, text) -> EventFaculty | None:
+def _find_faculty(event, text) -> EventJob | None:
     """This event's faculty member with this email, employee ID, login ID or name."""
     text = (text or "").strip()
     if not text:
         return None
-    faculty = EventFaculty.objects.filter(event=event).select_related("person")
+    faculty = event.jobs.judges().select_related("person")
     person = find_typed(text)
     return (faculty.filter(person=person).first() if person else None) or faculty.filter(person__full_name__iexact=text).first()
 
@@ -1092,9 +1077,9 @@ def approve_faculty_request(req, by, note="", allow_duplicates=False):
         if req.designation and not person.designation:
             person.designation = req.designation
             person.save(update_fields=["designation"])
-        add_faculty(req.event, person)
+        give_job(req.event, person, EventJob.Job.JUDGE, by=by)
     else:
-        make_faculty_type(person)
+        make_faculty(person)
     req.status, req.note, req.decided_by, req.decided_at = FacultyRequest.Status.APPROVED, note, by, timezone.now()
     req.save()
     _decision_email(req)

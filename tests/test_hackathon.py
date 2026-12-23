@@ -11,11 +11,12 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 
+from access.services import give_job
 from events.exports import build_export
 from events.models import Event, Question
 from tests.marking import typed_marks
 from hackathon import services
-from hackathon.models import Assignment, Criterion, EventFaculty, Room, Round, Score, Supervisor, Team, TeamMember
+from hackathon.models import Assignment, Criterion, Room, Round, Score, Supervisor, Team, TeamMember
 from people.models import Person
 from people.services import MAX_FAILED_SIGNINS, issue_temp_password
 from registrations.models import Registration
@@ -75,7 +76,7 @@ def hack(make_event):
 
 def make_faculty(event, name, **kw):
     person = Person.objects.create_user(email=f"{name.lower()}@kluniversity.in", full_name=f"Dr. {name}", **kw)
-    return services.add_faculty(event, person)[0]
+    return give_job(event, person, "judge")[0]
 
 
 @pytest.fixture
@@ -170,7 +171,7 @@ def test_faculty_import_creates_accounts_and_updates_by_employee_id(hack):
     assert (report.created, report.updated, len(report.problems)) == (2, 0, 1)
     a = Person.objects.get(email="a@kluniversity.in")
     assert a.is_faculty and a.employee_id == "KLF1" and a.branch == "CSE" and not a.has_usable_password()
-    assert EventFaculty.objects.get(event=hack, person=a).extra == {"Cabin": "C-101"}
+    assert hack.jobs.judges().get(person=a).extra == {"Cabin": "C-101"}
     again = services.import_staff(hack, xlsx([["Name", "Employee ID", "Phone"], ["Dr. B", "KLF2", "9000000000"]]), "faculty")
     assert (again.created, again.updated) == (0, 1)
     assert Person.objects.get(employee_id="KLF2").phone == "9000000000"
@@ -547,7 +548,7 @@ def test_seed_demo_builds_the_demo_hackathon_and_can_run_twice(db):
     call_command("seed_demo", "--admin", "boss@example.com", stdout=StringIO())
     event = Event.objects.get(slug="demo-hackathon")
     assert event.is_hackathon
-    assert (event.rooms.count(), event.teams.count(), event.rounds.count(), event.faculty.count(), event.supervisors.count(),
+    assert (event.rooms.count(), event.teams.count(), event.rounds.count(), event.jobs.judges().count(), event.supervisors.count(),
             event.volunteers.count()) == (3, 9, 2, 4, 1, 1)
     for room in event.rooms.all():
         assert room.capacity and room.teams.count() <= room.capacity
@@ -622,8 +623,7 @@ def test_marks_show_only_after_publishing_and_only_own_submitted_marks(client, s
     idea, demo = round1.criteria.all()
     services.allocate_room(round1, a, r1)
     services.allocate_room(round1, b, r1)
-    services.allocate_room(round1, setup["faculty"][0].__class__.objects.create(
-        event=event, person=Person.objects.create_user(email="d@kluniversity.in", full_name="Dr. D")), r2)
+    services.allocate_room(round1, make_faculty(event, "D"), r2)
     typed_marks(a.assignments.get(team__name="Alpha"), {idea: 8, demo: 12}, "", submit=True)
     typed_marks(b.assignments.get(team__name="Alpha"), {idea: 6, demo: 15}, "", submit=True)
     typed_marks(a.assignments.get(team__name="Beta"), {idea: 9.75, demo: 19.25}, "", submit=True)
@@ -693,7 +693,7 @@ def test_faculty_request_is_pending_with_no_access_until_approved(client, setup,
     assert b"Waiting for an admin" in client.get(reverse("faculty_register")).content
     # Pending: still a plain student.
     applicant.refresh_from_db()
-    assert not applicant.is_faculty and not EventFaculty.objects.filter(person=applicant).exists()
+    assert not applicant.is_faculty and not applicant.jobs.exists()
     assert client.get(reverse("hackathon_judge_event", args=[event.slug])).status_code == 404
     assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 403
     assert client.get(reverse("hackathon_mark", args=[Assignment.objects.first().pk])).status_code == 404
@@ -713,7 +713,7 @@ def test_faculty_request_is_pending_with_no_access_until_approved(client, setup,
     applicant.refresh_from_db()
     assert req.status == FacultyRequest.Status.APPROVED and req.decided_by == admin_user
     assert applicant.is_faculty and applicant.employee_id == "KLF500" and applicant.branch == "CSE"
-    role = EventFaculty.objects.get(person=applicant)
+    role = applicant.jobs.judges().get()
     assert role.event == event and applicant.designation == "Assistant Professor"
     # Exactly that: faculty at that event, nothing more.
     assert not applicant.is_supervisor and not applicant.is_staff
@@ -929,8 +929,8 @@ def test_each_switch_allows_then_forbids(client, setup, sup, admin_user):
     assert assignment.submitted_at is None  # reopened
     event.refresh_from_db()
     assert event.show_jury_to_students
-    assert EventFaculty.objects.filter(event=event, person__email="z@kluniversity.in").exists()
-    assert EventFaculty.objects.filter(event=event, person=applicant).exists()
+    assert event.jobs.judges().filter(person__email="z@kluniversity.in").exists()
+    assert event.jobs.judges().filter(person=applicant).exists()
 
 
 def test_supervisor_password_switch_only_resets_plain_faculty(client, setup, sup, admin_user):

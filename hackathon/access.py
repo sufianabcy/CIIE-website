@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404
 
 from events.models import Event
 
-from .models import EventFaculty, Supervisor
+from .models import Supervisor
 
 
 # field name -> (label, one-line explanation, default for a new supervisor)
@@ -142,12 +142,6 @@ def overseen_event(request, slug) -> Event:
     if not oversees(request.user, event):
         raise PermissionDenied
     return event
-
-
-def faculty_role(user, event) -> EventFaculty | None:
-    if not user.is_authenticated:
-        return None
-    return EventFaculty.objects.filter(event=event, person=user, is_active=True).first()
 
 
 def overseen_events(user):

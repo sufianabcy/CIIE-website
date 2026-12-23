@@ -6,8 +6,8 @@ from django.contrib.auth.models import Group
 from django.urls import reverse
 from django.utils import timezone
 
+from access.services import give_job
 from events.models import Event
-from hackathon import services
 from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
@@ -92,7 +92,7 @@ def test_student_hackathon_page_shows_rounds_status_team_and_room_only(client, m
     for team, person in ((mine, me), (mine, mate), (theirs, other)):
         reg, _ = register(event=hack, person=person)
         TeamMember.objects.create(team=team, registration=reg)
-    judge = services.add_faculty(hack, Person.objects.create_user(email="j@kluniversity.in", full_name="Dr. Judge"))[0]
+    judge = give_job(hack, Person.objects.create_user(email="j@kluniversity.in", full_name="Dr. Judge"), "judge")[0]
     a = Assignment.objects.create(round=round1, faculty=judge, team=mine)
     b = Assignment.objects.create(round=round1, faculty=judge, team=theirs)
     hack.show_jury_to_students = True

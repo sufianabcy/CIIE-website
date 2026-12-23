@@ -4,9 +4,10 @@ import pytest
 from django.contrib.auth.models import Group
 from django.urls import reverse
 
+from access.services import give_job
 from events.models import Event
 from hackathon import services
-from hackathon.models import EventFaculty, Supervisor, Team, TeamMember, Volunteer
+from hackathon.models import Supervisor, Team, TeamMember, Volunteer
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -136,9 +137,9 @@ def test_the_team_form_never_names_the_people_behind_an_id_or_email(client, hack
 def test_a_faculty_member_already_here_is_used_again_by_the_staff_sheet(hack, make_person, employee_id, email):
     kavya = make_person(**FACULTY)
     before = Person.objects.count()
-    for role, model in (("faculty", EventFaculty), ("supervisor", Supervisor), ("volunteer", Volunteer)):
+    for role, rows in (("faculty", hack.jobs.judges()), ("supervisor", hack.supervisors), ("volunteer", hack.volunteers)):
         report = services.import_staff(hack, xlsx([["Name", "Employee ID", "Email"], ["As Typed", employee_id, email]]), role)
-        assert report.problems == [] and model.objects.get(event=hack).person == kavya
+        assert report.problems == [] and rows.get().person == kavya
     assert Person.objects.count() == before
 
 
@@ -149,7 +150,7 @@ def test_the_faculty_form_and_the_quick_box_use_the_faculty_member_already_here(
     client.force_login(admin_user)
     data = {"d-f_name": "As Typed", "d-f_employee_id": employee_id, "d-f_email": email, "a-is_active": "on"}
     page = client.post(reverse("hackathon_manage_faculty_add", args=[hack.slug]), data, follow=True).content.decode()
-    assert "Dr. Kavya was already on the portal" in page and EventFaculty.objects.get(event=hack).person == kavya
+    assert "Dr. Kavya was already on the portal" in page and hack.jobs.judges().get().person == kavya
     # The quick add box takes one email or ID.
     typed = client.post(reverse("hackathon_add_faculty", args=[hack.slug]), {"who": employee_id or email}, follow=True).content.decode()
     assert "Dr. Kavya is already on this hackathon&#x27;s faculty." in typed
@@ -162,13 +163,13 @@ def test_replacing_the_faculty_list_keeps_everyone_the_sheet_names(client, hack,
     """Named by their KL email while they sign in with another one: they are in the sheet, so they stay."""
     kavya, other = make_person(**FACULTY), make_person(full_name="Dr. Other", email="other@gmail.com", kind="faculty")
     for person in (kavya, other):
-        services.add_faculty(hack, person)
+        give_job(hack, person, "judge")
     client.force_login(admin_user)
     url = upload(client, hack, "faculty", xlsx([["Name", "Email"], ["Dr. Kavya", "kavya@kluniversity.in"], ["Dr. New", "new@kluniversity.in"]]))
     page = client.post(url, {"action": "check", "old_list": "replace", "col_0": "name", "col_1": "email"}).content.decode()
     assert "1 faculty member not in this sheet will be removed" in page and "Dr. Other" in page
     client.post(url, {"action": "import", "old_list": "replace", "confirm_replace": "1", "col_0": "name", "col_1": "email"})
-    assert set(EventFaculty.objects.filter(event=hack).values_list("person__full_name", flat=True)) == {"Dr. Kavya", "Dr. New"}
+    assert set(hack.jobs.judges().values_list("person__full_name", flat=True)) == {"Dr. Kavya", "Dr. New"}
 
 
 def test_the_import_check_names_both_people_a_row_mixes_up(client, hack, admin_user, make_person):
@@ -188,7 +189,7 @@ def test_adding_someone_already_in_this_hackathon_opens_their_page_and_changes_n
     registration, _ = register(event=hack, person=asha)
     team = Team.objects.create(event=hack, name="Comet")
     TeamMember.objects.create(team=team, registration=registration, is_leader=True)
-    role, _ = services.add_faculty(hack, kavya)
+    role, _ = give_job(hack, kavya, "judge")
     client.force_login(admin_user)
     response = client.post(reverse("hackathon_manage_student_add", args=[hack.slug]),
                            {"d-f_name": "Asha Rao", "d-f_student_id": ID, "d-f_email": "", "t-team": ""}, follow=True)

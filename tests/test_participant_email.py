@@ -8,6 +8,7 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from access.services import give_job
 from events.models import Event
 from hackathon import services
 from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
@@ -152,7 +153,7 @@ def _marked(hack, make_person):
     reg, _ = register(event=hack, person=make_person(email="team@example.com"))
     team = Team.objects.create(event=hack, name="Rocket")
     TeamMember.objects.create(team=team, registration=reg, is_leader=True)
-    faculty = services.add_faculty(hack, Person.objects.create_user(email="f@kluniversity.in", full_name="Dr. F"))[0]
+    faculty = give_job(hack, Person.objects.create_user(email="f@kluniversity.in", full_name="Dr. F"), "judge")[0]
     a = Assignment.objects.create(round=round1, faculty=faculty, team=team)
     return round1, idea, reg, a
 

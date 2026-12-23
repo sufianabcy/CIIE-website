@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "ops",
     "mailer",
     "events",
+    "access",
     "registrations",
     "checkin",
     "results",

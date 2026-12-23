@@ -10,8 +10,9 @@ from django.core import mail
 from django.db.models import F
 from django.urls import reverse
 
+from access.models import EventJob
 from hackathon import services
-from hackathon.models import Assignment, EventFaculty, Room, Round, Supervisor, Team, TeamMember
+from hackathon.models import Assignment, Room, Round, Supervisor, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -86,9 +87,9 @@ def test_replace_faculty_keeps_those_with_allocations(client, setup, admin_user)
     url = start(client, event, "faculty", [["Name", "Email", "Employee ID"], ["Dr. A", "a@kluniversity.in", "KLF7001"],
                                            ["Dr. New", "new.f@kluniversity.in", "KLF7009"]])
     client.post(url, {"action": "import", "old_list": "replace", "confirm_replace": "1"})
-    assert EventFaculty.objects.filter(pk=a.pk).exists() and EventFaculty.objects.filter(pk=b.pk).exists()
-    assert not EventFaculty.objects.filter(pk=c.pk).exists()
-    assert EventFaculty.objects.filter(event=event, person__employee_id="KLF7009").exists()
+    assert EventJob.objects.filter(pk=a.pk).exists() and EventJob.objects.filter(pk=b.pk).exists()
+    assert not EventJob.objects.filter(pk=c.pk).exists()
+    assert event.jobs.judges().filter(person__employee_id="KLF7009").exists()
 
 
 def test_replace_teams_makes_them_again_and_keeps_judged_ones(client, setup, admin_user):
@@ -175,7 +176,7 @@ def test_faculty_remove_and_email(client, setup, admin_user, django_capture_on_c
     assert re.search(r"Temporary password: \S+", mail.outbox[-1].body)
     client.post(url, {"do": "remove", "ids": [a.pk, b.pk]})
     a.refresh_from_db()
-    assert not a.is_active and not EventFaculty.objects.filter(pk=b.pk).exists()  # A has allocations: switched off
+    assert not a.is_active and not EventJob.objects.filter(pk=b.pk).exists()  # A has allocations: switched off
 
 
 def test_ticked_actions_need_their_switches(client, setup, make_person):
@@ -192,7 +193,7 @@ def test_ticked_actions_need_their_switches(client, setup, make_person):
     assert client.post(reverse("hackathon_manage_faculty_bulk", args=[event.slug]), {"do": "remove", "ids": [role.pk]}).status_code == 403
     reg = TeamMember.objects.filter(team=alpha).first().registration
     assert client.post(reverse("hackathon_manage_students_bulk", args=[event.slug]), {"do": "remove", "ids": [reg.pk]}).status_code == 403
-    assert Team.objects.filter(pk=alpha.pk).exists() and EventFaculty.objects.filter(pk=role.pk).exists()
+    assert Team.objects.filter(pk=alpha.pk).exists() and EventJob.objects.filter(pk=role.pk).exists()
 
 
 # --- Jury panels ---------------------------------------------------------------------------------------

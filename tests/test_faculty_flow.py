@@ -19,9 +19,11 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 
+from access.models import EventJob
+from access.services import give_job
 from events.models import Event
 from hackathon import rubric_file, services
-from hackathon.models import Assignment, EventFaculty, FacultyRequest, Room, Round, RoundOutcome, Score, Team, TeamMember
+from hackathon.models import Assignment, FacultyRequest, Room, Round, RoundOutcome, Score, Team, TeamMember
 from people.models import Person
 from registrations.services import register
 
@@ -95,7 +97,7 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     client.post(reverse("hackathon_manage_faculty_add", args=[event.slug]), {
         "d-f_name": "Dr. Bala Judge", "d-f_email": "bala.judge@kluniversity.in", "d-f_employee_id": "KLF1002", "a-is_active": "on",
     })
-    asha, bala = (EventFaculty.objects.get(event=event, person__email=e) for e in ("asha.judge@kluniversity.in", "bala.judge@kluniversity.in"))
+    asha, bala = (event.jobs.judges().get(person__email=e) for e in ("asha.judge@kluniversity.in", "bala.judge@kluniversity.in"))
     assert asha.person.employee_id == "KLF1001" and bala.person.employee_id == "KLF1002"
     page = client.post(reverse("hackathon_rubric_import", args=[event.slug]),
                        {"action": "preview", "file": SAMPLE.open("rb")}).content.decode()
@@ -220,7 +222,7 @@ def test_self_registered_faculty_is_approved_then_marks(client, event, ready, ad
     assert client.get(reverse("hackathon_judge_event", args=[event.slug])).status_code == 404  # not yet
     client.force_login(admin_user)
     client.post(reverse("faculty_requests"), {"request": req.pk, "decision": "approve"})
-    role = EventFaculty.objects.get(event=event, person=applicant)
+    role = event.jobs.judges().get(person=applicant)
     services.allocate_room(ready["round"], role, ready["rooms"][0])
     client.force_login(applicant)
     assert "Flow Hack" in client.get(reverse("staff_home")).content.decode()
@@ -236,7 +238,7 @@ def test_faculty_who_is_also_a_student(client, event, ready, django_capture_on_c
                                         kind=Person.Kind.STUDENT)
     reg, _ = register(event=event, person=person)
     TeamMember.objects.create(team=ready["teams"][1], registration=reg)
-    role, _ = services.add_faculty(event, person)
+    role, _ = give_job(event, person, "judge")
     # They never judge their own team.
     made, notes = services.allocate_room(ready["round"], role, ready["rooms"][1])
     assert made == 0 and any("is one of its members" in n for n in notes)
@@ -263,8 +265,8 @@ def test_faculty_who_is_also_a_student(client, event, ready, django_capture_on_c
 
 
 def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_rounds(client, event, ready, make_event):
-    a = services.add_faculty(event, Person.objects.create_user(email="a.judge@kluniversity.in", full_name="Dr. A Judge"))[0]
-    b = services.add_faculty(event, Person.objects.create_user(email="b.judge@kluniversity.in", full_name="Dr. B Judge"))[0]
+    a = give_job(event, Person.objects.create_user(email="a.judge@kluniversity.in", full_name="Dr. A Judge"), "judge")[0]
+    b = give_job(event, Person.objects.create_user(email="b.judge@kluniversity.in", full_name="Dr. B Judge"), "judge")[0]
     round1, round2 = Round.objects.filter(event=event)[:2]
     services.allocate_room(round1, a, ready["rooms"][0])
     services.allocate_room(round1, b, ready["rooms"][1])
@@ -295,12 +297,12 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
     assert "is closed" in response.content.decode()
     assert not Score.objects.filter(assignment=later).exists()
     # A faculty member made inactive loses access too.
-    EventFaculty.objects.filter(pk=a.pk).update(is_active=False)
+    EventJob.objects.filter(pk=a.pk).update(is_active=False)
     assert client.get(reverse("hackathon_mark", args=[a.assignments.filter(round=round1).get().pk])).status_code == 404
 
 
 def test_star_ratings_outside_1_to_5_are_refused_and_marks_are_never_taken_from_the_page(client, event, ready):
-    role = services.add_faculty(event, Person.objects.create_user(email="max.judge@kluniversity.in", full_name="Dr. Max Judge"))[0]
+    role = give_job(event, Person.objects.create_user(email="max.judge@kluniversity.in", full_name="Dr. Max Judge"), "judge")[0]
     services.allocate_room(ready["round"], role, ready["rooms"][0])
     assignment = role.assignments.get()
     client.force_login(role.person)

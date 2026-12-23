@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
+from access.services import give_job
 from events.exports import build_export
 from events.models import Event
 from tests.marking import typed_marks
@@ -54,7 +55,7 @@ def marked(make_event, admin_user):
     judges = []
     for n, emp in ((1, "KLF0001"), (2, "KLF0002")):
         person = Person.objects.create_user(email=f"evaluator{n}@kluniversity.in", full_name=f"Dr. Evaluator {n}", employee_id=emp)
-        judges.append(services.add_faculty(event, person)[0])
+        judges.append(give_job(event, person, "judge")[0])
     x, y = judges
     rounds = list(Round.objects.filter(event=event).prefetch_related("criteria"))
     # (round index, team number, judge) -> (marks per criterion, extras)

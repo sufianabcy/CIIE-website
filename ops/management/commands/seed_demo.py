@@ -9,6 +9,8 @@ from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from access.models import EventJob
+from access.services import give_job
 from events.models import Event, Question
 from people.models import Person
 from registrations.models import Registration
@@ -133,7 +135,7 @@ class Command(BaseCommand):
             )
             person.employee_id, person.branch, person.full_name = emp, dept, name
             person.save()
-            faculty[emp] = services.add_faculty(event, person)[0]
+            faculty[emp] = give_job(event, person, EventJob.Job.JUDGE)[0]
         sup_person = Person.objects.filter(email="supervisor@example.com").first() or Person.objects.create_user(
             email="supervisor@example.com", full_name="Prof. Sita Verma", employee_id="KLF100", branch="CSE",
             source=Person.Source.IMPORT, profile_completed_at=now,

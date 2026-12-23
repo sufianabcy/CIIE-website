@@ -6,6 +6,7 @@ from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 
+from access.services import give_job
 from people.models import Person
 
 ADD = "/admin/people/person/add/"
@@ -128,16 +129,6 @@ def test_migration_gives_everyone_a_type_and_keeps_roles(make_person):
     assert set(Person.objects.get(pk=in_group.pk).groups.values_list("name", flat=True)) == {"Faculty", "Coordinator"}
 
 
-def test_faculty_added_on_a_hackathon_get_the_faculty_type(make_person, make_event):
-    from events.models import Event
-    from hackathon.services import add_faculty
-
-    person = make_person(email="judge@example.com")
-    add_faculty(make_event(kind=Event.Kind.HACKATHON), person)
-    person.refresh_from_db()
-    assert person.kind == "faculty" and person.is_faculty
-
-
 def test_an_email_already_on_the_portal_is_a_form_error_not_a_crash(client, portal_admin, make_person):
     existing = make_person(email="test@faculty.com", full_name="Existing One")
     client.force_login(portal_admin)
@@ -211,8 +202,8 @@ def test_portal_forms_turn_clashes_into_form_errors(client, make_person, make_ev
     # Faculty with an employee ID someone already has (in other capitals): adding uses that person, editing is refused.
     page = client.post(reverse("hackathon_manage_faculty_add", args=[slug]), {"d-f_name": "Dr. X", "d-f_email": "x@example.com", "d-f_employee_id": "klf77", "a-is_active": "on"}, follow=True)
     assert b"was already on the portal, so that account was added here" in page.content
-    assert taken.faculty_roles.filter(event=event).exists() and not Person.objects.filter(email="x@example.com").exists()
-    role, _ = services.add_faculty(event, make_person(email="y@example.com", full_name="Dr. Y", employee_id="KLF78"))
+    assert taken.jobs.judges().filter(event=event).exists() and not Person.objects.filter(email="x@example.com").exists()
+    role, _ = give_job(event, make_person(email="y@example.com", full_name="Dr. Y", employee_id="KLF78"), "judge")
     page = client.post(reverse("hackathon_manage_faculty_edit", args=[slug, role.pk]), {"d-f_name": "Dr. Y", "d-f_email": "y@example.com", "d-f_employee_id": "klf77", "a-is_active": "on"})
     assert page.status_code == 200 and b"Someone already uses this Employee ID" in page.content
     # Rooms and teams with names already used (in other capitals).

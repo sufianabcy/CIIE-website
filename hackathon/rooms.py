@@ -12,7 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Assignment, Attendance, EventFaculty, Room, Round, Team, member_conflict, volunteer_conflict
+from .models import Assignment, Attendance, Room, Round, Team, member_conflict, volunteer_conflict
 
 
 # --- Faculty to teams ---------------------------------------------------------------------
@@ -43,7 +43,7 @@ def random_allocate(round_, per_team=1, copy_from=None, only_unallocated=True, s
             )
             made += created
         return made, notes
-    faculty = list(EventFaculty.objects.filter(event=event, is_active=True).select_related("person"))
+    faculty = list(event.jobs.judges().active().select_related("person"))
     if not faculty:
         raise ValidationError("Add faculty first.")
     per_team = max(1, min(int(per_team), len(faculty)))

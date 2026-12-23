@@ -181,7 +181,7 @@ class PersonAdmin(admin.ModelAdmin):
         if not (request.user.is_superuser and "groups" in form.changed_data):
             if person.kind == Person.Kind.FACULTY:
                 person.groups.add(_group("Faculty"))  # can be added to hackathons as faculty straight away
-            elif not person.faculty_roles.exists():
+            elif not person.jobs.judges().exists():
                 person.groups.remove(*Group.objects.filter(name="Faculty"))
             for name, field in (("Coordinator", "is_coordinator"), ("Admin", "is_admin")):
                 if form.fields[field].disabled:

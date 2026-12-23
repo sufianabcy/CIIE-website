@@ -6,13 +6,15 @@ from dataclasses import dataclass, field
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 
+from access.models import EventJob
+from access.services import change_job, remove_job
 from people.finder import find
 from registrations.models import Registration
 from registrations.services import RegistrationError, cancel
 
 from .models import (
-    Assignment, Attendance, AttendanceRequest, EventFaculty, PersonDetails, Room, RoundOutcome, SessionMark, Team,
-    TeamMember, clean_team_name,
+    Assignment, Attendance, AttendanceRequest, PersonDetails, Room, RoundOutcome, SessionMark, Team, TeamMember,
+    clean_team_name,
 )
 from .services import TeamError, _team_is_used, find_team, size_limits
 
@@ -43,7 +45,7 @@ def _people_in_sheet(keys) -> set[int]:
 
 @dataclass
 class ReplacePlan:
-    remove: list = field(default_factory=list)  # registrations, teams or faculty roles
+    remove: list = field(default_factory=list)  # registrations, teams or judges' jobs
     keep: list = field(default_factory=list)  # (row, why kept)
 
     def names(self, rows) -> list[str]:
@@ -53,7 +55,7 @@ class ReplacePlan:
 def _label(row) -> str:
     if isinstance(row, Registration):
         return row.person.display_name + (f" ({row.person.student_id})" if row.person.student_id else "")
-    if isinstance(row, EventFaculty):
+    if isinstance(row, EventJob):
         return row.person.display_name
     return (f"{row.number}. " if row.number else "") + row.name
 
@@ -79,7 +81,7 @@ def replace_plan(event, kind, keys) -> ReplacePlan:
             else:
                 plan.remove.append(reg)
     elif kind == "faculty":
-        for role in EventFaculty.objects.filter(event=event).select_related("person").order_by("person__full_name"):
+        for role in event.jobs.judges().select_related("person").order_by("person__full_name"):
             if role.person_id in in_sheet:
                 continue
             if role.assignments.exists() or role.attendance.exists():
@@ -111,7 +113,7 @@ def apply_replace(event, kind, keys, by=None) -> ReplacePlan:
                 team.delete()  # emptied by the replace, never judged: it isn't in the new list
     elif kind == "faculty":
         for role in plan.remove:
-            role.delete()
+            remove_job(role)
     else:
         for team in plan.remove:
             team.members.all().delete()
@@ -230,12 +232,10 @@ def remove_faculty(roles) -> tuple[int, int]:
     removed = off = 0
     for role in roles:
         if role.assignments.exists():
-            if role.is_active:
-                role.is_active = False
-                role.save(update_fields=["is_active"])
+            change_job(role, is_active=False)
             off += 1
         else:
-            role.delete()
+            remove_job(role)
             removed += 1
     return removed, off
 
@@ -288,7 +288,7 @@ def clear_students_and_teams(event) -> dict:
     accounts = 0
     for person in get_user_model().objects.filter(pk__in=person_ids):
         if (person.is_staff or person.is_superuser or person.kind != "student" or person.registrations.exists()
-                or person.faculty_roles.exists() or person.supervisor_roles.exists() or person.volunteer_roles.exists()):
+                or person.jobs.exists() or person.supervisor_roles.exists() or person.volunteer_roles.exists()):
             continue
         try:
             with transaction.atomic():

@@ -8,7 +8,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
-from hackathon import services as hackathon_services
+from access.services import give_job
 from ops.models import SiteSettings
 from people import services
 from people.models import Person
@@ -259,7 +259,7 @@ def test_sign_in_lands_on_the_page_you_work_from(client, visitor, make_event, ma
     admin.groups.add(Group.objects.get(name="Admin"))
     judge = make_person(is_staff=True)  # judges a hackathon and coordinates events: judging comes first, as before
     judge.groups.add(Group.objects.get(name="Coordinator"))
-    hackathon_services.add_faculty(make_event(title="Hack", kind="hackathon"), judge)
+    give_job(make_event(title="Hack", kind="hackathon"), judge, "judge")
     door_today, door_just_over, door_long_over = make_person(), make_person(), make_person()
     today.door_team.add(door_today)
     just_over.door_team.add(door_just_over)

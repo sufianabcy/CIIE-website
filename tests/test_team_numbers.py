@@ -15,6 +15,7 @@ from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import PatternFill
 
+from access.services import give_job
 from events.exports import build_export
 from events.models import Event
 from hackathon import services
@@ -284,7 +285,7 @@ def test_teams_lock_once_faculty_are_allocated(client, hack, admin_user):
     now = timezone.now()
     round_ = Round.objects.create(event=hack, name="Round 1", position=1, opens_at=now - timedelta(hours=1))
     judge = Person.objects.create_user(email="judge.example@kluniversity.in", full_name="Dr. Judge Example")
-    services.allocate_room(round_, services.add_faculty(hack, judge)[0], room)
+    services.allocate_room(round_, give_job(hack, judge, "judge")[0], room)
     leader = TeamMember.objects.get(team=team2, is_leader=True).registration
     with pytest.raises(services.TeamError):
         services.leader_rename_team(hack, leader, "Bolts")

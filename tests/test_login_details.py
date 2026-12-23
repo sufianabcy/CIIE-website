@@ -6,6 +6,7 @@ import pytest
 from django.contrib.auth.models import Group
 from django.urls import reverse
 
+from access.services import give_job
 from events.models import Event
 from hackathon import services
 from mailer.models import OutboxEmail
@@ -31,7 +32,7 @@ def hack(make_event):
 
 def faculty(event, name, **kw):
     person = Person.objects.create_user(email=f"{name.lower()}@kluniversity.in", full_name=f"Dr. {name}", **kw)
-    services.add_faculty(event, person)
+    give_job(event, person, "judge")
     return person
 
 
@@ -117,7 +118,7 @@ def test_remaining_skips_own_passwords_and_people_without_email(client, hack, ad
     own.set_password(PASSWORD)
     own.save()
     no_email = Person.objects.create_user(email=None, full_name="Dr. Nomail", employee_id="KLF1")
-    services.add_faculty(hack, no_email)
+    give_job(hack, no_email, "judge")
     fresh = faculty(hack, "Fresh")
     client.force_login(admin_user)
     confirm = client.get(url(hack, "faculty")).content.decode()
@@ -164,7 +165,7 @@ def test_supervisors_send_only_to_plain_faculty_and_never_to_themselves(client, 
     assert client.post(url(hack, "faculty"), {"person": coordinator.pk}).status_code == 404
 
     # An admin who is also faculty never resets their own password from here.
-    services.add_faculty(hack, admin_user)
+    give_job(hack, admin_user, "judge")
     client.force_login(admin_user)
     assert "change your own password from your profile" in client.get(url(hack, "faculty")).content.decode()
     client.post(url(hack, "faculty"), {"scope": "all"})

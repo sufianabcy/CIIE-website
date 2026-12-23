@@ -4,7 +4,7 @@ import pytest
 from django.contrib.auth.models import Group
 from django.urls import reverse
 
-from hackathon.models import Assignment, Criterion, EventFaculty, Room, Round, Score, Team, TeamMember
+from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -47,7 +47,7 @@ def test_clears_only_this_hackathon(client, marked, admin, make_event):
     reg, _ = register(event=other, person=shared)
     team = Team.objects.create(event=other, name="Keep", number="1")
     TeamMember.objects.create(team=team, registration=reg, is_leader=True)
-    faculty, rounds, criteria = (EventFaculty.objects.filter(event=event).count(), Round.objects.filter(event=event).count(),
+    faculty, rounds, criteria = (event.jobs.judges().count(), Round.objects.filter(event=event).count(),
                                  Criterion.objects.filter(round__event=event).count())
     client.force_login(admin)
     response = client.post(url(event), {"confirm": "remove all"})
@@ -56,7 +56,7 @@ def test_clears_only_this_hackathon(client, marked, admin, make_event):
     assert not Registration.objects.filter(event=event).exists()
     assert not Assignment.objects.filter(round__event=event).exists()
     assert not Score.objects.filter(criterion__round__event=event).exists()
-    assert (EventFaculty.objects.filter(event=event).count(), Round.objects.filter(event=event).count(),
+    assert (event.jobs.judges().count(), Round.objects.filter(event=event).count(),
             Criterion.objects.filter(round__event=event).count()) == (faculty, rounds, criteria)
     assert Room.objects.filter(event=event).count() == 1
     assert Person.objects.filter(pk=shared.pk).exists()
@@ -88,4 +88,4 @@ def test_remove_all_allocations(client, marked, admin):
     client.post(clear, {"confirm": "REMOVE ALL", "include_marked": "1"})
     assert not Assignment.objects.filter(round__event=event).exists()
     assert Team.objects.filter(event=event).count() == 2
-    assert EventFaculty.objects.filter(event=event).count() == 2
+    assert event.jobs.judges().count() == 2

@@ -19,6 +19,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.utils.text import slugify
 
+from access.models import EventJob
+from access.services import change_job, give_job, remove_job
 from people.finder import search
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
@@ -31,7 +33,7 @@ from . import services
 from .access import PERMISSION_GROUPS, PERMISSIONS, PRESETS, allowed, is_admin, overseen_event, permissions_for, require
 from . import rooms as room_tools
 from .access import VOLUNTEER_PERMISSIONS
-from .models import Assignment, Criterion, EventFaculty, FieldDefinition, Room, Round, Supervisor, Team, TeamMember, Volunteer
+from .models import Assignment, Criterion, FieldDefinition, Room, Round, Supervisor, Team, TeamMember, Volunteer
 
 CLASH = "Not saved: someone else already uses that email, KL ID or employee ID (or this was just saved twice). Check and try again."
 
@@ -304,7 +306,7 @@ class TeamForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.instance.event = event
         self.fields["room"].queryset = Room.objects.filter(event=event)
-        self.fields["mentor"].queryset = Person.objects.filter(faculty_roles__event=event).distinct()
+        self.fields["mentor"].queryset = Person.objects.filter(jobs__in=event.jobs.judges())
         self.fields["mentor"].help_text = "They can never be allocated to judge this team."
 
     def clean_name(self):
@@ -572,7 +574,7 @@ def faculty(request, slug):
     can_edit = allowed(request.user, event, "can_add_faculty")
     details = {d.person_id: d.values for d in event.person_details.all()}
     rows = []
-    roles = list(EventFaculty.objects.filter(event=event).select_related("person").annotate(n=Count("assignments")))
+    roles = list(event.jobs.judges().select_related("person").annotate(n=Count("assignments")))
     can_send = can_send_logins(request.user, event, "faculty")
     states = login_states([f.person for f in roles]) if can_send else {}
     sendable = {p.pk for p in login_people(request.user, event, "faculty")[0]} if can_send else set()
@@ -610,7 +612,7 @@ def can_send_logins(user, event, who) -> bool:
 def login_people(user, event, who):
     """(people this user may send login details to, [(person, why not)])."""
     if who == "faculty":
-        people = [f.person for f in EventFaculty.objects.filter(event=event, is_active=True).select_related("person")
+        people = [f.person for f in event.jobs.judges().active().select_related("person")
                   .order_by("person__full_name")]
     elif who == "helpers":
         found = {}
@@ -709,10 +711,9 @@ def faculty_add(request, slug):
         try:
             with transaction.atomic():
                 found = details.find_or_add()
-                role, created = services.add_faculty(event, found.person)
+                role, created = give_job(event, found.person, EventJob.Job.JUDGE, by=request.user)
                 if created:
-                    role.is_active = active.cleaned_data["is_active"]
-                    role.save(update_fields=["is_active"])
+                    change_job(role, is_active=active.cleaned_data["is_active"])
         except ValidationError as exc:
             details.add_error(None, exc)
         else:
@@ -729,7 +730,7 @@ def faculty_add(request, slug):
 def faculty_edit(request, slug, pk):
     event = overseen_event(request, slug)
     require(request.user, event, "can_add_faculty")
-    role = get_object_or_404(EventFaculty, pk=pk, event=event)
+    role = get_object_or_404(event.jobs.judges(), pk=pk)
     person = role.person
     details = detail_fields.DetailsForm(request.POST or None, event=event, applies_to="faculty", person=person,
                                         email_editable=is_admin(request.user), prefix="d")
@@ -738,8 +739,7 @@ def faculty_edit(request, slug, pk):
         try:
             with transaction.atomic():
                 details.save_to(person)
-                role.is_active = active.cleaned_data["is_active"]
-                role.save(update_fields=["is_active"])
+                change_job(role, is_active=active.cleaned_data["is_active"])
         except ValidationError as exc:
             details.add_error(None, exc)
         except IntegrityError:
@@ -756,13 +756,12 @@ def faculty_edit(request, slug, pk):
 def faculty_remove(request, slug, pk):
     event = overseen_event(request, slug)
     require(request.user, event, "can_add_faculty")
-    role = get_object_or_404(EventFaculty, pk=pk, event=event)
+    role = get_object_or_404(event.jobs.judges(), pk=pk)
     if role.assignments.exists():
-        role.is_active = False
-        role.save(update_fields=["is_active"])
+        change_job(role, is_active=False)
         messages.warning(request, f"{role} has allocations, so they were switched off instead of removed.")
     else:
-        role.delete()
+        remove_job(role)
         messages.success(request, "Removed from this hackathon's faculty.")
     return redirect("hackathon_manage_faculty", slug)
 
@@ -1219,7 +1218,7 @@ def allocations(request, slug):
 
         extra = {"top_template": "hackathon/_allocate_teams.html", "alloc_rounds": list(Round.objects.filter(event=event)),
                  "random_form": RandomForm(event=event, initial={"every_round": True, "round": Round.objects.filter(event=event).first()}),
-                 "alloc_faculty": list(EventFaculty.objects.filter(event=event, is_active=True).select_related("person")),
+                 "alloc_faculty": list(event.jobs.judges().active().select_related("person")),
                  "alloc_rooms": sorted(by_room.items(), key=lambda kv: (kv[0] is None, kv[0].name if kv[0] else ""))}
     return _list(request, event, "allocations", "Allocations", ["Round", "Room", "Faculty", "Team", "How", "Marks"], rows,
                  intro="Allocate automatically (juries, and how many teams each), or pick faculty and their teams yourself. "
@@ -1265,7 +1264,7 @@ def allocate_teams(request, slug):
     round_ = Round.objects.filter(event=event, pk=request.POST.get("round")).first() if request.POST.get("round", "").isdigit() else None
     faculty_ids = [int(x) for x in request.POST.getlist("faculty") if x.isdigit()]
     team_ids = [int(x) for x in request.POST.getlist("teams") if x.isdigit()]
-    faculty_list = list(EventFaculty.objects.filter(event=event, is_active=True, pk__in=faculty_ids).select_related("person"))
+    faculty_list = list(event.jobs.judges().active().filter(pk__in=faculty_ids).select_related("person"))
     teams = list(Team.objects.filter(event=event, pk__in=team_ids).select_related("room"))
     every_round = request.POST.get("rounds") == "all"
     if round_ is None and not every_round:
@@ -1713,7 +1712,7 @@ def faculty_bulk(request, slug):
     from . import bulk
 
     event = overseen_event(request, slug)
-    roles = _ticked(request, EventFaculty.objects.filter(event=event).select_related("person"))
+    roles = _ticked(request, event.jobs.judges().select_related("person"))
     action = request.POST.get("do")
     if not roles:
         messages.error(request, "Tick at least one faculty member.")

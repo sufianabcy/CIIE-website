@@ -14,10 +14,11 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook
 
+from access.services import give_job
 from events.models import Event
 from hackathon import services
 from hackathon.access import DEFAULTS, PERMISSION_GROUPS, PERMISSIONS, PRESETS
-from hackathon.models import Assignment, Attendance, Criterion, EventFaculty, Room, Round, Score, Supervisor, Team, TeamMember, Volunteer
+from hackathon.models import Assignment, Attendance, Criterion, Room, Round, Score, Supervisor, Team, TeamMember, Volunteer
 from people.models import Person
 from registrations.services import register
 
@@ -54,7 +55,7 @@ def hack(make_event, make_person):
         reg, _ = register(event=event, person=make_person(full_name=f"Member {room.name}", email=f"member{i}@example.com"))
         TeamMember.objects.create(team=team, registration=reg)
         judge = Person.objects.create_user(email=f"judge{i}@kluniversity.in", full_name=f"Dr. Judge {i}", employee_id=f"EMP10{i}")
-        role = services.add_faculty(event, judge)[0]
+        role = give_job(event, judge, "judge")[0]
         services.allocate_room(round1, role, room)
         teams.append(team)
         judges.append(role)

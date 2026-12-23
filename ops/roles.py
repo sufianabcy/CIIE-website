@@ -1,7 +1,7 @@
 """Roles: Admin, Coordinator, Supervisor and Faculty (student is everyone).
 
 Supervisor and Faculty are scoped to events by hackathon.Supervisor and
-hackathon.EventFaculty rows; the groups give the model permissions.
+access.EventJob rows; the groups give the model permissions.
 """
 
 from django.apps import apps as global_apps
@@ -20,9 +20,6 @@ COORDINATOR_PERMS = [
     "results.add_result",
     "results.change_result",
     # Coordinators run hackathons they are added to like a supervisor: details yes, marks no.
-    "hackathon.view_eventfaculty",
-    "hackathon.add_eventfaculty",
-    "hackathon.change_eventfaculty",
     "hackathon.view_supervisor",
     "hackathon.view_room",
     "hackathon.add_room",

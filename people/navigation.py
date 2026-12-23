@@ -23,7 +23,7 @@ def home_for(person) -> str:
     """The page someone works from: judging and helping, running events, or their own events."""
     if person.must_change_password:
         return reverse("password_change")
-    if person.faculty_roles.exists() or person.supervisor_roles.exists() or person.volunteer_roles.exists():
+    if person.jobs.judges().exists() or person.supervisor_roles.exists() or person.volunteer_roles.exists():
         return reverse("staff_home")
     if person.is_coordinator or person.door_events.door_open().exists():
         return reverse("manage")

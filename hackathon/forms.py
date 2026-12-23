@@ -1,9 +1,10 @@
 from django import forms
 from django.utils.text import capfirst
 
+from access.models import EventJob
 from people.fields import NameField, PhoneField
 
-from .models import STAR_SCALE, EventFaculty, Room, Round, marks_for_rating
+from .models import STAR_SCALE, Room, Round, marks_for_rating
 
 
 def plain_number(value):
@@ -40,13 +41,13 @@ class CredentialsForm(forms.Form):
 
 class AllocateForm(forms.Form):
     round = forms.ModelChoiceField(queryset=Round.objects.none(), widget=forms.Select(attrs={"class": "form-select"}))
-    faculty = forms.ModelChoiceField(queryset=EventFaculty.objects.none(), widget=forms.Select(attrs={"class": "form-select"}))
+    faculty = forms.ModelChoiceField(queryset=EventJob.objects.none(), widget=forms.Select(attrs={"class": "form-select"}))
     room = forms.ModelChoiceField(queryset=Room.objects.none(), widget=forms.Select(attrs={"class": "form-select"}))
 
     def __init__(self, *args, event, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["round"].queryset = Round.objects.filter(event=event)
-        self.fields["faculty"].queryset = EventFaculty.objects.filter(event=event, is_active=True).select_related("person")
+        self.fields["faculty"].queryset = event.jobs.judges().active().select_related("person")
         self.fields["room"].queryset = Room.objects.filter(event=event)
 
 

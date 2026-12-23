@@ -1,4 +1,5 @@
-"""Accounts: which one a password or an emailed code opens, which email its owner signs in with, and their password.
+"""Accounts: which one a password or an emailed code opens, which email its owner signs in with, their password, and
+whether they are faculty.
 
 people/finder.py says who someone is. An address that is only written down for someone can say who a row of a sheet is
 about, but only an address that is really theirs may open their account: that is decided here, for every page that sends
@@ -9,6 +10,7 @@ import logging
 import secrets
 
 from allauth.account.models import EmailAddress
+from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -189,3 +191,13 @@ def _forget_unproved(email: str) -> None:
     """Drop notes of an address that is nobody's: a code nobody used, or a mistyped email since corrected."""
     if owner_of(email) is None:
         EmailAddress.objects.filter(email=email, verified=False).delete()
+
+
+# --- Student or faculty ---------------------------------------------------------------------------
+
+
+def make_faculty(person: Person) -> None:
+    if person.kind != Person.Kind.FACULTY:
+        person.kind = Person.Kind.FACULTY
+        person.save(update_fields=["kind"])
+    person.groups.add(Group.objects.get_or_create(name="Faculty")[0])

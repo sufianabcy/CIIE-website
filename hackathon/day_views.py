@@ -24,7 +24,7 @@ from events.models import Event
 from . import rooms as room_tools
 from .access import allowed, day_allowed, is_admin, oversees, overseen_event, require, volunteer_row
 from .attendance import sessions_for_taker
-from .models import Assignment, Attendance, EventFaculty, Room, Round, Team
+from .models import Assignment, Attendance, Room, Round, Team
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -125,7 +125,7 @@ def rooms_plan(request, slug):
             else:
                 messages.success(request, f"Rooms assigned: {moved} team(s) moved. Each faculty member's teams are in one room.")
         elif request.POST.get("action") == "move_group":
-            faculty = get_object_or_404(EventFaculty, pk=request.POST.get("faculty"), event=event)
+            faculty = get_object_or_404(event.jobs.judges(), pk=request.POST.get("faculty"))
             room = get_object_or_404(Room, pk=request.POST.get("room"), event=event)
             try:
                 group = room_tools.move_group(round_, faculty, room)
@@ -144,7 +144,7 @@ def rooms_plan(request, slug):
     return render(request, "hackathon/rooms_plan.html", {
         "event": event, "round": round_, "rounds": Round.objects.filter(event=event), "plan": plan, "current": current,
         "can_edit": can_edit, "conflicts": room_rule_warnings(event),
-        "faculty": EventFaculty.objects.filter(event=event, assignments__round=round_).distinct().select_related("person") if round_ else [],
+        "faculty": event.jobs.judges().filter(assignments__round=round_).distinct().select_related("person") if round_ else [],
         "rooms": Room.objects.filter(event=event),
     })
 
@@ -239,7 +239,7 @@ def attendance_mark(request, slug):
         raise Http404("Student attendance is taken with attendance links now.")
     if not day_allowed(request.user, event, "faculty_attendance"):
         raise PermissionDenied
-    faculty = get_object_or_404(EventFaculty, pk=request.POST.get("faculty"), event=event)
+    faculty = get_object_or_404(event.jobs.judges(), pk=request.POST.get("faculty"))
     if not _may_mark(request.user, event, round_, faculty=faculty):
         raise PermissionDenied  # not judging in one of their rooms
     room_tools.mark_attendance(round_, request.user, present, faculty=faculty)

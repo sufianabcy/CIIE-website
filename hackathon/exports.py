@@ -12,7 +12,7 @@ from openpyxl.styles import Font
 
 from events.exports import PERSON_HEADERS, _about, _local, _person_columns, _sheet
 
-from .models import Assignment, EventFaculty, Round, Supervisor, Team, TeamMember, team_number_order
+from .models import Assignment, Round, Supervisor, Team, TeamMember, team_number_order
 from .services import mentor_conflicts, room_rule_warnings
 
 
@@ -107,7 +107,7 @@ def allocations_workbook(event, wb):
     staff = [
         [f.person.display_name, f.person.email or "", f.person.employee_id, f.person.branch, "Faculty", f.assignments.count()]
         + custom_values(f.person)
-        for f in EventFaculty.objects.filter(event=event).select_related("person").prefetch_related("assignments")
+        for f in event.jobs.judges().select_related("person").prefetch_related("assignments")
     ] + [
         [s.person.display_name, s.person.email or "", s.person.employee_id or s.person.student_id, s.person.branch,
          f"Supervisor ({s.get_kind_display()})", ""]

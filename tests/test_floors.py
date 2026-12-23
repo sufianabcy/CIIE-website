@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 
+from access.services import give_job
 from events.models import Event
 from hackathon import rooms as room_tools
 from hackathon import services
@@ -54,7 +55,7 @@ def hack(make_event, make_person):
     faculty = []
     for name in "ABCD":
         person = Person.objects.create_user(email=f"{name.lower()}@kluniversity.in", full_name=f"Dr. {name}")
-        faculty.append(services.add_faculty(event, person)[0])
+        faculty.append(give_job(event, person, "judge")[0])
     return {"event": event, "round": r1, "faculty": faculty}
 
 

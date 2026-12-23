@@ -14,6 +14,8 @@ from django.utils.text import capfirst
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from access.models import EventJob
+from access.services import give_job
 from people.finder import find
 from people.navigation import next_page
 from registrations.models import Registration
@@ -24,7 +26,7 @@ from .day_views import RandomForm
 from .access import allowed, is_admin, overseen_event, overseen_events, permissions_for, require
 from .exports import TEMPLATES, credentials_file, template_file
 from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
-from .models import Assignment, EventFaculty, Room, Round, RoundOutcome, Supervisor, Team, TeamMember
+from .models import Assignment, Room, Round, RoundOutcome, Supervisor, Team, TeamMember
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -77,7 +79,7 @@ def dashboard(request, slug):
             "rounds": round_rows,
             "rooms": rooms,
             "teams": teams,
-            "faculty": EventFaculty.objects.filter(event=event).select_related("person").annotate(
+            "faculty": event.jobs.judges().select_related("person").annotate(
                 total=Count("assignments"), done=Count("assignments", filter=Q(assignments__submitted_at__isnull=False))
             ),
             "supervisors": Supervisor.objects.filter(event=event).select_related("person"),
@@ -470,7 +472,7 @@ def marks(request, slug):
 @login_required
 def staff_home(request):
     roles = (
-        EventFaculty.objects.filter(person=request.user, is_active=True)
+        request.user.jobs.judges().active()
         .select_related("event").order_by("-event__starts_at")
     )
     from .models import Volunteer
@@ -494,7 +496,7 @@ def staff_home(request):
 def judge_event(request, slug):
     from . import rubric
 
-    role = get_object_or_404(EventFaculty, event__slug=slug, person=request.user, is_active=True)
+    role = get_object_or_404(request.user.jobs.judges().active(), event__slug=slug)
     rounds = []
     for round_ in Round.objects.filter(event=role.event).prefetch_related("criteria"):
         ids = rubric.eligible_team_ids(round_)
@@ -797,7 +799,7 @@ def add_faculty(request, slug):
     text = request.POST.get("who", "").strip()
     match = find(email=text) if "@" in text else find(employee_id=text, login_id=text)
     if match.person:
-        _, created = services.add_faculty(event, match.person)
+        _, created = give_job(event, match.person, EventJob.Job.JUDGE, by=request.user)
         messages.success(request, f"{match.person.display_name} {'added to' if created else 'is already on'} this hackathon's faculty.")
     elif match.problem:
         messages.error(request, f"{capfirst(match.problem)}.")

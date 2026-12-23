@@ -2,7 +2,6 @@ import pytest
 from django.contrib.auth.models import Group
 
 from events.models import Event
-from hackathon.models import EventFaculty
 from people.models import Person
 from tests.test_team_import import upload, xlsx
 
@@ -39,5 +38,5 @@ def test_faculty_sheet_as_is_with_one_department_for_everyone(client, make_event
         "Dr. Asha Rao", "PROFESSOR & HoD", "9000000001", "asha.rao@kluniversity.in", "MDIE", "faculty")
     existing.refresh_from_db()  # matched by employee ID, not duplicated
     assert Person.objects.filter(employee_id="1002").count() == 1 and existing.designation == "Assistant Professor"
-    assert EventFaculty.objects.filter(event=hack).count() == 3
+    assert hack.jobs.judges().count() == 3
     assert Person.objects.get(employee_id="1003").full_name == "Ms. Chitra M"
