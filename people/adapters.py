@@ -10,7 +10,7 @@ from django.contrib import messages
 from django.shortcuts import redirect
 from django.urls import reverse
 
-from mailer.services import enqueue_email
+from mailer.services import enqueue_email, withdraw
 from ops.models import SiteSettings
 
 log = logging.getLogger(__name__)
@@ -26,14 +26,16 @@ class AccountAdapter(DefaultAccountAdapter):
         for content, mimetype in getattr(msg, "alternatives", []) or []:
             if mimetype == "text/html":
                 html = content
-        enqueue_email(
+        session = self.request.session if self.request else {}
+        withdraw(session.get("code_email"))  # only the newest code works
+        session["code_email"] = enqueue_email(
             to=email,
             subject=msg.subject,
             text=msg.body,
             html=html,
             kind="code",
             send_now=True,
-        )
+        ).pk
 
     def is_open_for_signup(self, request):
         return SiteSettings.load().signin_email_code_enabled

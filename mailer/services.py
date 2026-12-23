@@ -175,6 +175,34 @@ def requeue_stuck() -> int:
     ).update(status=OutboxEmail.Status.QUEUED, claimed_at=None)
 
 
+def withdraw(pk) -> None:
+    """A newer email has taken this one's place, so it isn't sent if it is still waiting."""
+    OutboxEmail.objects.filter(pk=pk, status=OutboxEmail.Status.QUEUED).update(
+        status=OutboxEmail.Status.CANCELLED, text_body="(A newer email took this one's place.)", html_body=""
+    )
+
+
+@dataclass
+class Wait:
+    """How long an email will still take. No minutes means it can't go out today: the day's emails are used up."""
+
+    minutes: int | None
+
+
+def code_wait(pk) -> Wait | None:
+    """How long someone's code will still take, or None once it has been sent."""
+    email = OutboxEmail.objects.filter(pk=pk, status=OutboxEmail.Status.QUEUED).first()
+    if email is None:
+        return None
+    ahead = OutboxEmail.objects.filter(
+        kind=OutboxEmail.Kind.CODE, status=OutboxEmail.Status.QUEUED, created_at__lt=email.created_at
+    ).count()
+    if current_budget().sent_last_day + ahead >= settings.MAIL_DAILY_CAP:
+        return Wait(None)
+    until_next_try = (email.next_attempt_at - timezone.now()).total_seconds() / 60
+    return Wait(1 + int(max(ahead / settings.MAIL_CODES_PER_MINUTE, until_next_try, 0)))
+
+
 def give_up_on_old_codes() -> None:
     """An expired code is no use to anyone and would only use up the day's emails, so it is not sent any more."""
     lifetime = timedelta(seconds=settings.ACCOUNT_PASSWORD_RESET_BY_CODE_TIMEOUT)

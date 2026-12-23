@@ -1,17 +1,16 @@
 {% extends "account/base_entrance.html" %}
 {% load i18n %}
-{% load allauth account %}
+{% load allauth account code_email %}
 {% comment %}Our own copy of allauth's code screen, for a new registration or another email: same form and actions, friendlier words.{% endcomment %}
 {% block head_title %}Enter your code{% endblock head_title %}
 {% block content %}
   {% url 'account_email_verification_sent' as action_url %}
-  <div class="code-head">
-    <span class="code-icon" aria-hidden="true">{% include "ui/icon.html" with name="mail" %}</span>
-    <h1 class="heading-4">Check your email</h1>
-    <p>We sent a code to</p>
-    <p class="code-to">{{ email }}</p>
-    <p>{% if user.is_authenticated %}Type it below to add this email to your account.{% else %}Type it below. Next you'll choose a password.{% endif %}</p>
-  </div>
+  {% code_still_waiting as waiting %}
+  {% if user.is_authenticated %}{% include "ui/code_head.html" with then="Type it below to add this email to your account." %}
+  {% else %}{% include "ui/code_head.html" with then="Type it below. Next you'll choose a password." %}{% endif %}
+  {% if waiting and not waiting.minutes %}
+  <a class="btn btn-primary w-100" href="{% if user.is_authenticated %}{% url 'profile' %}{% else %}{% url 'signin' %}{% endif %}">Go back</a>
+  {% else %}
   {% if not user.is_authenticated %}
   <ol class="auth-steps justify-content-center" aria-label="Steps">
     <li class="is-now"><span class="n">1</span>Email and code</li>
@@ -31,7 +30,7 @@
         {% element button type="submit" tags="confirm,email,verification" %}
           Confirm
         {% endelement %}
-        {% if can_resend %}
+        {% if can_resend and not waiting %}
           {% element button form="resend" tags="outline,resend" %}
             Send a new code
           {% endelement %}
@@ -48,7 +47,7 @@
       {% endelement %}
     {% endslot %}
   {% endelement %}
-  <p class="code-help">No email after a few minutes? Check Spam or Junk, then send a new code.</p>
+  {% if not waiting %}<p class="code-help">No email after a few minutes? Check Spam or Junk{% if can_resend %}, then send a new code{% endif %}.</p>{% endif %}
   <form id="resend" method="post" action="{{ action_url }}">
     <input type="hidden" name="action" value="resend">
     {{ redirect_field }}
@@ -81,5 +80,6 @@
         {% endelement %}
       {% endslot %}
     {% endelement %}
+  {% endif %}
   {% endif %}
 {% endblock content %}

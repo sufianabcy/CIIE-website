@@ -176,6 +176,7 @@ ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
+ACCOUNT_EMAIL_VERIFICATION_SUPPORTS_RESEND = True  # "Send a new code", twice at most
 ACCOUNT_LOGIN_BY_CODE_ENABLED = False  # existing accounts sign in with a password
 ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 15 * 60  # codes can be slow to arrive in a rush
 ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True  # "Forgot password": a code by email, then a new password

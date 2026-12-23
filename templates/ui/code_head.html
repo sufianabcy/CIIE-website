@@ -1,0 +1,18 @@
+{% comment %}The top of a page that asks for a code: where it went, or how long it will still take. "then" is what to do with it.{% endcomment %}
+<div class="code-head">
+  <span class="code-icon" aria-hidden="true">{% include "ui/icon.html" with name="mail" %}</span>
+  {% if not waiting %}
+  <h1 class="heading-4">Check your email</h1>
+  <p>We sent a code to</p>
+  <p class="code-to">{{ email }}</p>
+  <p>{{ then }}</p>
+  {% elif waiting.minutes %}
+  <h1 class="heading-4">Your code is on its way</h1>
+  <p>Emails are going out slowly right now. In about {{ waiting.minutes }} minute{{ waiting.minutes|pluralize }} it reaches</p>
+  <p class="code-to">{{ email }}</p>
+  <p>Keep this page open, and type the code here when it comes.</p>
+  {% else %}
+  <h1 class="heading-4">No more codes today</h1>
+  <p>The website has sent all the emails it can send in one day, so your code can't go out. Please ask the {{ CLUB_NAME }} team for help, or try again tomorrow.</p>
+  {% endif %}
+</div>

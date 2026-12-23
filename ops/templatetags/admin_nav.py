@@ -37,7 +37,7 @@ ICONS = {
     "socialaccount.SocialToken": "qr",
 }
 GROUP_ICONS = {"Events": "calendar", "People": "users", "Hackathons": "rocket", "Email": "mail", "Settings": "gear", "Tools": "clipboard", "Status": "chart"}
-TILE_ICONS = {"Faculty requests waiting": "student", "Emails failed or stuck": "mail", "Last good backup": "shield", "Events this week": "calendar"}
+TILE_ICONS = {"Faculty requests waiting": "student", "Emails failed or stuck": "mail", "Emails used in 24 hours": "mail", "Last good backup": "shield", "Events this week": "calendar"}
 ACTION_ICONS = [("Create a hackathon", "rocket"), ("Import students", "download"), ("Give someone a role", "users"),
                 ("Portal switches", "gear"), ("SQL console", "clipboard")]
 DEFAULT_ICON = "list"

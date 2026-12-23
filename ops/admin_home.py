@@ -8,6 +8,7 @@ static/css/admin-layout.css for this page's layout.
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.contrib import admin
 from django.db.models import Count, Q
 from django.urls import NoReverseMatch, reverse
@@ -77,6 +78,7 @@ def home_context(request, app_list):
     from events.models import Event
     from hackathon.models import FacultyRequest
     from mailer.models import OutboxEmail
+    from mailer.services import current_budget
     from registrations.models import Registration
 
     from .models import BackupRun
@@ -111,6 +113,9 @@ def home_context(request, app_list):
             {"label": "Events this week", "value": Event.objects.filter(starts_at__lt=week_end, ends_at__gte=now).count(),
              "url": reverse("admin:events_event_changelist")},
         ]
+        sent, limit = current_budget().sent_last_day, settings.MAIL_DAILY_CAP
+        if sent >= limit - settings.MAIL_CODE_RESERVE:  # on a busy day: when they are used up, nobody new can get a code
+            attention.append({"label": "Emails used in 24 hours", "value": f"{sent} of {limit}", "url": reverse("ops_status"), "alert": True})
     actions = []
     if can_add_event:
         actions.append({"label": "Create a hackathon", "note": "Teams, rooms, rounds and faculty marking.", "url": add_url + "?kind=hackathon"})

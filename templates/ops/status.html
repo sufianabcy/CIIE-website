@@ -14,7 +14,7 @@
     <div class="stat-card">
       <div class="stat-label">Emails sent in the last 24 hours</div>
       <div class="stat-value">{{ budget.sent_last_day }} <span class="stat-of">of {{ cap }}</span></div>
-      <div class="caption-2 text-secondary mt-1">{{ reserve }} always kept for sign-in codes.{% if not budget.other %} <span class="text-danger">Non-code mail is held (cap reached or paused).</span>{% endif %}</div>
+      <div class="caption-2 text-secondary mt-1">{{ reserve }} always kept for sign-in codes.{% if budget.sent_last_day >= cap %} <span class="text-danger">All used: nobody new can get a code until older emails are 24 hours old.</span>{% elif not budget.other %} <span class="text-danger">Non-code mail is held (cap reached or paused).</span>{% endif %}</div>
     </div>
   </div>
   <div class="col-md-4">
