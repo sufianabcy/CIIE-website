@@ -1,4 +1,5 @@
-"""Making events and changing them. Nothing else writes to the tables of this module.
+"""Making events and changing them. Little else writes to the tables of this module: sign-ups count the seats that are taken,
+and the hackathon's pages have two switches of their own.
 
 A change that can't be made raises NotAllowed, with a message for the page. Who may ask for a change at all is up to the
 page (access/rules.py), except for one rule that is kept here: where an event has the block "yes", only an admin puts it
