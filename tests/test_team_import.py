@@ -30,7 +30,7 @@ def xlsx(rows, sheets=None):
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="Team Hack", kind=Event.Kind.HACKATHON, team_size_min=2, team_size_max=3)
+    return make_event(title="Team Hack", kind="hackathon", team_size_min=2, team_size_max=3)
 
 
 def upload(client, event, kind, file):
@@ -205,7 +205,7 @@ def test_a_leader_registers_the_whole_team(client, hack, make_person, django_cap
     other = make_person(email="other@example.com")
     client.force_login(other)
     clash = client.post(url, {"team-team_name": "Comet", "team-m2_email": "known@example.com"})
-    assert b"already in a team for this hackathon" in clash.content
+    assert b"already in a team for this event" in clash.content
 
 
 def test_faculty_profile_asks_only_name_department_and_phone(client, make_person):

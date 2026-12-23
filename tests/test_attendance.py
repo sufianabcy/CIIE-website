@@ -26,7 +26,7 @@ PASSWORD = "Quiet-Harbour-Lamp-71"
 @pytest.fixture
 def hack(make_event):
     """L502 with team 1 (two students) and team 2 (one), L503 with team 3 (one); a volunteer for each room."""
-    event = make_event(title="Attendance Hack", kind=Event.Kind.HACKATHON)
+    event = make_event(title="Attendance Hack", kind="hackathon")
     l502, l503 = Room.objects.create(event=event, name="L502"), Room.objects.create(event=event, name="L503")
     regs = {}
     for number, room, names in (("1", l502, ["Asha Example", "Bala Example"]), ("2", l502, ["Chitra Example"]),

@@ -97,7 +97,7 @@
       <p class="caption-2 text-secondary mt-2 mb-0">Nothing has been saved yet.</p>
       {% if replacing %}
       <div class="alert alert-warning mt-3 mb-0" data-testid="replace-plan">
-        {% if replace_remove %}<strong>Replace: {{ replace_remove|length }} {% if item.kind == "teams" %}current team{{ replace_remove|length|pluralize }} will be deleted (their students go to Not in a team){% else %}{% if item.kind == "faculty" %}faculty member{{ replace_remove|length|pluralize }}{% else %}student{{ replace_remove|length|pluralize }}{% endif %} not in this sheet will be removed from this hackathon{% endif %}:</strong>
+        {% if replace_remove %}<strong>Replace: {{ replace_remove|length }} {% if item.kind == "teams" %}current team{{ replace_remove|length|pluralize }} will be deleted (their students go to Not in a team){% else %}{% if item.kind == "faculty" %}faculty member{{ replace_remove|length|pluralize }}{% else %}student{{ replace_remove|length|pluralize }}{% endif %} not in this sheet will be removed from this event{% endif %}:</strong>
         <span class="caption-2">{{ replace_remove|slice:":20"|join:" · " }}{% if replace_remove|length > 20 %} and {{ replace_remove|length|add:"-20" }} more{% endif %}</span>
         <label class="d-flex gap-2 align-items-center mt-2"><input type="checkbox" name="confirm_replace" value="1" class="form-check-input"> Yes, remove {{ replace_remove|pluralize:"it,them" }}</label>
         {% else %}Replace: nothing to remove; everyone here is in this sheet.{% endif %}

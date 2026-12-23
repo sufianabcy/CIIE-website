@@ -88,11 +88,24 @@ class Registration(models.Model):
     def get_pass_url(self):
         return reverse("pass", args=[self.pass_code])
 
+    @property
+    def home(self) -> dict:
+        """The page that is about this person's place at the event, with the words and the icon for its button."""
+        event = self.event
+        if event.has("teams"):
+            label = "My hackathon" if event.is_hackathon else "My team"
+            return {"url": reverse("my_hackathon", args=[event.slug]), "label": label, "icon": "users"}
+        if event.has("pass"):
+            return {"url": self.get_pass_url(), "label": "Show my pass", "icon": "qr"}
+        return {"url": event.get_absolute_url(), "label": "See the event", "icon": "calendar"}
+
     def get_home_url(self):
-        """Where this registration lives for the student: the pass, or for hackathons (no passes) My hackathon."""
-        if self.event.kind == "hackathon":
-            return reverse("my_hackathon", args=[self.event.slug])
-        return self.get_pass_url()
+        return self.home["url"]
 
     def active_checkin(self):
         return self.checkins.filter(undone_at__isnull=True).first()
+
+    @property
+    def can_be_cancelled(self) -> bool:
+        """By the person themselves: until the event starts, and not once someone has marked them as here."""
+        return self.is_confirmed and self.event.starts_at > timezone.now() and self.active_checkin() is None

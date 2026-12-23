@@ -1,5 +1,4 @@
-"""Looking things up at a hackathon: which one a page is about, whose rooms and classrooms, what a judge has to mark and
-which teams a mentor has."""
+"""Looking things up at an event with teams: whose rooms and classrooms, what a judge has to mark and which teams a mentor has."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -9,16 +8,9 @@ from django.utils import timezone
 from access.models import EventJob
 from access.parts import RUN_EVENT
 from access.rules import Rights
-from access.selectors import event_for
-from events.models import Event
 
 from . import rubric
 from .models import Assignment, AttendanceSession, Round, Team, team_number_order
-
-
-def hackathon_for(request, slug, action=RUN_EVENT) -> Event:
-    """The hackathon at this address, for a page that needs this right there. Refuses the page when they don't have it."""
-    return event_for(request.user, slug, action, kind=Event.Kind.HACKATHON)
 
 
 # --- Rooms and attendance ---------------------------------------------------------------------------
@@ -99,7 +91,7 @@ def rounds_to_judge(job: EventJob, *also) -> list[JudgedRound]:
 
 
 def mentored_teams(event) -> dict[int, list[Team]]:
-    """{person: the teams they mentor}, for the mentors of this hackathon who have an account."""
+    """{person: the teams they mentor}, for the mentors of this event who have an account."""
     teams = defaultdict(list)
     for team in sorted(event.teams.exclude(mentor=None), key=team_number_order):
         teams[team.mentor_id].append(team)

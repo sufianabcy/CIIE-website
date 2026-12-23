@@ -157,7 +157,7 @@ class FacultyRequestForm(forms.Form):
     department = forms.CharField(max_length=150)
     designation = forms.CharField(max_length=100, help_text="For example Assistant Professor.")
     phone = PhoneField()
-    event = forms.ModelChoiceField(label="Hackathon you'd like to judge", queryset=None, required=False, empty_label="Not yet")
+    event = forms.ModelChoiceField(label="Event you'd like to judge", queryset=None, required=False, empty_label="Not yet")
 
     def __init__(self, *args, **kwargs):
         from django.utils import timezone
@@ -165,8 +165,8 @@ class FacultyRequestForm(forms.Form):
         from events.models import Event
 
         super().__init__(*args, **kwargs)
-        self.fields["event"].queryset = Event.objects.filter(
-            kind=Event.Kind.HACKATHON, status=Event.Status.PUBLISHED, ends_at__gte=timezone.now()
+        self.fields["event"].queryset = Event.objects.with_block("judges").filter(
+            status=Event.Status.PUBLISHED, ends_at__gte=timezone.now()
         ).order_by("starts_at")
 
 
@@ -187,7 +187,7 @@ class ChangeMarksForm(MarksForm):
 
 
 class TeamRegistrationForm(forms.Form):
-    """A hackathon team, registered by its leader (the person signed in) with the teammates' details."""
+    """A team, registered by its leader (the person signed in) with the teammates' details."""
 
     team_name = forms.CharField(label="Team name", max_length=150, required=False)
 
@@ -238,7 +238,7 @@ class TeamRegistrationForm(forms.Form):
             if match.problem:
                 self.add_error(f"m{n}_email", f"{capfirst(match.public_problem)}. Check their email and KL ID.")
             elif match.person and TeamMember.objects.filter(team__event=self.event, registration__person=match.person).exists():
-                self.add_error(f"m{n}_email", "This person is already in a team for this hackathon.")
+                self.add_error(f"m{n}_email", "This person is already in a team for this event.")
             elif not match.person and not m["name"]:
                 self.add_error(f"m{n}_name", "Give their name: they don't have an account yet.")
             members.append(m)

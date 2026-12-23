@@ -34,10 +34,10 @@ class EventJobQuerySet(models.QuerySet):
         return self.filter(is_active=True)
 
     def current(self):
-        """The jobs that let someone do something now. A volunteer's ends a few hours after the event does, except at
-        hackathons, where volunteers can look at their rooms afterwards too."""
+        """The jobs that let someone do something now. A volunteer's ends a few hours after the event does, except where
+        volunteers have rooms, which they can look at afterwards too."""
         over = Q(job=EventJob.Job.VOLUNTEER, event__ends_at__lt=timezone.now() - VOLUNTEER_GRACE)
-        return self.active().exclude(over & ~Q(event__kind="hackathon"))
+        return self.active().exclude(over & ~Q(event__blocks__contains=["rooms"]))
 
 
 @pghistory.track(pghistory.InsertEvent(), pghistory.UpdateEvent(), pghistory.DeleteEvent())

@@ -47,12 +47,12 @@ Every page is in the side menu (templates/admin/nav_sidebar.html); "Everything e
         <li class="ev-row">
           <div class="ev-date" aria-hidden="true"><span>{{ e.starts_at|date:"M" }}</span><strong>{{ e.starts_at|date:"j" }}</strong></div>
           <div class="ev-body">
-            <p class="ev-title"><a href="{% url 'admin:events_event_change' e.pk %}">{{ e.title }}</a>{% if e.is_hackathon %} <span class="admin-tag-small is-hack">hackathon</span>{% endif %}{% if e.status != 'published' %} <span class="admin-tag-small">{{ e.get_status_display }}</span>{% endif %}</p>
+            <p class="ev-title"><a href="{% url 'admin:events_event_change' e.pk %}">{{ e.title }}</a> <span class="admin-tag-small{% if e.is_hackathon %} is-hack{% endif %}">{{ e.kind.name }}</span>{% if e.status != 'published' %} <span class="admin-tag-small">{{ e.get_status_display }}</span>{% endif %}</p>
             <p class="ev-meta">{{ e.starts_at|date:"D j M, g:i A" }} · {{ e.registered }} registered{% if e.seats %} of {{ e.seats }}{% endif %}</p>
             {% if e.seats %}<span class="ev-bar" aria-hidden="true"><span style="width: {% widthratio e.registered e.seats 100 %}%"></span></span>{% endif %}
           </div>
           <div class="ev-actions">
-            {% if e.is_hackathon %}<a class="btn-soft" href="{% url 'hackathon_dashboard' e.slug %}">Hackathon page</a>{% else %}<a class="btn-soft" href="{% url 'door' e.slug %}">Run the door</a>{% endif %}
+            {% if e.is_hackathon %}<a class="btn-soft" href="{% url 'hackathon_dashboard' e.slug %}">Hackathon page</a>{% elif e.has_one_list %}<a class="btn-soft" href="{% url 'door' e.slug %}">Run the door</a>{% endif %}
             <a class="btn-plain" href="{% url 'admin:events_event_change' e.pk %}">Edit</a>
             <a class="btn-plain" href="{{ e.get_absolute_url }}">Public page</a>
           </div>

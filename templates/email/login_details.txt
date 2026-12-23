@@ -7,7 +7,7 @@ Email: {{ login }}{% if login_id %}  (or login ID: {{ login_id }}){% endif %}
 Temporary password: {{ password }}
 
 When you sign in you'll choose your own password straight away. The temporary one works until {{ expires_at|date:"j M Y, g:i A" }}.
-{% if role == "faculty" %}Once signed in, My events takes you to the teams you mark: {{ home_url }}{% elif role == "staff" %}Once signed in, My events shows what you do at each event: {{ home_url }}{% elif event and event.is_hackathon %}Once signed in you can see your team, room, round timings and, once released, your marks: {{ home_url }}{% endif %}
+{% if role == "faculty" %}Once signed in, My events takes you to the teams you mark: {{ home_url }}{% elif role == "staff" %}Once signed in, My events shows what you do at each event: {{ home_url }}{% elif "teams" in event.blocks %}Once signed in you can see your team{% if "rooms" in event.blocks %}, room{% endif %}, round timings and, once released, your marks: {{ home_url }}{% endif %}
 
 Forgot your password later, or this one expired? Get a code at {{ code_url }}, then choose a new one.
 

@@ -1,4 +1,4 @@
-"""Student and faculty detail fields for a hackathon: the built-in ones (stored on the person) and custom ones.
+"""Student and faculty detail fields for an event: the built-in ones (stored on the person) and custom ones.
 
 One definition drives the edit forms, the import's column matching and row checks, and the exports.
 """
@@ -41,7 +41,7 @@ ATTR = {applies: {key: attr for key, _, _, attr in rows} for applies, rows in BU
 
 
 def ensure_fields(event, applies_to):
-    """The fields for students or faculty at this hackathon, creating the built-in ones the first time."""
+    """The fields for students or faculty at this event, creating the built-in ones the first time."""
     existing = set(FieldDefinition.objects.filter(event=event, applies_to=applies_to, builtin__gt="").values_list("builtin", flat=True))
     for i, (key, label, kind, _) in enumerate(BUILTINS[applies_to]):
         if key not in existing:
@@ -149,7 +149,7 @@ def form_field(defn):
 
 
 class DetailsForm(forms.Form):
-    """One person's details for one hackathon, as the field definitions say: change them (save_to), or, with no
+    """One person's details for one event, as the field definitions say: change them (save_to), or, with no
     person given, add someone (find_or_add)."""
 
     def __init__(self, *args, event, applies_to, person=None, email_editable=False, **kwargs):
@@ -196,7 +196,7 @@ class DetailsForm(forms.Form):
 
     def find_or_add(self) -> Found:
         """The person these details belong to, or a new one. Someone already on the portal keeps the details they have:
-        only blank ones are filled in. The details of this hackathon alone are saved either way."""
+        only blank ones are filled in. The details of this event alone are saved either way."""
         given = {ATTR[d.applies_to][d.builtin]: self.cleaned_data.get(f"f_{d.key}") or "" for d in self.definitions if d.builtin}
         found = find_or_create(name=given.pop("full_name", ""), **given)
         if found.problem:

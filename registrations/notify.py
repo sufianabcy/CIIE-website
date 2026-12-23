@@ -13,7 +13,8 @@ from mailer.services import enqueue_email
 
 
 def participant_context(registration) -> dict:
-    """What a participant may be told about their place in an event. The room and round times only once a room is set."""
+    """What a participant may be told about their place in an event. The times of the rounds only once the team has its room,
+    at an event with rooms."""
     event = registration.event
     ctx = {
         "event": event, "person": registration.person, "registration": registration,
@@ -23,15 +24,13 @@ def participant_context(registration) -> dict:
         "home_url": settings.SITE_URL + registration.get_home_url(),
         "team": None, "members": [], "room": None, "rounds": [],
     }
-    if event.is_hackathon:
-        membership = getattr(registration, "team_membership", None)
-        team = membership.team if membership else None
-        if team:
-            ctx["team"] = team
-            ctx["members"] = [m.registration.person.display_name for m in team.members.select_related("registration__person")]
-            if team.room_id:
-                ctx["room"] = team.room
-                ctx["rounds"] = list(event.rounds.exclude(opens_at=None))
+    membership = getattr(registration, "team_membership", None)
+    if event.has("teams") and membership:
+        team = membership.team
+        ctx["team"], ctx["room"] = team, team.room
+        ctx["members"] = [m.registration.person.display_name for m in team.members.select_related("registration__person")]
+        if team.room or not event.has("rooms"):
+            ctx["rounds"] = list(event.rounds.exclude(opens_at=None))
     return ctx
 
 

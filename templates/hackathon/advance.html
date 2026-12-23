@@ -12,7 +12,7 @@
       {{ submitted }} of {{ total }} marksheets submitted. Teams that meet the rule are ticked; you decide.</p>
   </div>
 </header>
-{% if not eliminating %}<div class="alert alert-info" data-testid="no-elimination">Teams aren't eliminated at this hackathon: every team goes through every round. The scores below are for your information. To eliminate teams, turn on "Teams are eliminated between rounds" in <a href="{% url 'hackathon_rubric_settings' event.slug %}">Rubric settings</a>.</div>{% endif %}
+{% if not eliminating %}<div class="alert alert-info" data-testid="no-elimination">Teams aren't eliminated at this event: every team goes through every round. The scores below are for your information. To eliminate teams, turn on "Teams are eliminated between rounds" in <a href="{% url 'hackathon_rubric_settings' event.slug %}">Rubric settings</a>.</div>{% endif %}
 <form method="post" class="panel">{% csrf_token %}
   <div class="table-responsive"><table class="table table-sm align-middle mb-3">
     <thead><tr><th>Goes on{% if next_round %} to {{ next_round.name }}{% endif %}</th><th>Team</th><th class="text-end">Average total</th><th>Judges</th>{% if round.key_criterion %}<th>{{ round.key_criterion.label }}</th>{% endif %}<th>Rule</th><th>Recommended anyway</th><th>Decided</th></tr></thead>

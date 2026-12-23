@@ -33,7 +33,7 @@ def test_an_organiser_is_refused(client, marked, organiser):
 
 def test_clears_only_this_hackathon(client, marked, admin_user, make_event):
     event = marked["event"]
-    other = make_event(title="Other Hack", kind=event.kind)
+    other = make_event(title="Other Hack", kind=event.kind_id)
     shared = Person.objects.get(student_id="2500010001")
     reg, _ = register(event=other, person=shared)
     team = Team.objects.create(event=other, name="Keep", number="1")

@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -21,8 +21,11 @@ from .models import CheckIn, ScanLog
 
 
 def _door_event(request, slug, action="take_attendance") -> Event:
-    """An event with a door, for someone who may do this there. Hackathons have none."""
-    return event_for(request.user, slug, action, kind=Event.Kind.NORMAL)
+    """An event with one list of names, for someone who may do this there."""
+    event = event_for(request.user, slug, action, "names")
+    if not event.has_one_list:
+        raise Http404
+    return event
 
 
 def _gate(request) -> str:
@@ -137,7 +140,9 @@ def counts(request, slug):
 @login_required
 def join(request, slug, token):
     """The link that organisers share: whoever opens it can volunteer at the event."""
-    event = get_object_or_404(Event, slug=slug, door_token=token, kind=Event.Kind.NORMAL)
+    event = get_object_or_404(Event, slug=slug, door_token=token)
+    if not event.has_one_list:
+        raise Http404
     if event.is_over:
         messages.error(request, "This event is over, so its link for volunteers no longer works.")
         return redirect("event_list")

@@ -44,7 +44,7 @@ def talk(make_event):
 @pytest.fixture
 def hack(make_event, make_person):
     """Two rooms (L502, L503), one open round, a judge per room, a team per room; L502's marks are in (8.25)."""
-    event = make_event(title="People Hack", kind=Event.Kind.HACKATHON, team_size_min=1, team_size_max=3)
+    event = make_event(title="People Hack", kind="hackathon", team_size_min=1, team_size_max=3)
     now = timezone.now()
     round1 = Round.objects.create(event=event, name="Round 1", opens_at=now - timedelta(hours=1), closes_at=now + timedelta(hours=3))
     criterion = Criterion.objects.create(round=round1, label="Idea", max_marks=10)
@@ -114,7 +114,7 @@ def test_it_lists_who_organises_and_who_volunteers(client, page, hack, admin_use
     client.force_login(admin_user)
     html = page(event).html()
     assert html.count('data-testid="organiser"') == 1 and html.count('data-testid="volunteer"') == 2
-    assert "Org Example" in html and "sees the marks" in html and "View all marks · Edit rooms, teams and students" in html
+    assert "Org Example" in html and "sees the marks" in html and "View all marks · Edit people and teams" in html
     assert "Vol Example" in html and "Rooms: L502, L503" in html
     away = html[:html.index("Vol Example")][html.index("Away Example"):]
     assert ">Off</span>" in away and "No rooms yet" in away
@@ -317,11 +317,12 @@ def test_a_ready_made_set_fills_the_switches_in_and_saves_nothing(client, page, 
     client.post(f"{url}?preset=marks", {"is_active": "on", "see_marks": "on", "change_marks": "on"})
     row.refresh_from_db()
     assert set(row.parts) == {"see_marks", "change_marks"}  # what was ticked when they pressed Save
-    # They are about teams and marks, so there are none at a talk.
+    # They are about marks, so there are none at a talk.
     simple, _ = give_job(talk, make_person(), Job.ORGANISER)
     response = client.get(page(talk).url("event_job", simple.pk))
     assert not response.context["presets"]
-    assert [name for name in response.context["form"].fields if name != "is_active"] == ["edit_event", "give_jobs", "download", "take_attendance"]
+    assert [name for name in response.context["form"].fields if name != "is_active"] == [
+        "edit_event", "give_jobs", "edit_teams", "download", "take_attendance"]
 
 
 def test_an_admin_sets_a_volunteers_rooms_and_switches(client, page, hack, admin_user, make_person):
@@ -417,7 +418,7 @@ def test_organisers_and_volunteers_from_excel(client, hack, admin_user, make_per
         ["Both Ids", "Organiser", "EMP403", "2300000603", "", "", ""],
     ])})
     check = client.post(response["Location"], {"action": "check"}).content.decode()
-    assert "Row 4: no room Z999 in this hackathon." in check and "Row 5: the role &quot;Judge&quot; isn&#x27;t Organiser, Volunteer or Mentor." in check
+    assert "Row 4: no room Z999 in this event." in check and "Row 5: the role &quot;Judge&quot; isn&#x27;t Organiser, Volunteer or Mentor." in check
     for line in (6, 7):
         assert f"Row {line}: needs an employee ID or a KL ID, and only one of them." in check
     assert not event.jobs.organisers().exists()

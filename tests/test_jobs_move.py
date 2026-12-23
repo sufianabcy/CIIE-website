@@ -1,5 +1,6 @@
-"""People keep their work when the list of jobs takes the place of the old tables: the database is taken back to how
-the version before had it, filled in the old way, and brought forward again."""
+"""People keep their work when the list of jobs takes the place of the old tables, and events keep what they have when each
+gets its own blocks: the database is taken back to how the version before had it, filled in the old way, and brought forward
+again."""
 
 from datetime import timedelta
 
@@ -181,3 +182,11 @@ def test_only_admins_stay_staff_and_everyone_in_the_faculty_group_is_faculty(old
 def test_a_new_portal_has_nobody_to_move(old):
     old.move()
     assert not EventJob.objects.exists()
+
+
+def test_every_event_gets_the_blocks_of_its_kind(old):
+    hack, talk = old.hackathon(), old.event("Talk")
+    old.move()
+    hack, talk = Event.objects.get(pk=hack.pk), Event.objects.get(pk=talk.pk)
+    assert hack.kind.name == "Hackathon" and hack.has("rooms") and not hack.has("pass")
+    assert talk.kind.name == "Event" and talk.has("pass") and not talk.has("teams")

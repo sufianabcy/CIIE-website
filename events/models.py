@@ -1,19 +1,55 @@
 import secrets
 
 import pghistory
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q
 from django.urls import reverse
 from django.utils import timezone
 
+from .blocks import BLOCKS
 
 CLOSED_TO_REGISTRATION = "Participants are added by the organisers."
+
+
+@pghistory.track()
+class EventKind(models.Model):
+    """A kind of event, such as an ideathon: the blocks that a new event of this kind starts with.
+
+    Changing a kind changes the events that are made after it. The ones that are there already keep their blocks.
+    """
+
+    NORMAL = "normal"
+    HACKATHON = "hackathon"
+
+    name = models.CharField(max_length=60)
+    slug = models.SlugField(max_length=20, unique=True, editable=False)
+    summary = models.CharField("in one line", max_length=150, blank=True)
+    blocks = models.JSONField(default=list, help_text="Names from events/blocks.py.")
+    kl_only = models.BooleanField("KL students only", default=False)
+    is_offered = models.BooleanField("offered for new events", default=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "name"]
+        verbose_name = "kind of event"
+        verbose_name_plural = "kinds of event"
+
+    def __str__(self):
+        return self.name
 
 
 class EventQuerySet(models.QuerySet):
     def public(self):
         return self.filter(status=Event.Status.PUBLISHED, is_practice=False)
+
+    def with_block(self, name):
+        return self.filter(blocks__contains=[name])
+
+    def waiting(self):
+        """The events that an organiser wants to publish, and that an admin has to look at first."""
+        return self.filter(status=Event.Status.DRAFT, asked_at__isnull=False).order_by("asked_at")
 
     def upcoming(self):
         return self.filter(ends_at__gte=timezone.now()).order_by("starts_at")
@@ -33,9 +69,16 @@ class Event(models.Model):
         PUBLISHED = "published", "Published"
         CANCELLED = "cancelled", "Cancelled"
 
-    class Kind(models.TextChoices):
-        NORMAL = "normal", "Normal event"
-        HACKATHON = "hackathon", "Hackathon (teams, rooms, rounds, faculty marking)"
+    class Stage(models.TextChoices):
+        """Where an event is: what its status, its dates and its sign-up say together."""
+
+        DRAFT = "draft", "Draft"
+        WAITING = "waiting", "Waiting for a yes"
+        LISTED = "listed", "On the website"
+        OPEN = "open", "Open"
+        CLOSED = "closed", "Sign-up closed"
+        FINISHED = "finished", "Finished"
+        CANCELLED = "cancelled", "Cancelled"
 
     class ReportStatus(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -69,7 +112,22 @@ class Event(models.Model):
         help_text="For rehearsals and training. Hidden from the public list and kept out of reports.",
     )
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
-    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.NORMAL)
+    kind = models.ForeignKey(
+        EventKind, to_field="slug", db_column="kind", default=EventKind.NORMAL, on_delete=models.PROTECT, related_name="events_of_kind"
+    )
+    blocks = models.JSONField(
+        default=list, db_default=[], editable=False, help_text="What this event has: names from events/blocks.py."
+    )
+    asked_at = models.DateTimeField(
+        "asked for a yes at", null=True, blank=True, editable=False,
+        help_text="Set while a draft waits for an admin, who has to look at it before anyone else sees it.",
+    )
+    asked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="+"
+    )
+    sent_back_note = models.CharField(
+        max_length=500, blank=True, db_default="", editable=False, help_text="What an admin wants changed first."
+    )
     registration_enabled = models.BooleanField(
         "open for registration", default=True,
         help_text="Off: nobody can register on the site; organisers add participants (Excel, Add person, the hackathon page).",
@@ -120,6 +178,10 @@ class Event(models.Model):
 
     def __str__(self):
         return f"{self.title} (practice)" if self.is_practice else self.title
+
+    def save(self, *args, **kwargs):
+        self.blocks = self.blocks or self.kind.blocks  # an event without any takes those of its kind
+        super().save(*args, **kwargs)
 
     def get_absolute_url(self):
         return reverse("event_detail", args=[self.slug])
@@ -173,12 +235,40 @@ class Event(models.Model):
             return False, "All seats are taken."
         return True, ""
 
+    @property
+    def stage(self) -> Stage:
+        if self.status == self.Status.CANCELLED:
+            return self.Stage.CANCELLED
+        if self.status == self.Status.DRAFT:
+            return self.Stage.WAITING if self.asked_at else self.Stage.DRAFT
+        if self.is_over:
+            return self.Stage.FINISHED
+        if self.registration_state()[0]:
+            return self.Stage.OPEN
+        return self.Stage.CLOSED if self.registration_enabled and timezone.now() > self.registration_closes else self.Stage.LISTED
+
     def has_answers(self) -> bool:
         return self.registrations.exists()
 
+    def questions_asked(self):
+        """The questions that someone who signs up has to answer."""
+        return self.questions.filter(is_hidden=False) if self.has("questions") else self.questions.none()
+
+    def has(self, block: str) -> bool:
+        """Whether this event has that block (events/blocks.py)."""
+        if block not in BLOCKS:
+            raise ValueError(f"No such block: {block}")
+        return block in self.blocks
+
+    @property
+    def has_one_list(self) -> bool:
+        """Names are ticked on one list for the whole event. With rooms, attendance is taken room by room instead."""
+        return self.has("names") and not self.has("rooms")
+
     @property
     def is_hackathon(self) -> bool:
-        return self.kind == self.Kind.HACKATHON
+        """Only for the looks and the words of the hackathon's own pages. What an event has is in its blocks."""
+        return self.kind_id == EventKind.HACKATHON
 
 
 @pghistory.track()

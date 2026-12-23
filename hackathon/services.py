@@ -306,7 +306,7 @@ def set_team_room(team, room) -> list[str]:
 
 
 def find_team(event, name) -> Team | None:
-    """The team with this name at this hackathon, ignoring case and extra spaces (as the database compares them)."""
+    """The team with this name at this event, ignoring case and extra spaces (as the database compares them)."""
     name = clean_team_name(name)
     return Team.objects.filter(event=event, name__iexact=name).first() if name else None
 
@@ -988,7 +988,7 @@ def _decision_email(req):
 
 @transaction.atomic
 def approve_faculty_request(req, by, note="", allow_duplicates=False):
-    """Make them faculty, and a judge at the hackathon they chose. Refuses if the person looks like an existing account."""
+    """Make them faculty, and a judge at the event they chose. Refuses if the person looks like an existing account."""
     from .models import FacultyRequest
 
     req = FacultyRequest.objects.select_for_update(of=("self",)).select_related("person", "event").get(pk=req.pk)
@@ -1155,7 +1155,7 @@ def import_teams(event, upload, by=None, columns=None, only_rows=None) -> Import
                 team = Team.objects.create(event=event, name=name, project_title=data.get("project_title") or "",
                                            project_description=data.get("project_description") or "", extra=extra)
         except IntegrityError:
-            report.problems.append(f"Row {line}: there is already a team called \"{name}\" in this hackathon.")
+            report.problems.append(f"Row {line}: there is already a team called \"{name}\" in this event.")
             continue
         with transaction.atomic():
             if data.get("room"):
@@ -1197,7 +1197,7 @@ def team_row_problem(event, line, name, slots, seen_teams, seen_people) -> str:
         return f"Row {line}: the team name \"{name}\" is also in row {seen_teams[name.lower()]}."
     seen_teams[name.lower()] = line
     if find_team(event, name):
-        return f"Row {line}: there is already a team called \"{name}\" in this hackathon."
+        return f"Row {line}: there is already a team called \"{name}\" in this event."
     if not low <= len(slots) <= high:
         return f"Row {line}: {name} has {len(slots)} member(s); teams here have {low} to {high}."
     for n, m in slots:
@@ -1266,7 +1266,7 @@ def size_limits(event) -> tuple[int, int]:
 
 
 def not_in_a_team(event):
-    """Confirmed registrations at this hackathon whose student is in no team."""
+    """Confirmed registrations at this event whose student is in no team."""
     return (Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED, team_membership__isnull=True)
             .select_related("person").order_by("person__full_name"))
 
@@ -1306,7 +1306,7 @@ def add_to_team(event, registrations, team=None, new_name="") -> Team:
     if taken:
         raise TeamError(f"{taken[0].person.display_name} is already in a team.")
     if any(r.event_id != event.pk or not r.is_confirmed for r in registrations):
-        raise TeamError("Only students registered for this hackathon can be put in its teams.")
+        raise TeamError("Only students registered for this event can be put in its teams.")
     if team is not None and clean_team_name(new_name):
         raise TeamError("Choose an existing team or type a new name, not both.")
     if team is None:
@@ -1331,7 +1331,7 @@ def add_to_team(event, registrations, team=None, new_name="") -> Team:
 
 
 def _registrations_by_ids(event, ids):
-    """[(KL ID as typed, registration or None)] for teammates named by KL ID at this hackathon."""
+    """[(KL ID as typed, registration or None)] for teammates named by KL ID at this event."""
     confirmed = Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED).select_related("person")
     out = []
     for sid in filter(None, map(clean_id, ids)):
@@ -1347,7 +1347,7 @@ def _teammates(event, leader_reg, ids, exclude=()):
             raise TeamError(f"KL ID {sid} is listed twice (or is you).")
         seen.add(sid.lower())
         if reg is None:
-            raise TeamError(f"No student with KL ID {sid} is registered for this hackathon. They need to register first.")
+            raise TeamError(f"No student with KL ID {sid} is registered for this event. They need to register first.")
         if reg.pk == leader_reg.pk or reg.pk in exclude:
             raise TeamError(f"KL ID {sid} is you.")
         if TeamMember.objects.filter(registration=reg).exists():
@@ -1487,7 +1487,7 @@ def set_volunteer_rooms(job, rooms):
 
 
 def rooms_from_text(event, text) -> tuple[list, list[str]]:
-    """("L502, L503" -> [Room, Room], [codes not found in this hackathon])."""
+    """("L502, L503" -> [Room, Room], [codes not found in this event])."""
     from .models import clean_room_code
 
     rooms, unknown = [], []
@@ -1568,7 +1568,7 @@ def import_people(event, upload, by=None, columns=None, only_rows=None) -> Impor
             continue
         rooms, unknown = rooms_from_text(event, data.get("rooms")) if job == EventJob.Job.VOLUNTEER else ([], [])
         if unknown:
-            report.problems.append(f"Row {line}: no room {', '.join(unknown)} in this hackathon. Add the rooms first.")
+            report.problems.append(f"Row {line}: no room {', '.join(unknown)} in this event. Add the rooms first.")
             continue
         switches, unread = _switches(data, job)
         try:

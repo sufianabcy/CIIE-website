@@ -15,37 +15,38 @@ class Part:
     label: str
     help: str
     on: bool  # for someone who has just been given the job
-    teams: bool = True  # only means something at an event with teams
+    block: str = ""  # it only means something at an event with this block (events/blocks.py)
     also: str = ""  # another name for its column in an Excel sheet
 
 
 ORGANISER_PARTS = {
-    "edit_event": Part("Edit the event page", "Change the event's details and questions, and see who registered.", True, teams=False),
-    "give_jobs": Part("Add volunteers", "Give people the volunteer job at this event, and take it away again.", True, teams=False),
-    "see_marks": Part("View all marks", "See every faculty member's marks on the marks page.", True),
-    "edit_teams": Part("Edit rooms, teams and students", "Add and edit rooms, teams and students' details, and move teams between rooms.", True),
-    "edit_allocations": Part("Edit allocations", "Allocate faculty to rooms for each round, and remove allocations.", True),
-    "edit_rounds": Part("Edit round times", "Change when rounds open and close, including Open now and Close now.", True),
-    "download": Part("Download Excel files", "Download this event's Excel files.", True, teams=False),
-    "change_marks": Part("Change marks", "Change any faculty member's marks, even after they submit. A reason is recorded.", False),
-    "reopen_marks": Part("Reopen marksheets", "Let a faculty member edit marks they already submitted.", False),
-    "publish": Part("Publish results", "Publish or hide round results, and switch \"show jury to students\".", False),
-    "make_logins": Part("Make faculty passwords", "Make or reset temporary passwords for this event's faculty.", False),
-    "import": Part("Import Excel", "Upload the students, faculty and allocations Excel files.", False),
-    "approve_requests": Part("Approve faculty requests", "Approve or reject faculty requests that chose this event.", False),
-    "add_judges": Part("Add and edit faculty", "Add people to this event's faculty list and edit their details.", False),
-    "take_attendance": Part("Take attendance", "Mark who came. With teams: teams and faculty, present or absent in each round.", True, teams=False),
-    "see_floors": Part("See floor lists", "Open the By floor page, and print or export it.", True),
-    "email_people": Part("Email participants", "Send sign-in invites to this event's students.", False),
-    "manage_fields": Part("Manage fields and imports", "Define the student and faculty detail fields, and match Excel columns on import.", False),
+    "edit_event": Part("Edit the event page", "Change the event's details and questions, and see who registered.", True),
+    "give_jobs": Part("Add volunteers", "Give people the volunteer job at this event, and take it away again.", True),
+    "see_marks": Part("View all marks", "See every faculty member's marks on the marks page.", True, "judges"),
+    "edit_teams": Part("Edit people and teams", "Add and change people, their teams and the teams' rooms.", True,
+                       also="Edit rooms, teams and students"),
+    "edit_allocations": Part("Edit allocations", "Choose which teams each judge marks in each round.", True, "judges"),
+    "edit_rounds": Part("Edit round times", "Change when rounds open and close, including Open now and Close now.", True, "judges"),
+    "download": Part("Download Excel files", "Download this event's Excel files.", True),
+    "change_marks": Part("Change marks", "Change any faculty member's marks, even after they submit. A reason is recorded.", False, "judges"),
+    "reopen_marks": Part("Reopen marksheets", "Let a faculty member edit marks they already submitted.", False, "judges"),
+    "publish": Part("Publish results", "Publish or hide round results, and switch \"show jury to students\".", False, "judges"),
+    "make_logins": Part("Make faculty passwords", "Make or reset temporary passwords for this event's faculty.", False, "judges"),
+    "import": Part("Import Excel", "Upload Excel files: people, and where the event has them teams, faculty and allocations.", False, "excel"),
+    "approve_requests": Part("Approve faculty requests", "Approve or reject faculty requests that chose this event.", False, "judges"),
+    "add_judges": Part("Add and edit faculty", "Add people to this event's faculty list and edit their details.", False, "judges"),
+    "take_attendance": Part("Take attendance", "Mark who came. With rooms: teams and faculty, present or absent in each round.", True, "names"),
+    "see_floors": Part("See floor lists", "Open the By floor page, and print or export it.", True, "rooms"),
+    "email_people": Part("Email participants", "Send sign-in invites to everyone who takes part.", False, "teams"),
+    "manage_fields": Part("Manage fields and imports", "Define the student and faculty detail fields, and match Excel columns on import.", False, "teams"),
 }
 
 VOLUNTEER_PARTS = {
-    "take_attendance": Part("Take attendance", "Mark who came. With teams: teams and their members, present or absent.", True, teams=False,
+    "take_attendance": Part("Take attendance", "Mark who came. With rooms: teams and their members, present or absent.", True, "names",
                             also="Team attendance"),
-    "judge_attendance": Part("Faculty attendance", "Mark faculty present or absent in each round.", True),
-    "see_progress": Part("See marking progress", "See which teams each faculty member has submitted marks for (never the marks).", True),
-    "see_floors": Part("See floor lists", "Open the By floor page, and print or export it.", True),
+    "judge_attendance": Part("Faculty attendance", "Mark faculty present or absent in each round.", True, "rooms"),
+    "see_progress": Part("See marking progress", "See which teams each faculty member has submitted marks for (never the marks).", True, "rooms"),
+    "see_floors": Part("See floor lists", "Open the By floor page, and print or export it.", True, "rooms"),
 }
 
 PARTS = {"organiser": ORGANISER_PARTS, "volunteer": VOLUNTEER_PARTS}
@@ -74,6 +75,11 @@ PRESETS = {
 }
 
 
+def presets_for(event) -> dict[str, tuple]:
+    """The ready-made sets that mean something at this event. They are for the bigger ones, with judges."""
+    return {key: preset for key, preset in PRESETS.items() if event.has("judges") and (key != "floor" or event.has("rooms"))}
+
+
 def parts_of(job: str, event) -> dict[str, Part]:
     """The parts that mean something for this job at this event, in the order the page shows them."""
-    return {name: part for name, part in PARTS.get(job, {}).items() if event.is_hackathon or not part.teams}
+    return {name: part for name, part in PARTS.get(job, {}).items() if not part.block or event.has(part.block)}

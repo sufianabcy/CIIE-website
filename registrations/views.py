@@ -15,6 +15,14 @@ from .models import Registration
 from .services import RegistrationError, cancel, register, send_confirmation
 
 
+def _what_next(event) -> str:
+    if event.has("rooms"):
+        return "Your team, room and timings will show here."
+    if event.has("teams"):
+        return "Your team and the timings will show here."
+    return "This is your pass: show it at the door." if event.has("pass") else "See you there."
+
+
 @profile_required
 def register_view(request, slug):
     event = get_object_or_404(Event, slug=slug, status=Event.Status.PUBLISHED)
@@ -24,10 +32,9 @@ def register_view(request, slug):
         return redirect(existing.get_home_url())
     open_now, reason = event.registration_state()
     needs_kl = event.kl_only and not person.is_kl_verified
-    questions = event.questions.filter(is_hidden=False)
-    form = RegistrationForm(request.POST or None, questions=questions)
+    form = RegistrationForm(request.POST or None, questions=event.questions_asked())
     team_form = None
-    if event.is_hackathon and (event.team_size_max or 1) > 1:
+    if event.has("teams") and (event.team_size_max or 1) > 1:
         from hackathon.forms import TeamRegistrationForm
 
         team_form = TeamRegistrationForm(request.POST or None, event=event, leader=person, prefix="team")
@@ -46,7 +53,7 @@ def register_view(request, slug):
             registration.answers = form.answers()
             registration.save(update_fields=["answers"])
             send_confirmation(registration)
-            messages.success(request, "Your team is registered. Your teammates have been emailed; your room and timings will show here.")
+            messages.success(request, f"Your team is registered. Your teammates have been emailed; {'your room and timings' if event.has('rooms') else 'the timings'} will show here.")
             return redirect(registration.get_home_url())
     elif request.method == "POST" and open_now and not needs_kl and form.is_valid() and (team_form is None or solo):
         try:
@@ -56,10 +63,7 @@ def register_view(request, slug):
             return redirect(event)
         if created:
             send_confirmation(registration)
-            if event.is_hackathon:
-                messages.success(request, "You're registered. Your team, room and timings will show here.")
-            else:
-                messages.success(request, "You're registered. This is your pass: show it at the door.")
+            messages.success(request, f"You're registered. {_what_next(event)}")
         return redirect(registration.get_home_url())
     return render(
         request,
@@ -81,18 +85,13 @@ def _owned_registration(request, code) -> Registration:
 @login_required
 def pass_view(request, code):
     registration = _owned_registration(request, code)
-    if registration.event.is_hackathon:
+    if not registration.event.has("pass"):
         if registration.person_id != request.user.pk:
             raise Http404
-        return redirect(registration.get_home_url())  # hackathons have no pass
+        return redirect(registration.get_home_url())
     # The QR holds only the random pass code, so nothing breaks when keys change.
     qr_svg = segno.make_qr(registration.pass_code, error="m").svg_inline(scale=8, border=4, omitsize=True)
-    can_cancel = (
-        registration.is_confirmed
-        and registration.person_id == request.user.pk
-        and registration.event.starts_at > timezone.now()
-        and registration.active_checkin() is None
-    )
+    can_cancel = registration.person_id == request.user.pk and registration.can_be_cancelled
     return render(
         request,
         "registrations/pass.html",
@@ -122,7 +121,7 @@ def my_events_for(person):
     now = timezone.now()
     registrations = (
         Registration.objects.filter(person=person, status=Registration.Status.CONFIRMED)
-        .select_related("event").order_by("event__starts_at")
+        .select_related("event__kind").order_by("event__starts_at")
     )
     upcoming = [r for r in registrations if r.event.ends_at >= now]
     past = [r for r in registrations if r.event.ends_at < now][::-1]

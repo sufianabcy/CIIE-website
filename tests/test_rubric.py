@@ -102,7 +102,7 @@ def test_copy_rubric_from_another_hackathon(setup, make_event):
     settings_row = rubric.settings_for(source)
     settings_row.red_flags = ["No user tested"]
     settings_row.save()
-    target = make_event(title="Second Hack", kind=Event.Kind.HACKATHON)
+    target = make_event(title="Second Hack", kind="hackathon")
     assert rubric.copy_rubric(source, target) == 2
     copied = Round.objects.get(event=target, position=1)
     assert list(copied.criteria.values_list("label", "max_marks")) == [("Idea", 10), ("Demo", 20)]

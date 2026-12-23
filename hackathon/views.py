@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 
 from access.models import EventJob
 from access.rules import Rights, can, is_admin, must
-from access.selectors import events_where
+from access.selectors import event_for, events_where
 from access.services import give_job
 from people.finder import find
 from people.navigation import next_page
@@ -27,7 +27,7 @@ from .day_views import RandomForm
 from .exports import TEMPLATES, credentials_file, template_file
 from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
 from .models import Assignment, Room, Round, RoundOutcome, Team, TeamMember
-from .selectors import hackathon_for, rounds_to_judge, teams_to_mentor
+from .selectors import rounds_to_judge, teams_to_mentor
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -44,7 +44,9 @@ def _download(filename, content):
 @never_cache
 @login_required
 def dashboard(request, slug):
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug)
+    if not event.is_hackathon:
+        raise Http404
     rounds = list(Round.objects.filter(event=event).prefetch_related("criteria"))
     rooms = list(Room.objects.filter(event=event).annotate(team_count=Count("teams")))
     allocations = (
@@ -123,7 +125,7 @@ def upload(request, slug, kind):
     """Step 1: keep the uploaded file, then go to the column-matching step."""
     from .models import ImportUpload
 
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug, block="excel")
     if kind not in UPLOADS:
         raise Http404
     _import_allowed(request, event, kind)
@@ -157,7 +159,7 @@ def _import_allowed(request, event, kind):
 @login_required
 def import_start(request, slug):
     """"Import from Excel": choose what the file holds, then upload it."""
-    event = hackathon_for(request, slug, "import")
+    event = event_for(request.user, slug, "import", "excel")
     if request.method == "POST":
         if request.POST.get("kind") not in UPLOADS:
             raise Http404
@@ -195,7 +197,7 @@ def import_step(request, slug, pk):
 
     from .models import ImportUpload
 
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug, block="excel")
     item = get_object_or_404(ImportUpload, pk=pk, event=event, kind__in=UPLOADS)
     _import_allowed(request, event, item.kind)
     title, noun = UPLOADS[item.kind]
@@ -331,7 +333,7 @@ def import_step(request, slug, pk):
 def import_skipped(request, slug, pk):
     from .models import ImportUpload
 
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug, block="excel")
     item = get_object_or_404(ImportUpload, pk=pk, event=event, imported_at__isnull=False)
     _import_allowed(request, event, item.kind)
     return _download(f"{event.slug}-{item.kind}-skipped-rows.xlsx", imports.skipped_workbook(item))
@@ -339,7 +341,7 @@ def import_skipped(request, slug, pk):
 
 @login_required
 def template(request, slug, kind):
-    hackathon_for(request, slug)
+    event_for(request.user, slug, block="excel")
     if kind not in TEMPLATES:
         raise Http404
     return _download(*template_file(kind))
@@ -348,7 +350,7 @@ def template(request, slug, kind):
 @login_required
 @require_POST
 def allocate(request, slug):
-    event = hackathon_for(request, slug, "edit_allocations")
+    event = event_for(request.user, slug, "edit_allocations", "judges")
     form = AllocateForm(request.POST, event=event)
     if not form.is_valid():
         messages.error(request, "Choose a round, a faculty member and a room.")
@@ -374,7 +376,7 @@ def allocate(request, slug):
 @login_required
 @require_POST
 def round_action(request, slug, pk, action):
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug, block="judges")
     round_ = get_object_or_404(Round, pk=pk, event=event)
     must(request.user, "publish" if action in ("publish", "unpublish") else "edit_rounds", event)
     if action == "open":
@@ -395,7 +397,7 @@ def round_action(request, slug, pk, action):
 @login_required
 @require_POST
 def move_team(request, slug, pk):
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug, block="rooms")
     team = get_object_or_404(Team, pk=pk, event=event)
     must(request.user, "edit_teams", event)
     form = MoveTeamForm(request.POST, event=event)
@@ -416,7 +418,7 @@ def move_team(request, slug, pk):
 @login_required
 @require_POST
 def logins(request, slug):
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug, block="judges")
     must(request.user, "make_logins", event)
     form = CredentialsForm(request.POST)
     if not form.is_valid():
@@ -436,7 +438,7 @@ def logins(request, slug):
 @login_required
 def marks(request, slug):
     """Every mark from every faculty member, read-only (admins change marks in the admin)."""
-    event = hackathon_for(request, slug, "see_marks")
+    event = event_for(request.user, slug, "see_marks", "judges")
     rounds = []
     for round_ in Round.objects.filter(event=event).prefetch_related("criteria"):
         criteria = list(round_.criteria.all())
@@ -554,19 +556,24 @@ def team_marks(team, round_):
     return {"rows": rows, "total": (sum(totals, Decimal("0")) / len(totals)).quantize(Decimal("0.01")), "judges": len(submitted)}
 
 
-# What a student sees about their own hackathon. Mentor and jury are hidden; set these to True to show them again.
+# What a student sees about their own team. Mentor and jury are hidden; set these to True to show them again.
 SHOW_MENTOR_TO_STUDENTS = False
 SHOW_JURY_TO_STUDENTS = False
+
+
+def _own_registration(request, slug) -> Registration:
+    """The place that whoever is asking has at this event, if it is one with teams."""
+    return get_object_or_404(
+        Registration.objects.select_related("event", "person"),
+        event__slug=slug, event__blocks__contains=["teams"], person=request.user, status=Registration.Status.CONFIRMED,
+    )
 
 
 @never_cache
 @login_required
 def my_hackathon(request, slug):
-    """A student's own hackathon page. Never shows another team's data."""
-    registration = get_object_or_404(
-        Registration.objects.select_related("event", "person"),
-        event__slug=slug, event__kind="hackathon", person=request.user, status=Registration.Status.CONFIRMED,
-    )
+    """A student's own page at an event with teams. Never shows another team's data."""
+    registration = _own_registration(request, slug)
     event = registration.event
     membership = TeamMember.objects.filter(registration=registration).select_related("team__room", "team__mentor").first()
     team = membership.team if membership else None
@@ -610,10 +617,7 @@ def my_hackathon(request, slug):
 @require_POST
 def my_team(request, slug):
     """A student's own team: create it (they lead it), or, as its leader, add or remove teammates by KL ID."""
-    registration = get_object_or_404(
-        Registration.objects.select_related("event", "person"),
-        event__slug=slug, event__kind="hackathon", person=request.user, status=Registration.Status.CONFIRMED,
-    )
+    registration = _own_registration(request, slug)
     event = registration.event
     action = request.POST.get("action")
     try:
@@ -716,7 +720,7 @@ def change_marks(request, slug, pk):
     """Change one allocation's marks, or reopen it, with a recorded reason."""
     from .forms import ChangeMarksForm
 
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug, block="judges")
     assignment = get_object_or_404(
         Assignment.objects.select_related("round", "faculty__person", "team__room"), pk=pk, round__event=event
     )
@@ -751,7 +755,7 @@ def change_marks(request, slug, pk):
 @login_required
 @require_POST
 def jury_switch(request, slug):
-    event = hackathon_for(request, slug, "publish")
+    event = event_for(request.user, slug, "publish", "judges")
     event.show_jury_to_students = request.POST.get("show") == "1"
     event.save(update_fields=["show_jury_to_students"])
     messages.success(request, "Students now see their jury." if event.show_jury_to_students else "The jury is hidden from students.")
@@ -761,12 +765,12 @@ def jury_switch(request, slug):
 @login_required
 @require_POST
 def add_faculty(request, slug):
-    event = hackathon_for(request, slug, "add_judges")
+    event = event_for(request.user, slug, "add_judges", "judges")
     text = request.POST.get("who", "").strip()
     match = find(email=text) if "@" in text else find(employee_id=text, login_id=text)
     if match.person:
         _, created = give_job(event, match.person, EventJob.Job.JUDGE, by=request.user)
-        messages.success(request, f"{match.person.display_name} {'added to' if created else 'is already on'} this hackathon's faculty.")
+        messages.success(request, f"{match.person.display_name} {'added to' if created else 'is already on'} this event's faculty.")
     elif match.problem:
         messages.error(request, f"{capfirst(match.problem)}.")
     else:
@@ -781,7 +785,7 @@ def _invite_event(request, slug):
     from events.models import Event
 
     event = get_object_or_404(Event, slug=slug)
-    if is_admin(request.user) or (event.is_hackathon and can(request.user, "email_people", event)):
+    if is_admin(request.user) or (event.has("teams") and can(request.user, "email_people", event)):
         return event
     raise PermissionDenied
 
@@ -833,20 +837,19 @@ def invites(request, slug):
         return redirect("hackathon_invites", slug)
     teams = [getattr(r, "team_membership", None) for r in regs]
     counts = {"students": len(regs), "no_email": sum(1 for r in regs if not r.person.email)}
-    if event.is_hackathon:
-        counts.update(
-            no_team=sum(1 for m in teams if m is None),
-            no_room=sum(1 for m in teams if m is not None and m.team.room_id is None),
-            no_mentor=sum(1 for m in teams if m is not None and not (m.team.mentor_id or m.team.mentor_name)),
-        )
+    counts.update(
+        no_team=sum(1 for m in teams if m is None),
+        no_room=sum(1 for m in teams if m is not None and m.team.room_id is None),
+        no_mentor=sum(1 for m in teams if m is not None and not (m.team.mentor_id or m.team.mentor_name)),
+    )
     states = [status[r.pk][1] for r in regs if r.pk in status]
     progress = {"queued": states.count(OutboxEmail.Status.QUEUED) + states.count("sending"), "sent": states.count(OutboxEmail.Status.SENT),
                 "failed": states.count(OutboxEmail.Status.FAILED), "never": sum(1 for r in regs if r.pk not in status)}
     rate = max(1, conf.MAIL_RATE_PER_MINUTE)
     return render(request, "hackathon/invites.html", {
         "event": event, "regs": regs, "status": status, "counts": counts, "progress": progress,
-        "allocated": event.is_hackathon and Alloc.objects.filter(round__event=event).exists(),
-        "rounds_set": event.is_hackathon and event.rounds.exclude(opens_at=None).exists(),
+        "allocated": Alloc.objects.filter(round__event=event).exists(),
+        "rounds_set": event.rounds.exclude(opens_at=None).exists(),
         "minutes": math.ceil(max(progress["never"], 1) / rate), "rate": rate,
         "rows": [(r, status.get(r.pk)) for r in regs],
     })
@@ -862,14 +865,14 @@ def advance_teams(request, slug, pk):
     from . import rubric
     from .models import RoundOutcome
 
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug, block="rounds")
     if not is_admin(request.user):
         raise PermissionDenied
     round_ = get_object_or_404(Round, pk=pk, event=event)
     teams = list(rubric.eligible_teams(round_).filter(assignments__round=round_).distinct().order_by("name"))
     eliminating = rubric.eliminating(event)
     if request.method == "POST" and not eliminating:
-        messages.error(request, "Teams aren't eliminated at this hackathon: every team goes through every round. "
+        messages.error(request, "Teams aren't eliminated at this event: every team goes through every round. "
                                 "Turn elimination on in Rubric settings first.")
         return redirect("hackathon_advance", slug, pk)
     if request.method == "POST":

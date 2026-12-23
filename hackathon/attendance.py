@@ -22,12 +22,13 @@ from openpyxl import Workbook
 
 from access.models import EventJob
 from access.rules import is_admin
+from access.selectors import event_for
 from access.services import give_job
 from events.exports import _about, _local, _sheet
 from registrations.models import Registration
 
 from .models import AttendanceRequest, AttendanceSession, Room, SessionMark, TeamMember, team_number_order
-from .selectors import can_take, hackathon_for
+from .selectors import can_take
 
 
 class AttendanceError(Exception):
@@ -225,7 +226,7 @@ class SessionForm(forms.Form):
 
 
 def _admin_event(request, slug):
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug, block="rooms")
     if not is_admin(request.user):
         raise PermissionDenied
     return event
@@ -321,7 +322,7 @@ def request_decide(request, slug, pk):
 
 @login_required
 def export(request, slug):
-    event = hackathon_for(request, slug, "download")
+    event = event_for(request.user, slug, "download", "rooms")
     stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M")
     response = HttpResponse(workbook(event, request.user), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     response["Content-Disposition"] = f'attachment; filename="{event.slug}-attendance-sessions-{stamp}.xlsx"'

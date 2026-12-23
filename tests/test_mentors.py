@@ -23,7 +23,7 @@ Job = EventJob.Job
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="Mentor Hack", kind=Event.Kind.HACKATHON, team_size_min=1, team_size_max=3)
+    return make_event(title="Mentor Hack", kind="hackathon", team_size_min=1, team_size_max=3)
 
 
 @pytest.fixture
@@ -106,7 +106,7 @@ def test_uploads_give_the_job_to_the_faculty_they_name(hack, teacher, admin_user
 
 def test_a_new_mentor_gets_the_teams_that_already_named_them(client, page, hack, make_event, teacher):
     late, other = teacher("Dr. Late", "EMP301"), teacher("Dr. Other", "EMP302")
-    elsewhere = make_event(title="Other Hack", kind=Event.Kind.HACKATHON)
+    elsewhere = make_event(title="Other Hack", kind="hackathon")
     for name, written in (("Alpha", "dr late"), ("Beta", "EMP301"), ("Gamma", "Emp301@example.com"), ("Delta", "Dr. Later"), ("Omega", "డా.")):
         Team.objects.create(event=hack, name=name, mentor_name=written)
     Team.objects.create(event=hack, name="Taken", mentor=other)

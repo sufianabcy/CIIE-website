@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from access.models import EventJob
 from access.services import give_job
-from events.models import Event, Question
+from events.models import Event, EventKind, Question
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -94,6 +94,7 @@ class Command(BaseCommand):
             slug="demo-hackathon",
             defaults=dict(
                 title="Demo Hackathon",
+                kind_id=EventKind.HACKATHON,
                 summary="Build something in 24 hours. Faculty mark every team on the rubric.",
                 venue="R&D Block",
                 starts_at=ten_am + timedelta(days=10),
@@ -101,9 +102,6 @@ class Command(BaseCommand):
                 status=Event.Status.PUBLISHED,
             ),
         )
-        if event.kind != Event.Kind.HACKATHON:
-            event.kind = Event.Kind.HACKATHON
-            event.save(update_fields=["kind"])
         give_job(event, organiser, EventJob.Job.ORGANISER)
         if created:
             Question.objects.create(event=event, key="team_name", label="Team name", required=True, position=1)

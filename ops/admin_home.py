@@ -76,7 +76,7 @@ def _age(dt, now):
 
 def home_context(request, app_list):
     from access.selectors import events_where
-    from events.models import Event
+    from events.models import Event, EventKind
     from hackathon.models import FacultyRequest
     from mailer.models import OutboxEmail
     from mailer.services import current_budget
@@ -88,11 +88,11 @@ def home_context(request, app_list):
     now = timezone.now()
     events = events_where(user, "edit_event")
     recent = list(
-        events.filter(ends_at__gte=now - timedelta(days=7)).order_by("starts_at")
+        events.filter(ends_at__gte=now - timedelta(days=7)).order_by("starts_at").select_related("kind")
         .annotate(registered=Count("registrations", filter=Q(registrations__status=Registration.Status.CONFIRMED)))[:8]
     )
     groups, advanced = _grouped(app_list, user.is_superuser)
-    hack_group = _hackathon_group(user, events.filter(kind=Event.Kind.HACKATHON).order_by("-starts_at"))
+    hack_group = _hackathon_group(user, events.filter(kind=EventKind.HACKATHON).order_by("-starts_at"))
     if hack_group:
         groups.insert(2, hack_group)
 

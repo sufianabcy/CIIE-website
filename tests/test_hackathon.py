@@ -13,7 +13,7 @@ from openpyxl import Workbook, load_workbook
 from access.parts import ORGANISER_PARTS
 from access.services import change_job, give_job
 from events.exports import build_export
-from events.models import Event, Question
+from events.models import Event, EventKind, Question
 from tests.marking import typed_marks
 from hackathon import services
 from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
@@ -56,7 +56,7 @@ def sheet(content, name):
 
 @pytest.fixture
 def hack(make_event):
-    event = make_event(title="Hack Day", kind=Event.Kind.HACKATHON)
+    event = make_event(title="Hack Day", kind="hackathon")
     Question.objects.create(event=event, key="track", label="Track")
     now = timezone.now()
     r1 = Round.objects.create(event=event, name="Round 1", position=1, opens_at=now - timedelta(hours=1), closes_at=now + timedelta(hours=2))
@@ -93,7 +93,7 @@ def setup(hack, make_person):
 
 
 def test_events_are_normal_by_default_and_hackathon_pages_need_a_hackathon(client, event, admin_user):
-    assert event.kind == Event.Kind.NORMAL and not event.is_hackathon
+    assert event.kind_id == EventKind.NORMAL and not event.is_hackathon
     client.force_login(admin_user)
     assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 404
     assert client.get(reverse("event_export", args=[event.slug, "marks"])).status_code == 404
@@ -350,7 +350,7 @@ def test_faculty_see_only_their_teams_and_their_own_marks(client, setup, make_ev
     assert b"Alpha project" in mark_page.content and b"Alpha student" in mark_page.content and b"17.25" not in mark_page.content
     # Someone else's allocation, a team in another room, another event: all 404.
     assert client.get(reverse("hackathon_mark", args=[b_alpha.pk])).status_code == 404
-    other = make_event(kind=Event.Kind.HACKATHON)
+    other = make_event(kind="hackathon")
     assert client.get(reverse("hackathon_judge_event", args=[other.slug])).status_code == 404
     # Faculty are not overseers.
     assert client.get(reverse("hackathon_dashboard", args=[setup["event"].slug])).status_code == 403
@@ -410,7 +410,7 @@ def test_an_organiser_sees_their_hackathon_only_and_cannot_change_marks(client, 
     marks = client.get(reverse("hackathon_marks", args=[event.slug]))
     assert b"7.5" in marks.content and b"Read-only" in marks.content
     assert client.get(reverse("event_export", args=[event.slug, "marks"])).status_code == 200
-    other = make_event(kind=Event.Kind.HACKATHON)
+    other = make_event(kind="hackathon")
     assert client.get(reverse("hackathon_dashboard", args=[other.slug])).status_code == 403
     # Details yes: round times. Publishing results and marks: no.
     client.post(reverse("hackathon_round_action", args=[event.slug, round1.pk, "close"]))
@@ -919,7 +919,7 @@ def test_faculty_request_switch_is_per_hackathon(client, setup, running, make_ev
     from hackathon.models import FacultyRequest
 
     change_job(running, switches={"approve_requests": True})
-    other = make_event(kind=Event.Kind.HACKATHON)
+    other = make_event(kind="hackathon")
     person = Person.objects.create_user(email="elsewhere@example.com", full_name="Elsewhere")
     req = FacultyRequest.objects.create(person=person, full_name="Elsewhere", employee_id="E1", department="X", designation="Y", phone="9000000000", event=other)
     client.force_login(running.person)

@@ -18,7 +18,7 @@ from tests.test_team_import import choose, upload, xlsx
 
 def test_closed_registration_refuses_students_but_not_organisers(client, make_event, make_person, admin_user):
     talk = make_event(title="Closed Talk", registration_enabled=False)
-    hack = make_event(title="Closed Hack", kind=Event.Kind.HACKATHON, registration_enabled=False, team_size_max=3)
+    hack = make_event(title="Closed Hack", kind="hackathon", registration_enabled=False, team_size_max=3)
     student = make_person()
     client.force_login(student)
     for event in (talk, hack):
@@ -40,7 +40,7 @@ def test_closed_registration_refuses_students_but_not_organisers(client, make_ev
 
 
 def test_registration_switch_toggles_from_the_pages(client, make_event, admin_user, make_person):
-    hack = make_event(kind=Event.Kind.HACKATHON)
+    hack = make_event(kind="hackathon")
     client.force_login(admin_user)
     client.post(reverse("event_toggle_registration", args=[hack.slug]), {"open": "0", "next": "/manage/"})
     hack.refresh_from_db()
@@ -54,7 +54,7 @@ def test_my_events_lists_registered_and_imported_events(client, make_event, make
     student = make_person()
     now = timezone.now()
     soon = make_event(title="Soon Talk", venue="C Block", starts_at=now + timedelta(days=2), ends_at=now + timedelta(days=2, hours=2))
-    later_hack = make_event(title="Later Hack", kind=Event.Kind.HACKATHON, starts_at=now + timedelta(days=9), ends_at=now + timedelta(days=10))
+    later_hack = make_event(title="Later Hack", kind="hackathon", starts_at=now + timedelta(days=9), ends_at=now + timedelta(days=10))
     gone = make_event(title="Old Talk", starts_at=now - timedelta(days=9), ends_at=now - timedelta(days=9) + timedelta(hours=2))
     make_event(title="Not Mine")
     register(event=soon, person=student)
@@ -75,7 +75,7 @@ def test_my_events_lists_registered_and_imported_events(client, make_event, make
 
 
 def test_student_hackathon_page_shows_rounds_status_team_and_room_only(client, make_event, make_person):
-    hack = make_event(kind=Event.Kind.HACKATHON)
+    hack = make_event(kind="hackathon")
     now = timezone.now()
     round1 = Round.objects.create(event=hack, name="Round 1", position=1, opens_at=now - timedelta(hours=1), closes_at=now + timedelta(hours=2))
     idea = Criterion.objects.create(round=round1, label="Idea", max_marks=10)
@@ -131,7 +131,7 @@ def said(person):
 
 
 def test_a_judge_sees_how_many_teams_are_left_to_mark(client, on, make_person):
-    hack, now = on(title="Hack", kind=Event.Kind.HACKATHON), timezone.now()
+    hack, now = on(title="Hack", kind="hackathon"), timezone.now()
     judge, _ = give_job(hack, make_person(kind="faculty"), "judge")
     card, = cards_for(judge.person)
     assert (card.note, card.button, card.now) == ("The organisers still have to give you teams.", "See my teams", False)
@@ -188,7 +188,7 @@ def test_a_volunteer_ticks_names_while_the_event_is_on(on, make_event, make_pers
 
 
 def test_a_volunteer_at_a_hackathon_sees_their_rooms_and_the_attendance_that_is_open(on, make_person, admin_user):
-    hack, now = on(title="Hack", kind=Event.Kind.HACKATHON), timezone.now()
+    hack, now = on(title="Hack", kind="hackathon"), timezone.now()
     rooms = [Room.objects.create(event=hack, name=f"L50{n}") for n in range(5)]
     volunteer = make_person()
     row, _ = give_job(hack, volunteer, "volunteer")
@@ -212,7 +212,7 @@ def test_organisers_and_admins_see_the_next_events_they_run(client, on, make_eve
     now = timezone.now()
     organiser = make_person()
     in_days = [make_event(title=f"In {days} days", starts_at=now + timedelta(days=days), ends_at=now + timedelta(days=days, hours=2)) for days in (4, 3, 2)]
-    going_on, others = on(title="Going on", kind=Event.Kind.HACKATHON), on(title="Someone else's")
+    going_on, others = on(title="Going on", kind="hackathon"), on(title="Someone else's")
     called_off = make_event(title="Called off", status=Event.Status.CANCELLED, starts_at=now + timedelta(days=1), ends_at=now + timedelta(days=1, hours=2))
     done = make_event(title="Done", starts_at=now - timedelta(days=2), ends_at=now - timedelta(days=1))
     for event in (*in_days, going_on, called_off, done):

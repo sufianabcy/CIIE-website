@@ -35,7 +35,7 @@ def xlsx(rows):
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="Team Data Hack", kind=Event.Kind.HACKATHON, team_size_min=2, team_size_max=3)
+    return make_event(title="Team Data Hack", kind="hackathon", team_size_min=2, team_size_max=3)
 
 
 def student(event, n, name=None, team=None, leader=False):
@@ -153,7 +153,7 @@ def test_no_path_makes_a_team_named_after_a_person(client, hack, admin_user, mak
                                                ["", "Lead Example", "2300000802", "Mate Example", "2300000803"]]))
     assert report.problems == ["Row 2: no team name."]
     # Registration: entering alone (where teams of 1 are allowed) registers without a team.
-    open_hack = make_event(title="Open Hack", kind=Event.Kind.HACKATHON, team_size_min=1, team_size_max=3)
+    open_hack = make_event(title="Open Hack", kind="hackathon", team_size_min=1, team_size_max=3)
     solo = make_person(email="solo@example.com", full_name="Solo Example")
     client.force_login(solo)
     client.post(reverse("register", args=[open_hack.slug]), {"team-team_name": ""})
@@ -280,7 +280,7 @@ def test_a_student_creates_a_team_and_leads_it(client, hack):
     alone = client.post(url, {"action": "create", "name": "Solo Try"}, follow=True).content.decode()
     assert "Teams here have 2 to 3 members, including you. This team would have 1." in alone
     unknown = client.post(url, {"action": "create", "name": "Our Team", "mate_1": "2300009999"}, follow=True).content.decode()
-    assert "No student with KL ID 2300009999 is registered for this hackathon." in unknown
+    assert "No student with KL ID 2300009999 is registered for this event." in unknown
     assert 'value="Our Team"' in unknown  # what they typed is kept
     client.post(url, {"action": "create", "name": "Our Team", "mate_1": " 2300000002 "})
     team = Team.objects.get(event=hack, name="Our Team")

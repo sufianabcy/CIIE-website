@@ -1,0 +1,2 @@
+{% comment %}The button to the page about someone's place at an event: their team, their pass or the event. registration; look: its classes, such as "btn-primary btn-lg".{% endcomment %}
+{% with home=registration.home %}<a class="btn {{ look }}" href="{{ home.url }}">{% include "ui/icon.html" with name=home.icon %}{{ home.label }}</a>{% endwith %}

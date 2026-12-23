@@ -58,14 +58,13 @@ class EventAdmin(admin.ModelAdmin):
         ("Basics", {"fields": ["title", "slug", "kind", "status", "registration_enabled", "summary", "description", "venue"]}),
         ("Dates", {"fields": [("starts_at", "ends_at"), ("registration_opens_at", "registration_closes_at")]}),
         (
-            "Hackathon",
+            "Teams",
             {
-                "classes": ["only-hackathon"],
                 "fields": [("team_size_min", "team_size_max"), "students_form_teams", "show_jury_to_students"],
-                "description": "Only for hackathons. Students, teams, rooms, faculty, rounds and marks are on the event's Hackathon page.",
+                "description": "Only for events with teams. The teams themselves are on the event's own pages.",
             },
         ),
-        ("Team", {"fields": ["people"]}),
+        ("Who does what", {"fields": ["people"]}),
         (
             "Report fields (optional)",
             {
@@ -89,7 +88,7 @@ class EventAdmin(admin.ModelAdmin):
     def get_fieldsets(self, request, obj=None):
         if obj is None:
             return self.add_fieldsets
-        return [(name, opts) for name, opts in super().get_fieldsets(request, obj) if obj.is_hackathon or name != "Hackathon"]
+        return [(name, opts) for name, opts in super().get_fieldsets(request, obj) if obj.has("teams") or name != "Teams"]
 
     def get_inlines(self, request, obj):
         return [QuestionInline] if obj else []  # questions come after the first save
@@ -113,7 +112,9 @@ class EventAdmin(admin.ModelAdmin):
             while Event.objects.filter(slug=slug).exclude(pk=obj.pk).exists():
                 slug, n = f"{base}-{n}", n + 1
             obj.slug = slug
-        if not obj.is_hackathon:
+        if "kind" in form.changed_data:
+            obj.blocks = obj.kind.blocks
+        if not obj.has("judges"):
             obj.show_jury_to_students = False
         super().save_model(request, obj, form, change)
 
@@ -156,7 +157,7 @@ class EventAdmin(admin.ModelAdmin):
             return "-"
         links = [
             ("Event page", reverse("event_detail", args=[obj.slug])),
-            *([] if obj.is_hackathon else [("Door", reverse("door", args=[obj.slug])), ("Counts", reverse("door_counts", args=[obj.slug]))]),
+            *([("Door", reverse("door", args=[obj.slug])), ("Counts", reverse("door_counts", args=[obj.slug]))] if obj.has_one_list else []),
             ("Who does what", reverse("event_people", args=[obj.slug])),
             ("Report", reverse("event_report", args=[obj.slug])),
         ]

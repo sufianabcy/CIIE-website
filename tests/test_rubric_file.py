@@ -92,7 +92,7 @@ def test_download_then_import_gives_the_same_rubric(client, hack, admin_user, ma
     assert response.status_code == 200 and response["Content-Disposition"].endswith('-rubric.json"')
     downloaded = json.loads(response.content)
     assert downloaded == sample()  # the file that was imported comes back the same
-    other = make_event(title="Second Hack", kind=Event.Kind.HACKATHON)
+    other = make_event(title="Second Hack", kind="hackathon")
     import_sample(other, downloaded)
     assert rubric_file.export_rubric(other) == downloaded
 

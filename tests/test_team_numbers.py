@@ -67,7 +67,7 @@ def sheet_file(rows=None, merge_numbers=True, blank_rows=1000):
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="Number Hack", kind=Event.Kind.HACKATHON, team_size_min=1, team_size_max=4)
+    return make_event(title="Number Hack", kind="hackathon", team_size_min=1, team_size_max=4)
 
 
 def start(client, event, file):
@@ -243,7 +243,7 @@ def test_team_numbers_are_unique_per_hackathon_and_cleaned(hack, make_event):
     assert Team.objects.get(event=hack, name="One").number == "7"
     with pytest.raises(IntegrityError), transaction.atomic():
         Team.objects.create(event=hack, name="Two", number="7")
-    other = make_event(title="Other Hack", kind=Event.Kind.HACKATHON)
+    other = make_event(title="Other Hack", kind="hackathon")
     Team.objects.create(event=other, name="One", number="7")  # another hackathon: fine
     Team.objects.create(event=hack, name="Three")
     Team.objects.create(event=hack, name="Four")  # blank numbers don't clash

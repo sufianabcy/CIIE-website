@@ -24,7 +24,7 @@ FACULTY = {"full_name": "Dr. Kavya", "kind": "faculty", "email": "kavya@gmail.co
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="One Hack", kind=Event.Kind.HACKATHON, team_size_min=1, team_size_max=3)
+    return make_event(title="One Hack", kind="hackathon", team_size_min=1, team_size_max=3)
 
 
 # --- The ways a student is added: with a KL ID, an email or both ---------------------------------
@@ -117,7 +117,7 @@ def test_the_team_form_never_names_the_people_behind_an_id_or_email(client, hack
     taken = Team.objects.create(event=hack, name="Comet")
     TeamMember.objects.create(team=taken, registration=register(event=hack, person=mia)[0], is_leader=True)
     page = client.post(url, {**two_people, "team-m2_email": ""}).content.decode()
-    assert "This person is already in a team for this hackathon." in page
+    assert "This person is already in a team for this event." in page
     assert "Mia" not in page and "Ravi" not in page and "2300054321" not in page
 
 
@@ -147,7 +147,7 @@ def test_the_faculty_form_and_the_quick_box_use_the_faculty_member_already_here(
     assert "Dr. Kavya was already on the portal" in page and hack.jobs.judges().get().person == kavya
     # The quick add box takes one email or ID.
     typed = client.post(reverse("hackathon_add_faculty", args=[hack.slug]), {"who": employee_id or email}, follow=True).content.decode()
-    assert "Dr. Kavya is already on this hackathon&#x27;s faculty." in typed
+    assert "Dr. Kavya is already on this event&#x27;s faculty." in typed
     assert Person.objects.count() == before
     kavya.refresh_from_db()
     assert (kavya.full_name, kavya.email, kavya.employee_id) == ("Dr. Kavya", "kavya@gmail.com", "KLF100")
@@ -189,7 +189,7 @@ def test_adding_someone_already_in_this_hackathon_opens_their_page_and_changes_n
                            {"d-f_name": "Asha Rao", "d-f_student_id": ID, "d-f_email": "", "t-team": ""}, follow=True)
     page = response.content.decode()
     assert response.redirect_chain[-1][0] == reverse("hackathon_manage_student_edit", args=[hack.slug, registration.pk])
-    assert "Asha Rao is already in this hackathon, so nobody was added. These are their details." in page
+    assert "Asha Rao is already in this event, so nobody was added. These are their details." in page
     assert team.members.get().registration == registration  # still in their team
     response = client.post(reverse("hackathon_manage_faculty_add", args=[hack.slug]),
                            {"d-f_name": "Dr. Kavya", "d-f_employee_id": "KLF100", "d-f_email": "kavya@gmail.com"}, follow=True)

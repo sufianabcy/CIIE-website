@@ -31,7 +31,7 @@ def rows(content, name):
 @pytest.fixture
 def marked(make_event, admin_user):
     """Two numbered teams in L502, judged in all three rounds by two evaluators; every marksheet submitted."""
-    event = make_event(title="Final Marks Hack", kind=Event.Kind.HACKATHON)
+    event = make_event(title="Final Marks Hack", kind="hackathon")
     rubric_file.apply(event, rubric_file.parse(SAMPLE.read_text()))
     Round.objects.filter(event=event).update(opens_at=timezone.now() - timedelta(hours=1))
     room = Room.objects.create(event=event, name="L502")

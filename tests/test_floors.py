@@ -36,7 +36,7 @@ def text_of_xlsx(content):
 @pytest.fixture
 def hack(make_event, make_person):
     """8 teams, 4 faculty, one open round with a rubric."""
-    event = make_event(title="Floor Hack", kind=Event.Kind.HACKATHON)
+    event = make_event(title="Floor Hack", kind="hackathon")
     now = timezone.now()
     r1 = Round.objects.create(event=event, name="Round 1", position=1, opens_at=now - timedelta(hours=1), closes_at=now + timedelta(hours=3))
     Criterion.objects.create(round=r1, label="Idea", max_marks=10)
@@ -213,7 +213,7 @@ def test_volunteer_switches_and_other_hackathons(client, judged, make_event):
     change_job(v, switches={"see_floors": False})
     assert client.get(reverse("hackathon_floors", args=[event.slug])).status_code == 403
     assert client.get(reverse("hackathon_floors_export", args=[event.slug])).status_code == 403
-    other = make_event(kind=Event.Kind.HACKATHON)
+    other = make_event(kind="hackathon")
     change_job(v, switches={"see_floors": True})
     assert client.get(reverse("hackathon_floors", args=[other.slug])).status_code == 403
     assert b"Floor Hack" in client.get(reverse("my_events")).content

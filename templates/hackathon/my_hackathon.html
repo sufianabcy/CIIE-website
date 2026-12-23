@@ -54,7 +54,7 @@
           {% for n in mate_slots %}
           <div class="mb-2"><label class="form-label" for="mate-{{ n }}">Teammate {{ n }} KL ID{% if n >= low %} (optional){% endif %}</label><input id="mate-{{ n }}" name="mate_{{ n }}" class="form-control" inputmode="numeric" maxlength="20" value="{% for v in form_ids %}{% if forloop.counter == n %}{{ v }}{% endif %}{% endfor %}"></div>
           {% endfor %}
-          <p class="caption-2 text-secondary">Teams have {{ low }} to {{ high }} members including you. Teammates must be registered for this hackathon and not in a team. You'll be the leader and can change members until teams are locked.</p>
+          <p class="caption-2 text-secondary">Teams have {{ low }} to {{ high }} members including you. Teammates must be registered for this event and not in a team. You'll be the leader and can change members until teams are locked.</p>
           <button class="btn btn-primary" type="submit">{% include "ui/icon.html" with name="users" %}Create team</button>
         </form>
         {% endif %}

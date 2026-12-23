@@ -7,7 +7,7 @@
   <div>
     <span class="eyebrow">Email participants</span>
     <h1 class="heading-3">Send sign-in invites</h1>
-    <p>Each registered student gets an email: they can sign in with their KL email to see {% if event.is_hackathon %}their team, room, mentor and timings, whether their marks are submitted, and their marks once released{% else %}their registration{% endif %}.</p>
+    <p>Each registered student gets an email: they can sign in with their KL email to see {% if "teams" in event.blocks %}their team{% if "rooms" in event.blocks %}, room{% endif %} and timings, whether their marks are submitted, and their marks once released{% else %}their registration{% endif %}.</p>
   </div>
 </header>
 
@@ -21,11 +21,10 @@
 <section class="panel mb-4">
   <h2 class="panel-title">Before you send</h2>
   <ul class="mb-0">
-    {% if event.is_hackathon %}
-    <li>{% if counts.no_team %}<span class="text-danger">{{ counts.no_team }} student{{ counts.no_team|pluralize }} without a team.</span>{% else %}Every student is in a team.{% endif %}</li>
-    <li>{% if counts.no_room %}<span class="text-danger">{{ counts.no_room }} in teams without a room.</span>{% else %}Every team has a room.{% endif %}</li>
-    <li>{% if counts.no_mentor %}{{ counts.no_mentor }} in teams without a mentor.{% else %}Every team has a mentor.{% endif %}</li>
-    <li>{% if allocated %}Faculty are allocated.{% else %}<span class="text-danger">No faculty allocated yet.</span>{% endif %}</li>
+    {% if "teams" in event.blocks %}<li>{% if counts.no_team %}<span class="text-danger">{{ counts.no_team }} student{{ counts.no_team|pluralize }} without a team.</span>{% else %}Every student is in a team.{% endif %}</li>{% endif %}
+    {% if "rooms" in event.blocks %}<li>{% if counts.no_room %}<span class="text-danger">{{ counts.no_room }} in teams without a room.</span>{% else %}Every team has a room.{% endif %}</li>{% endif %}
+    {% if "mentors" in event.blocks %}<li>{% if counts.no_mentor %}{{ counts.no_mentor }} in teams without a mentor.{% else %}Every team has a mentor.{% endif %}</li>{% endif %}
+    {% if "judges" in event.blocks %}<li>{% if allocated %}Faculty are allocated.{% else %}<span class="text-danger">No faculty allocated yet.</span>{% endif %}</li>
     <li>{% if rounds_set %}Round times are set.{% else %}<span class="text-danger">No round times set yet.</span>{% endif %}</li>
     {% endif %}
     {% if counts.no_email %}<li class="text-danger">{{ counts.no_email }} with no email, so they can't be invited.</li>{% endif %}

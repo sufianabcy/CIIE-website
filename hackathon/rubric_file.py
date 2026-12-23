@@ -343,11 +343,11 @@ def plan(event, spec) -> dict:
                      "weight": weights[i] if weights is not None else None, "position": i + 1})
     if len(existing) > len(spec["rounds"]):
         extra = ", ".join(r.name for r in existing[len(spec["rounds"]):])
-        warnings.append(f"This hackathon has {len(existing)} rounds and the file has {len(spec['rounds'])}. "
+        warnings.append(f"This event has {len(existing)} rounds and the file has {len(spec['rounds'])}. "
                         f"Left as they are: {extra}. Check the round weights afterwards.")
     settings_row = rubric.settings_for(event)
     if any(r.criteria.all() for r in existing) or settings_row.guidance or settings_row.red_flags:
-        warnings.append("This hackathon already has rubric content. Importing replaces the criteria, descriptors, advance rules "
+        warnings.append("This event already has rubric content. Importing replaces the criteria, descriptors, advance rules "
                         "and prompts of the rounds in the file, and the bands, red flags, recommendations, self-score, weights "
                         "and guidance. Round times stay as they are.")
     return {"rounds": rows, "locked": locked, "warnings": warnings}

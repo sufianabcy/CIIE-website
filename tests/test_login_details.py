@@ -18,7 +18,7 @@ PASSWORD = "Correct-Horse-Battery-9"
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="Login Hack", kind=Event.Kind.HACKATHON)
+    return make_event(title="Login Hack", kind="hackathon")
 
 
 def faculty(event, name, **kw):

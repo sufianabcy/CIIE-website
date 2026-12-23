@@ -182,7 +182,7 @@ def test_portal_forms_turn_clashes_into_form_errors(client, admin_user, make_per
     from hackathon.models import Room, Team
     from registrations.services import register
 
-    event = make_event(kind=Event.Kind.HACKATHON)
+    event = make_event(kind="hackathon")
     client.force_login(admin_user)
     slug = event.slug
     make_person(email="taken@example.com", student_id="2300099999", employee_id="KLF77")
@@ -205,7 +205,7 @@ def test_portal_forms_turn_clashes_into_form_errors(client, admin_user, make_per
     # Rooms and teams with names already used (in other capitals).
     Room.objects.create(event=event, name="R206")
     page = client.post(reverse("hackathon_manage_room_add", args=[slug]), {"name": "r206"})
-    assert b"There is already a room R206 in this hackathon." in page.content
+    assert b"There is already a room R206 in this event." in page.content
     Team.objects.create(event=event, name="Rocket")
     page = client.post(reverse("hackathon_manage_team_add", args=[slug]), {"name": "ROCKET", "project_title": "", "project_description": "", "room": "", "mentor": "", "mentor_name": ""})
     assert b"Another team already has this name." in page.content

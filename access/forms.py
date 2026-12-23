@@ -53,7 +53,7 @@ class JobForm(forms.Form):
         """parts: the ones to show switched on, when it isn't the ones they have."""
         super().__init__(*args, **kwargs)
         self.row = row
-        if row.job == Job.VOLUNTEER and row.event.is_hackathon:
+        if row.job == Job.VOLUNTEER and row.event.has("rooms"):
             self.fields["rooms"] = forms.ModelMultipleChoiceField(
                 label="Rooms they look after", queryset=row.event.rooms.all(), initial=row.rooms.all(), required=False,
                 widget=forms.CheckboxSelectMultiple, help_text="They see only these rooms, and take attendance only there.")

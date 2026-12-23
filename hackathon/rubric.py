@@ -121,7 +121,7 @@ def previous_round(round_):
 
 
 def eliminating(event) -> bool:
-    """Whether teams are eliminated between rounds at this hackathon (off: every team goes through every round)."""
+    """Whether teams are eliminated between rounds at this event (off: every team goes through every round)."""
     return settings_for(event).eliminate_teams
 
 
@@ -162,7 +162,7 @@ def outcome(round_, team):
 
 
 def copy_rubric(source_event, target_event):
-    """Copy rounds (matched by order), their criteria and the rubric settings from another hackathon."""
+    """Copy rounds (matched by order), their criteria and the rubric settings from another event."""
     from .models import Criterion
 
     made = 0

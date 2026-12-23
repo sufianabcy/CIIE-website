@@ -34,11 +34,11 @@
       </div>
       <dl class="run-nums">
         <div><dt>Registered</dt><dd>{{ e.registered }}</dd></div>
-        {% if not e.is_hackathon %}<div><dt>Checked in</dt><dd>{{ e.checked_in }}</dd></div>{% endif %}
+        {% if e.has_one_list %}<div><dt>Checked in</dt><dd>{{ e.checked_in }}</dd></div>{% endif %}
       </dl>
     </div>
     <div class="run-links">
-      {% if not e.is_hackathon %}
+      {% if e.has_one_list %}
       <div>
         <div class="run-k">On the day</div>
         <div class="link-row">
@@ -66,11 +66,11 @@
         <div class="run-k">Excel files</div>
         <div class="link-row">
           <a href="{% url 'event_export' e.slug 'registrations' %}">{% include "ui/icon.html" with name="download" %}Registrations</a>
-          {% if not e.is_hackathon %}<a href="{% url 'event_export' e.slug 'attendance' %}">{% include "ui/icon.html" with name="download" %}Attendance</a>{% endif %}
+          {% if e.has_one_list %}<a href="{% url 'event_export' e.slug 'attendance' %}">{% include "ui/icon.html" with name="download" %}Attendance</a>{% endif %}
           <a href="{% url 'event_export' e.slug 'results' %}">{% include "ui/icon.html" with name="download" %}Results</a>
-          {% if e.is_hackathon %}<a href="{% url 'event_export' e.slug 'teams' %}">{% include "ui/icon.html" with name="download" %}Teams</a>
+          {% if "teams" in e.blocks %}<a href="{% url 'event_export' e.slug 'teams' %}">{% include "ui/icon.html" with name="download" %}Teams</a>
           {% if e.can.see_marks %}<a href="{% url 'event_export' e.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Marks</a>{% endif %}{% endif %}
-          {% if not e.is_hackathon %}<a href="{% url 'event_export' e.slug 'attendance-handoff' %}">{% include "ui/icon.html" with name="download" %}Hand-off</a>{% endif %}
+          {% if e.has_one_list %}<a href="{% url 'event_export' e.slug 'attendance-handoff' %}">{% include "ui/icon.html" with name="download" %}Hand-off</a>{% endif %}
         </div>
       </div>
       {% endif %}

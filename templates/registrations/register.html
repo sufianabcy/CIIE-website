@@ -72,7 +72,7 @@
         {% endfor %}
       {% endif %}
       <button class="btn btn-primary btn-lg w-100" type="submit">{% if team_form %}Register my team{% else %}Register for free{% endif %}</button>
-      <p class="small text-secondary text-center mt-3 mb-0">You'll get your pass right away, and a copy by email. You can cancel any time before the event starts.</p>
+      <p class="small text-secondary text-center mt-3 mb-0">{% if "teams" in event.blocks %}Your team shows on My events right away.{% else %}{% if "pass" in event.blocks %}You'll get your pass right away, and a copy by email. {% endif %}You can cancel any time before the event starts.{% endif %}</p>
     </form>
   {% endif %}
 </div>

@@ -50,7 +50,7 @@ def run_import(client, event, kind, file, **extra):
 
 @pytest.fixture
 def event(make_event):
-    return make_event(title="Flow Hack", kind=Event.Kind.HACKATHON, team_size_min=1, team_size_max=4)
+    return make_event(title="Flow Hack", kind="hackathon", team_size_min=1, team_size_max=4)
 
 
 def emailed_passwords(capture, client, url, data):
@@ -277,7 +277,7 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
     assert client.post(reverse("hackathon_mark", args=[theirs.pk]), marks_post(theirs, ["1", "1"])).status_code == 404
     assert not Score.objects.filter(assignment=theirs).exists()
     # Another hackathon: nothing.
-    other = make_event(title="Other Hack", kind=Event.Kind.HACKATHON)
+    other = make_event(title="Other Hack", kind="hackathon")
     assert client.get(reverse("hackathon_judge_event", args=[other.slug])).status_code == 404
     # A round that isn't open: the marksheet is read-only and the server refuses marks.
     Round.objects.filter(pk=round2.pk).update(opens_at=timezone.now() + timedelta(days=1))

@@ -108,12 +108,13 @@ def cancel(registration: Registration, *, by) -> None:
 
 
 def send_confirmation(registration: Registration) -> None:
-    person = registration.person
-    if not person.email:
+    """Nobody needs an email about an event with neither a pass nor a team: their place shows on My events."""
+    person, event = registration.person, registration.event
+    if not person.email or not (event.has("pass") or event.has("teams")):
         return
     context = {
         "registration": registration,
-        "event": registration.event,
+        "event": event,
         "person": person,
         "pass_url": settings.SITE_URL + registration.get_pass_url(),
         "home_url": settings.SITE_URL + registration.get_home_url(),
@@ -121,11 +122,11 @@ def send_confirmation(registration: Registration) -> None:
         "club_name": settings.CLUB_NAME,
         "contact_email": settings.CLUB_CONTACT_EMAIL,
     }
-    template = "hackathon_confirmation" if registration.event.is_hackathon else "registration_confirmation"
+    template = "team_confirmation" if event.has("teams") else "registration_confirmation"
     Registration.objects.filter(pk=registration.pk).update(added_email_at=timezone.now())
     enqueue_email(
         to=person.email,
-        subject=f"[{settings.CLUB_NAME}] You're registered: {registration.event.title}",
+        subject=f"[{settings.CLUB_NAME}] You're registered: {event.title}",
         text=render_to_string(f"email/{template}.txt", context),
         html=render_to_string(f"email/{template}.html", context),
         kind=OutboxEmail.Kind.CONFIRMATION,

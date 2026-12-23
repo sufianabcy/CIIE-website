@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 
 from events.models import Event
@@ -28,9 +29,12 @@ def events_where(person, action: str = RUN_EVENT):
     return Event.objects.filter(pk__in=person.jobs.current().filter(allowed).values("event"))
 
 
-def event_for(person, slug: str, action: str = RUN_EVENT, kind: str = "") -> Event:
-    """The event at this address, for a page that needs this right there. Refuses the page when they don't have it."""
-    event = get_object_or_404(Event, slug=slug, **({"kind": kind} if kind else {}))
+def event_for(person, slug: str, action: str = RUN_EVENT, block: str = "") -> Event:
+    """The event at this address, for a page that needs this right there, and maybe one of an event's blocks. Refuses the
+    page when they don't have it."""
+    event = get_object_or_404(Event, slug=slug)
+    if block and not event.has(block):
+        raise Http404
     must(person, action, event)
     return event
 

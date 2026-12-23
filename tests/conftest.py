@@ -54,9 +54,12 @@ def organiser(make_person):
 
 @pytest.fixture
 def make_event(db):
-    def make(**kwargs):
+    """An event with a pass for everyone. kind="hackathon" (or "session", "ideathon", "pitching") makes one of another kind."""
+
+    def make(*, kind="normal", **kwargs):
         now = timezone.now()
         defaults = {
+            "kind_id": kind,
             "title": "Pitch Day",
             "slug": f"pitch-day-{Event.objects.count() + 1}",
             "starts_at": now + timedelta(days=3),

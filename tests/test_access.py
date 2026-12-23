@@ -25,7 +25,7 @@ Job = EventJob.Job
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="Hack", slug="hack", kind=Event.Kind.HACKATHON)
+    return make_event(title="Hack", slug="hack", kind="hackathon")
 
 
 @pytest.fixture
@@ -122,7 +122,7 @@ def test_a_volunteers_job_ends_a_few_hours_after_the_event(make_person, make_eve
     person, now = make_person(), timezone.now()
     just_over = make_event(starts_at=now - timedelta(hours=8), ends_at=now - timedelta(hours=5))
     long_over = make_event(starts_at=now - timedelta(hours=12), ends_at=now - timedelta(hours=7))
-    hackathon = make_event(starts_at=now - timedelta(days=3), ends_at=now - timedelta(days=2), kind=Event.Kind.HACKATHON)
+    hackathon = make_event(starts_at=now - timedelta(days=3), ends_at=now - timedelta(days=2), kind="hackathon")
     for event in (just_over, long_over, hackathon):
         give_job(event, person, Job.VOLUNTEER)
     assert [can(person, "take_attendance", event) for event in (just_over, long_over, hackathon)] == [True, False, True]
@@ -180,13 +180,13 @@ def test_a_page_for_organisers_is_refused_to_others(make_person, hack, make_even
     person = make_person()
     give_job(hack, person, Job.ORGANISER)
     assert event_for(person, "hack", "edit_teams") == hack
-    assert event_for(person, "hack", kind=Event.Kind.HACKATHON) == hack
+    assert event_for(person, "hack", block="rooms") == hack
     with pytest.raises(PermissionDenied):
         event_for(make_person(), "hack")
     with pytest.raises(Http404):
         event_for(person, "nothing-here")
     with pytest.raises(Http404):
-        event_for(person, "hack", kind=Event.Kind.NORMAL)
+        event_for(person, "hack", block="pass")
 
 
 # --- The admin's pages of an event ----------------------------------------------------------------
@@ -294,10 +294,14 @@ def test_the_history_keeps_every_change_and_the_removal(make_person, hack):
     assert history == ["insert", "update", "delete"]
 
 
-def test_parts_that_need_teams_are_left_out_at_other_events(hack, make_event):
+def test_a_job_has_the_parts_that_mean_something_at_the_event(hack, make_event):
+    talk, session, ideathon = make_event(), make_event(kind="session"), make_event(kind="ideathon")
     assert list(parts_of(Job.ORGANISER, hack)) == list(ORGANISER_PARTS)
-    assert list(parts_of(Job.ORGANISER, make_event())) == ["edit_event", "give_jobs", "download", "take_attendance"]
-    assert list(parts_of(Job.VOLUNTEER, make_event())) == ["take_attendance"]
+    assert list(parts_of(Job.ORGANISER, talk)) == ["edit_event", "give_jobs", "edit_teams", "download", "take_attendance"]
+    assert set(parts_of(Job.ORGANISER, session)) - set(parts_of(Job.ORGANISER, talk)) == {"import"}  # an Excel sheet with names
+    assert set(ORGANISER_PARTS) - set(parts_of(Job.ORGANISER, ideathon)) == {"see_floors"}  # it has no rooms
+    for event in (talk, session, ideathon):
+        assert list(parts_of(Job.VOLUNTEER, event)) == ["take_attendance"]
     assert parts_of(Job.JUDGE, hack) == {}
 
 

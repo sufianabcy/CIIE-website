@@ -21,12 +21,13 @@ from openpyxl import Workbook
 from access.models import EventJob
 from access.parts import RUN_EVENT
 from access.rules import Rights, can, must
+from access.selectors import event_for
 from events.exports import _local, _sheet
 from events.models import Event
 
 from . import rooms as room_tools
 from .models import Assignment, Attendance, Room, Round, Team
-from .selectors import hackathon_for, open_sessions, volunteer_rooms
+from .selectors import open_sessions, volunteer_rooms
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -70,7 +71,7 @@ class RandomForm(forms.Form):
 @login_required
 @require_POST
 def random_allocate(request, slug):
-    event = hackathon_for(request, slug, "edit_allocations")
+    event = event_for(request.user, slug, "edit_allocations", "judges")
     form = RandomForm(request.POST, event=event)
     if not form.is_valid():
         messages.error(request, "Choose a round and how many faculty per team.")
@@ -104,7 +105,7 @@ def random_allocate(request, slug):
 @login_required
 def rooms_plan(request, slug):
     """Preview the automatic room assignment for a round; save only on confirm. Also move whole groups."""
-    event = hackathon_for(request, slug)
+    event = event_for(request.user, slug, block="rooms")
     round_ = _round(request, event)
     can_edit = can(request.user, "edit_teams", event)
     if request.method == "POST":
@@ -182,7 +183,7 @@ def _floor_context(request, event):
 @never_cache
 @login_required
 def by_floor(request, slug):
-    event = hackathon_for(request, slug, "see_floors")
+    event = event_for(request.user, slug, "see_floors", "rooms")
     ctx = _floor_context(request, event)
     template = "hackathon/floors_print.html" if request.GET.get("print") else "hackathon/floors.html"
     return render(request, template, ctx)
@@ -190,7 +191,7 @@ def by_floor(request, slug):
 
 @login_required
 def by_floor_export(request, slug):
-    event = hackathon_for(request, slug, "see_floors")
+    event = event_for(request.user, slug, "see_floors", "rooms")
     ctx = _floor_context(request, event)
     wb = Workbook()
     rows = []
@@ -218,7 +219,7 @@ def by_floor_export(request, slug):
 @login_required
 @require_POST
 def attendance_mark(request, slug):
-    event = get_object_or_404(Event, slug=slug, kind=Event.Kind.HACKATHON)
+    event = get_object_or_404(Event.objects.with_block("rooms"), slug=slug)
     round_ = get_object_or_404(Round, pk=request.POST.get("round"), event=event)
     present = request.POST.get("present") == "1"
     if request.POST.get("team"):
@@ -235,7 +236,7 @@ def attendance_mark(request, slug):
 @login_required
 @require_POST
 def attendance_undo(request, slug, pk):
-    event = get_object_or_404(Event, slug=slug, kind=Event.Kind.HACKATHON)
+    event = get_object_or_404(Event.objects.with_block("rooms"), slug=slug)
     mark = get_object_or_404(Attendance, pk=pk, round__event=event)
     must(request.user, "take_attendance" if mark.team_id else "judge_attendance", event)
     if not _may_mark(request.user, event, mark.round, team=mark.team, faculty=mark.faculty):
@@ -251,7 +252,7 @@ def attendance_undo(request, slug, pk):
 
 @login_required
 def attendance_export(request, slug):
-    event = get_object_or_404(Event, slug=slug, kind=Event.Kind.HACKATHON)
+    event = get_object_or_404(Event.objects.with_block("rooms"), slug=slug)
     rights = Rights(request.user, event)
     if not (rights.can("take_attendance") or rights.can("judge_attendance") or rights.can("download")):
         raise PermissionDenied
@@ -289,7 +290,7 @@ def attendance_export(request, slug):
 @login_required
 def volunteer_today(request, slug):
     """A volunteer's start page: straight to their tools, floor filter first."""
-    event = get_object_or_404(Event, slug=slug, kind=Event.Kind.HACKATHON)
+    event = get_object_or_404(Event.objects.with_block("rooms"), slug=slug)
     rights = Rights(request.user, event)
     if not rights.is_admin and EventJob.Job.VOLUNTEER not in rights.jobs:
         raise PermissionDenied

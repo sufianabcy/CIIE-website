@@ -1,4 +1,4 @@
-"""The four named Excel files. Each one says it is a copy, not the record."""
+"""The Excel files of an event. Each one says it is a copy, not the record."""
 
 from io import BytesIO
 
@@ -72,8 +72,8 @@ def _about(wb, event, kind, user):
 
 
 def id_label(event) -> str:
-    """Hackathons have no passes; the same unique code is shown as a registration ID."""
-    return "Registration ID" if event.is_hackathon else "Pass code"
+    """The unique code of a place at the event. Where nobody has a pass, it is only a number to tell people apart."""
+    return "Pass code" if event.has("pass") else "Registration ID"
 
 
 def _person_columns(p):
@@ -101,7 +101,8 @@ def registrations_workbook(event, wb):
 
 
 def attendance_workbook(event, wb):
-    headers = PERSON_HEADERS + ["How", "Gate", "Checked in at", "Checked in by", "Recorded at", "Pass code"]
+    code = id_label(event)
+    headers = PERSON_HEADERS + ["How", "Gate", "Checked in at", "Checked in by", "Recorded at", code]
     checkins = CheckIn.objects.filter(event=event).select_related("registration__person", "checked_in_by", "undone_by")
     rows = []
     undone = []
@@ -113,8 +114,8 @@ def attendance_workbook(event, wb):
             undone.append(base + [_local(c.undone_at), _who(c.undone_by), c.undo_reason])
         else:
             rows.append(base)
-    _sheet(wb, "Attendance", headers, rows, text_columns=["Phone", "KL ID", "Pass code"])
-    _sheet(wb, "Undone check-ins", headers + ["Undone at", "Undone by", "Reason"], undone, text_columns=["Phone", "KL ID", "Pass code"])
+    _sheet(wb, "Attendance", headers, rows, text_columns=["Phone", "KL ID", code])
+    _sheet(wb, "Undone check-ins", headers + ["Undone at", "Undone by", "Reason"], undone, text_columns=["Phone", "KL ID", code])
 
 
 def results_workbook(event, wb):
@@ -176,8 +177,13 @@ EXPORTS = {
 }
 
 
-HACKATHON_EXPORTS = {"teams", "allocations", "marks"}
-DOOR_EXPORTS = {"attendance", "attendance-handoff"}  # no door check-in at hackathons
+NEEDS = {"teams": "teams", "allocations": "judges", "marks": "judges", "results": "winners"}  # {file: the block it is about}
+ONE_LIST = {"attendance", "attendance-handoff"}  # with rooms, attendance is taken room by room and has files of its own
+
+
+def exports_of(event) -> list[str]:
+    """The names of the Excel files that this event can have."""
+    return [name for name in EXPORTS if (name not in NEEDS or event.has(NEEDS[name])) and (name not in ONE_LIST or event.has_one_list)]
 
 
 def build_export(event: Event, kind: str, user) -> tuple[str, bytes]:
@@ -197,11 +203,7 @@ def export(request, slug, kind):
     event = event_for(request.user, slug, "download")
     if kind == "marks":
         must(request.user, "see_marks", event)
-    if kind in HACKATHON_EXPORTS and not event.is_hackathon:
-        raise Http404
-    if kind in DOOR_EXPORTS and event.is_hackathon:
-        raise Http404
-    if kind not in EXPORTS:
+    if kind not in exports_of(event):
         raise Http404
     filename, content = build_export(event, kind, request.user)
     response = HttpResponse(

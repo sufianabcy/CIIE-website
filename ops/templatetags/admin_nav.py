@@ -69,9 +69,9 @@ def _counts(user):
 
 def _hackathon_items(user, path, home, waiting):
     from access.selectors import events_where
-    from events.models import Event
+    from events.models import EventKind
 
-    group = admin_home._hackathon_group(user, events_where(user).filter(kind=Event.Kind.HACKATHON).order_by("-starts_at"))
+    group = admin_home._hackathon_group(user, events_where(user).filter(kind=EventKind.HACKATHON).order_by("-starts_at"))
     if not group:
         return None
     try:

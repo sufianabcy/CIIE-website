@@ -13,7 +13,7 @@ SHEET = [
 
 
 def test_faculty_sheet_as_is_with_one_department_for_everyone(client, make_event, admin_user, make_person):
-    hack = make_event(kind=Event.Kind.HACKATHON)
+    hack = make_event(kind="hackathon")
     existing = make_person(email="old@example.com", full_name="Dr. Old Name", employee_id="1002", kind="faculty")
     client.force_login(admin_user)
     url = upload(client, hack, "faculty", xlsx(SHEET))

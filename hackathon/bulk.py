@@ -263,7 +263,7 @@ def clear_counts(event) -> dict:
 
 @transaction.atomic
 def clear_students_and_teams(event) -> dict:
-    """Delete every team and every student of this hackathon, with their marks, judging allocations, attendance,
+    """Delete every team and every student of this event, with their marks, judging allocations, attendance,
     check-ins and results. Everyone with a job here, the rooms, the rounds and the rubric stay. A student's account is
     deleted only when nothing else uses it (no other event, no job anywhere, not an admin)."""
     from checkin.models import CheckIn, ScanLog
@@ -307,7 +307,7 @@ def clear_students_and_teams(event) -> dict:
 
 
 def allocation_counts(event) -> dict:
-    """Judging allocations of this hackathon, split by whether the judge has already entered marks."""
+    """Judging allocations of this event, split by whether the judge has already entered marks."""
     all_ = Assignment.objects.filter(round__event=event)
     marked = all_.filter(scores__isnull=False).distinct().count()
     return {"total": all_.count(), "marked": marked, "unmarked": all_.count() - marked}

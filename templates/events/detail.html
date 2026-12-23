@@ -51,7 +51,7 @@
       <div class="t-top">
         {% if registration and registration.is_confirmed %}
           <span class="pass-status">{% include "ui/icon.html" with name="check-circle" %}You're registered</span>
-          <p class="text-secondary mt-3 mb-0">{% if event.is_hackathon %}Your team, room and timings are on your hackathon page.{% else %}Your pass is ready. Show its QR at the door.{% endif %}</p>
+          <p class="text-secondary mt-3 mb-0">{% if "rooms" in event.blocks %}Your team, room and timings are on your own page.{% elif "teams" in event.blocks %}Your team and the timings are on your own page.{% elif "pass" in event.blocks %}Your pass is ready. Show its QR at the door.{% else %}You have a place. There is nothing to bring or to show.{% endif %}</p>
         {% else %}
           <div class="eyebrow mb-1">Entry</div>
           <div class="price">Free</div>
@@ -62,8 +62,9 @@
       <div class="t-perf" aria-hidden="true"></div>
       <div class="t-bottom">
         {% if registration and registration.is_confirmed %}
-          {% if event.is_hackathon %}<a class="btn btn-primary btn-lg w-100" href="{% url 'my_hackathon' event.slug %}">{% include "ui/icon.html" with name="users" %}My hackathon</a>
-          {% else %}<a class="btn btn-primary btn-lg w-100" href="{{ registration.get_pass_url }}">{% include "ui/icon.html" with name="qr" %}Show my pass</a>{% endif %}
+          {% if "teams" in event.blocks or "pass" in event.blocks %}{% include "registrations/_home_button.html" with look="btn-primary btn-lg w-100" %}
+          {% elif registration.can_be_cancelled %}<form method="post" action="{% url 'cancel_registration' registration.pass_code %}" onsubmit="return confirm('Cancel your place at {{ event.title|escapejs }}?');">{% csrf_token %}<button class="btn btn-quiet w-100" type="submit">Cancel my place</button></form>
+          {% else %}<p class="mb-0 body-5">{{ event.starts_at|date:"D j M, g:i A" }}{% if event.venue %}, {{ event.venue }}{% endif %}</p>{% endif %}
         {% elif open_now %}
           <a class="btn btn-primary btn-lg w-100 btn-arrow" href="{% url 'register' event.slug %}">Register for free {% include "ui/icon.html" with name="arrow-right" %}</a>
           <p class="small text-secondary text-center mt-2 mb-0">Takes about a minute.{% if not user.is_authenticated %} You'll sign in, or register, first.{% endif %}</p>
@@ -76,8 +77,8 @@
       <div class="coord-box">
         <div class="eyebrow mb-2">For organisers</div>
         <div class="link-row">
-          {% if event.is_hackathon %}<a href="{% url 'hackathon_dashboard' event.slug %}">{% include "ui/icon.html" with name="gavel" %}Hackathon</a>
-          {% else %}{% if can.take_attendance %}<a href="{% url 'door' event.slug %}">{% include "ui/icon.html" with name="scan" %}Door</a>{% endif %}
+          {% if event.is_hackathon %}<a href="{% url 'hackathon_dashboard' event.slug %}">{% include "ui/icon.html" with name="gavel" %}Hackathon</a>{% endif %}
+          {% if event.has_one_list %}{% if can.take_attendance %}<a href="{% url 'door' event.slug %}">{% include "ui/icon.html" with name="scan" %}Door</a>{% endif %}
           <a href="{% url 'door_counts' event.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>{% endif %}
           <a href="{% url 'event_people' event.slug %}">{% include "ui/icon.html" with name="users" %}Who does what</a>
           {% if can.edit_event %}<a href="{% url 'event_report' event.slug %}">{% include "ui/icon.html" with name="clipboard" %}Report</a>
@@ -91,8 +92,7 @@
 {% if registration and registration.is_confirmed %}
   <div class="sticky-cta" data-sticky-cta="ticket">
     <div><strong>You're registered</strong><span>{{ event.starts_at|date:"D j M, g:i A" }}</span></div>
-    {% if event.is_hackathon %}<a class="btn btn-primary" href="{% url 'my_hackathon' event.slug %}">{% include "ui/icon.html" with name="users" %}My hackathon</a>
-    {% else %}<a class="btn btn-primary" href="{{ registration.get_pass_url }}">{% include "ui/icon.html" with name="qr" %}My pass</a>{% endif %}
+    {% if "teams" in event.blocks or "pass" in event.blocks %}{% include "registrations/_home_button.html" with look="btn-primary" %}{% endif %}
   </div>
 {% elif open_now %}
   <div class="sticky-cta" data-sticky-cta="ticket">

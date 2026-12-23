@@ -1,7 +1,7 @@
 """The Excel import steps: upload, match columns to fields, check every row, import the valid rows.
 
 Works the same for students, faculty, organisers, volunteers and allocations. The fields come from the
-hackathon's field definitions (hackathon.fields), so custom fields can be matched too.
+event's field definitions (hackathon.fields), so custom fields can be matched too.
 """
 
 import re
@@ -71,7 +71,7 @@ def targets(event, kind, user=None) -> list[Target]:
                                ("project_description", "Project description (problem statement)"), ("category", "Category"),
                                ("room", "Room"), ("mentor", "Mentor")):
                 out.append(Target(key, label, False, services.STUDENT_COLUMNS[key]))
-            for q in event.questions.filter(is_hidden=False):
+            for q in event.questions_asked():
                 out.append(Target(f"q:{q.key}", f"Question: {q.label}", False, [_k(q.label), _k(q.key)]))
     elif kind == "teams":
         from .models import FieldDefinition

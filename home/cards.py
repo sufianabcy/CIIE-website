@@ -46,7 +46,7 @@ def cards_for(person) -> list[Card]:
         if job.job == EventJob.Job.JUDGE:
             cards += _give_marks(job)
         elif job.job == EventJob.Job.VOLUNTEER:
-            cards += _look_after_rooms(job) if job.event.is_hackathon else _tick_names(job)
+            cards += _look_after_rooms(job) if job.event.has("rooms") else _tick_names(job)
         elif job.job == EventJob.Job.MENTOR:
             cards += _mentor_teams(job)
     return sorted(cards, key=lambda card: (not card.now, card.event.starts_at))
