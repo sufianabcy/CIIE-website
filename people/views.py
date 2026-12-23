@@ -19,9 +19,11 @@ from django.views.decorators.cache import never_cache
 
 from ops.models import SiteSettings
 
+from .finder import find_typed, listed_with, owner_of
 from .forms import ProfileForm, RegisterForm, SignInForm
 from .models import Person, is_kl_email, normalise_email
-from .staff import SignInRefused, check_password_signin, find_by_login
+from .services import CannotOpen, account_to_open, forget_unproved, has_own_password
+from .staff import SignInRefused, check_password_signin
 
 IN_APP_BROWSERS = ("Instagram", "FBAN", "FBAV", "WhatsApp", "Snapchat", "LinkedInApp", "Line/")
 WRONG_PASSWORDS_PER_HOUR = 300  # from one address, which a whole campus can share. One account locks after far fewer.
@@ -52,24 +54,6 @@ def signin_routes(request) -> dict:
     }
 
 
-def find_account(email: str) -> Person | None:
-    """The person who owns this email (a verified or unverified address of theirs, or their main email)."""
-    email = normalise_email(email)
-    address = EmailAddress.objects.filter(email__iexact=email).select_related("user").first()
-    if address:
-        return address.user
-    return Person.objects.filter(email__iexact=email).first()
-
-
-def account_exists(email: str) -> bool:
-    return find_account(email) is not None
-
-
-def has_own_password(person: Person) -> bool:
-    """They chose a password themselves (not a temporary one from the organisers)."""
-    return person.has_usable_password() and not person.must_change_password
-
-
 def _staff_landing(person) -> str:
     """The page someone works from: judging and helping, running events, or their own events."""
     if person.must_change_password:
@@ -97,13 +81,13 @@ def _after_signin(person, next_url: str):
 
 
 def _password_signin(request, form):
-    """Sign in with email or login ID and password. A response on success, else None (with a message)."""
+    """Sign in with any email or ID of theirs and a password. A response on success, else None (with a message)."""
     wrong_tries = f"wrong-passwords:{get_adapter(request).get_client_ip(request)}:{int(time.time() // 3600)}"
     if cache.get(wrong_tries, 0) >= WRONG_PASSWORDS_PER_HOUR:
         messages.error(request, "Too many wrong tries from this network. Wait an hour, or use \"Forgot password\".")
         return None
     try:
-        person = check_password_signin(find_by_login(form.cleaned_data["login"]), form.cleaned_data["password"])
+        person = check_password_signin(find_typed(form.cleaned_data["login"]), form.cleaned_data["password"])
     except SignInRefused as refused:
         cache.set(wrong_tries, cache.get(wrong_tries, 0) + 1, 3600)
         messages.error(request, str(refused))
@@ -118,16 +102,29 @@ def _register(request, form, routes):
     A brand-new email gets an account and a verification code (allauth's sign-up). An account the organisers
     already made, with no password of its own yet, gets a code to set one (allauth's reset by code), so it
     is the same three steps for them. Someone who already has a password is told to sign in instead.
+    An email that is only written down for someone is no proof of who is typing it: the page asks for the one they
+    sign in with, or makes a new account when they say it isn't them.
     """
     if not routes["email_code"]:
         messages.error(request, "New registrations are paused for a few minutes. Please try again shortly.")
         return None
     email = normalise_email(form.cleaned_data["email"])
-    person = find_account(email)
+    person = owner_of(email)
     if person is not None and has_own_password(person):
         messages.error(request, "You already have an account with this email. Sign in with your password, "
                                 "or use \"Forgot password\" if you don't remember it.")
         return redirect(_with_next("signin", _safe_next(request, form.cleaned_data.get("next"))))
+    if person is None and listed_with(email) and not form.cleaned_data["new_account"]:
+        form.listed = True
+        return None
+    if person is None:
+        forget_unproved(email)
+    else:
+        try:
+            account_to_open(email)
+        except CannotOpen as why:
+            form.add_error("email", str(why))
+            return None
     post = request.POST.copy()
     post["email"] = email  # the code goes to the address they typed, which is theirs
     post["next"] = _safe_next(request, form.cleaned_data.get("next"))

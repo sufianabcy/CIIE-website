@@ -72,11 +72,13 @@ def owner_of(email) -> Person | None:
 
 
 def listed_with(email) -> list[Person]:
-    """People an organiser wrote this address down for, such as the Gmail column of a sheet. No proof that it is theirs."""
+    """People this address is only written down for, with no proof that it is theirs: an organiser typed it, such as the
+    Gmail column of a sheet, or a code was asked for and never used."""
     email = normalise_email(email)
     if not email:
         return []
-    people = Person.objects.filter(contact_email=email).order_by("pk")
+    unproved = list(EmailAddress.objects.filter(email=email, verified=False).values_list("user", flat=True))
+    people = Person.objects.filter(Q(contact_email=email) | Q(pk__in=unproved)).order_by("pk")
     if student_id := student_id_from_kl_email(email):
         people = people.filter(student_id__in=("", student_id))  # a KL address is its own KL ID's, whatever a sheet says
     return list(people)

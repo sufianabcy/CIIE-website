@@ -72,9 +72,9 @@ def test_an_address_written_down_for_two_people_needs_an_id_too(people):
     assert find(email="ravi@gmail.com").person == people["ravi"]
 
 
-def test_an_address_nobody_proved_is_not_theirs(people, make_person):
-    EmailAddress.objects.create(user=people["dev"], email="someone.else@gmail.com", verified=False)
-    assert find(email="someone.else@gmail.com") == finder.Match()
+def test_an_address_nobody_proved_is_only_written_down(people):
+    EmailAddress.objects.create(user=people["dev"], email="dev.old@gmail.com", verified=False)
+    assert finder.owner_of("dev.old@gmail.com") is None and find(email="dev.old@gmail.com").person == people["dev"]
     # Another student's KL address in the wrong row says nothing about whose it is.
     Person.objects.filter(pk=people["asha"].pk).update(contact_email="2300055555@kluniversity.in")
     assert find(email="2300055555@kluniversity.in") == finder.Match()

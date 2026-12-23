@@ -1,17 +1,20 @@
 from allauth.account.forms import AddEmailForm as AllauthAddEmailForm
+from allauth.account.forms import ResetPasswordForm
 from django import forms
 
-from .models import Person
-from .services import keep_main_email
+from .finder import taken_by
+from .models import Person, normalise_email
+from .services import CannotOpen, account_to_open, expect_code, keep_main_email
 
 
 class SignInForm(forms.Form):
-    """Existing accounts: email (or the login ID from the organisers) and password. No code."""
+    """Existing accounts: any email or ID of theirs, and a password. No code."""
 
     login = forms.CharField(
-        label="Email or login ID", max_length=254,
+        label="Email or ID", max_length=254, help_text="Your email, KL ID, employee ID, or the login ID from the organisers.",
         widget=forms.TextInput(
-            attrs={"class": "form-control form-control-lg", "autocomplete": "username", "autofocus": True, "placeholder": "you@example.com"}
+            attrs={"class": "form-control form-control-lg", "autocomplete": "username", "autofocus": True, "autocapitalize": "none",
+                   "spellcheck": "false", "placeholder": "you@example.com"}
         ),
     )
     password = forms.CharField(
@@ -30,11 +33,35 @@ class RegisterForm(forms.Form):
             attrs={"autocomplete": "email", "autofocus": True, "placeholder": "you@example.com", "class": "form-control form-control-lg"}
         ),
     )
+    new_account = forms.BooleanField(required=False, widget=forms.HiddenInput)  # "Not me": see the listed notice
     next = forms.CharField(required=False, widget=forms.HiddenInput)
+    listed = False  # this email is only written down for someone who signs in with another one: the page says so
+
+
+class SendCodeForm(ResetPasswordForm):
+    """The email a code goes to, to set a password: "Forgot password", and registering when the organisers added you."""
+
+    def clean_email(self):
+        email = normalise_email(self.cleaned_data["email"])
+        try:
+            self.users = [account_to_open(email)]
+        except CannotOpen as why:
+            raise forms.ValidationError(str(why)) from None
+        return email
+
+    def save(self, request, **kwargs):
+        expect_code(self.users[0], self.cleaned_data["email"])
+        return super().save(request, **kwargs)
 
 
 class AddEmailForm(AllauthAddEmailForm):
-    """Another address for your own account, such as your KL email. You keep signing in with the one you have."""
+    """Another address for your own account, such as your KL email. Never one that belongs to a different account."""
+
+    def clean_email(self):
+        if taken_by("email", self.cleaned_data["email"], besides=self.user):
+            raise forms.ValidationError("This email belongs to another account, maybe one the organisers made for you. "
+                                        "To use that one, sign out and choose New registration with this email.")
+        return super().clean_email()
 
     def save(self, request):
         keep_main_email(self.user)

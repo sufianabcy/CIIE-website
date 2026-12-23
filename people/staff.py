@@ -6,10 +6,10 @@ so a temporary password comes with a short login ID as well.
 
 import secrets
 
-from django.db.models import Q
 from django.utils import timezone
 
-from .models import Person, normalise_email
+from .finder import taken_by
+from .models import Person
 
 # No 0/O, 1/I/L or U, so a password copied from a printout or a phone works first time.
 ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -23,11 +23,9 @@ def _random(n: int) -> str:
 def issue_temp_password(person: Person, expires_at) -> str:
     """Give a new temporary password (and a login ID if they have none). Returns the password, never stored."""
     if not person.login_id:
-        while True:
-            candidate = "S" + _random(6)
-            if not Person.objects.filter(login_id=candidate).exists():
-                break
-        person.login_id = candidate
+        person.login_id = "S" + _random(6)
+        while taken_by("login_id", person.login_id, besides=person):
+            person.login_id = "S" + _random(6)
     raw = f"{_random(4)}-{_random(4)}-{_random(4)}"
     person.set_password(raw)
     person.must_change_password = True
@@ -35,16 +33,6 @@ def issue_temp_password(person: Person, expires_at) -> str:
     person.failed_password_signins = 0
     person.save()
     return raw
-
-
-def find_by_login(login: str) -> Person | None:
-    login = (login or "").strip()
-    if not login:
-        return None
-    if "@" in login:
-        email = normalise_email(login)
-        return Person.objects.filter(Q(email__iexact=email) | Q(kl_email__iexact=email)).first()
-    return Person.objects.filter(login_id__iexact=login).first()
 
 
 class SignInRefused(Exception):

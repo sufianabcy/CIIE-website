@@ -32,6 +32,12 @@
         {% csrf_token %}
         <input type="hidden" name="mode" value="register">
         <input type="hidden" name="next" value="{{ next }}">
+        {% if register_form.listed %}
+        <div class="alert alert-info" role="status" data-testid="listed-notice">
+          <strong>You may already have an account</strong>
+          <p class="mb-0 mt-1">This email is saved for someone who signs in with a different one. If that is you, type the other one below. For KL students it is the KL email, like 2300012345@kluniversity.in. Your team, room and events are already there.</p>
+        </div>
+        {% endif %}
         <div class="mb-3">
           <label class="form-label" for="{{ register_form.email.id_for_label }}">{{ register_form.email.label }}</label>
           {{ register_form.email }}
@@ -40,19 +46,20 @@
           <div class="form-text">KL students and faculty: use your KL email to be verified as KL in the same step.</div>
         </div>
         <button class="btn btn-primary btn-lg w-100" type="submit">{% include "ui/icon.html" with name="mail" %}Email me a code</button>
+        {% if register_form.listed %}<button class="btn btn-quiet w-100 mt-2" type="submit" name="new_account" value="1">That isn't me. Make a new account with this email</button>{% endif %}
       </form>
-      <p class="small text-secondary mt-3 mb-0">Already registered? <a href="{% url 'signin' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in with your password</a>. If the organisers added you but you've never set a password, register here with that email: you'll get a code to set one.</p>
+      <p class="small text-secondary mt-3 mb-0">Already registered? <a href="{% url 'signin' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in with your password</a>. If the organisers added you but you've never set a password, register here with your KL email: you'll get a code to set one.</p>
       {% else %}
       <div class="alert alert-warning mb-0">New registrations are paused for a few minutes. Please try again shortly.</div>
       {% endif %}
     {% else %}
       <h1 class="heading-3 mb-2">Sign in</h1>
-      <p class="text-secondary mb-4">With your email (or the login ID the organisers sent you) and your password.</p>
+      <p class="text-secondary mb-4">With your email or ID, and your password.</p>
       <form method="post" action="{% url 'signin' %}" novalidate>
         {% csrf_token %}
         <input type="hidden" name="mode" value="signin">
         <input type="hidden" name="next" value="{{ next }}">
-        <div class="mb-3"><label class="form-label" for="{{ signin_form.login.id_for_label }}">{{ signin_form.login.label }}</label>{{ signin_form.login }}{% for e in signin_form.login.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
+        <div class="mb-3"><label class="form-label" for="{{ signin_form.login.id_for_label }}">{{ signin_form.login.label }}</label>{{ signin_form.login }}{% for e in signin_form.login.errors %}<div class="field-error">{{ e }}</div>{% endfor %}<div class="form-text">{{ signin_form.login.help_text }}</div></div>
         <div class="mb-2"><label class="form-label" for="{{ signin_form.password.id_for_label }}">{{ signin_form.password.label }}</label>{{ signin_form.password }}{% for e in signin_form.password.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
         <p class="small mb-4"><a href="{% url 'account_reset_password' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Forgot password, or never set one?</a></p>
         <button class="btn btn-primary btn-lg w-100" type="submit">{% include "ui/icon.html" with name="sign-in" %}Sign in</button>

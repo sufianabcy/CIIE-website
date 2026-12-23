@@ -7,6 +7,7 @@ from django.conf import settings
 from django.dispatch import receiver
 
 from .models import is_kl_email
+from .services import mark_kl_verified, use_proved_email
 
 
 def refresh_kl_status(person) -> None:
@@ -14,7 +15,7 @@ def refresh_kl_status(person) -> None:
         return
     for address in EmailAddress.objects.filter(user=person, verified=True):
         if is_kl_email(address.email):
-            person.mark_kl_verified(address.email)
+            mark_kl_verified(person, address.email)
             return
     # A Microsoft sign-in counts only when it came from KL's own tenant.
     tenant = settings.KL_MICROSOFT_TENANT_ID
@@ -23,12 +24,13 @@ def refresh_kl_status(person) -> None:
             data = account.extra_data or {}
             email = data.get("mail") or data.get("userPrincipalName")
             if data.get("tid") == tenant and is_kl_email(email):
-                person.mark_kl_verified(email)
+                mark_kl_verified(person, email)
                 return
 
 
 @receiver(email_confirmed)
 def on_email_confirmed(request, email_address, **kwargs):
+    use_proved_email(email_address)
     refresh_kl_status(email_address.user)
 
 

@@ -163,25 +163,6 @@ class Person(AbstractBaseUser, PermissionsMixin):
     def profile_complete(self) -> bool:
         return self.profile_completed_at is not None
 
-    def mark_kl_verified(self, kl_email: str) -> None:
-        """Record that this person proved they own a KL address."""
-        kl_email = normalise_email(kl_email)
-        if not is_kl_email(kl_email):
-            return
-        changed = False
-        if self.kl_email != kl_email:
-            self.kl_email = kl_email
-            changed = True
-        sid = student_id_from_kl_email(kl_email)
-        if sid and not self.student_id:
-            self.student_id = sid
-            changed = True
-        if not self.kl_verified_at:
-            self.kl_verified_at = timezone.now()
-            changed = True
-        if changed:
-            self.save(update_fields=["kl_email", "student_id", "kl_verified_at"])
-
     def in_group(self, name: str) -> bool:
         return self.is_superuser or self.groups.filter(name=name).exists()
 

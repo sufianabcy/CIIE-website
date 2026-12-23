@@ -20,6 +20,7 @@ from mailer.models import OutboxEmail
 from mailer.services import enqueue_email
 
 from .models import Person
+from .services import has_own_password
 from .staff import issue_temp_password
 
 TEMP_PASSWORD_DAYS = 7
@@ -59,7 +60,7 @@ def login_states(people) -> dict[int, LoginState]:
     states = {}
     for p in people:
         count, status, at = emails.get(p.pk, (0, "", None))
-        if p.has_usable_password() and not p.must_change_password:
+        if has_own_password(p):
             state = LoginState("own_password", "Has set their own password", count, at)
         elif not p.email:
             state = LoginState("no_email", "No email", count, at)
