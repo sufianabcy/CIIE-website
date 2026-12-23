@@ -12,6 +12,8 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.db.models.functions import Lower
+from django.db.models.lookups import Exact
 from django.utils import timezone
 
 from .models import Person, is_kl_email, normalise_email, student_id_from_kl_email
@@ -40,8 +42,16 @@ def kl_email_for(student_id) -> str:
 # --- Looking someone up ---------------------------------------------------------------------------
 
 
+def _same(field, value) -> Q:
+    """This field has this value, ignoring case, asked the way the unique indexes are built: an import asks it for every
+    row, and must not read the whole list of people each time."""
+    if field == "student_id" and value.isdigit():
+        return Q(student_id=value)
+    return Q(Exact(Lower(field), value.lower()))
+
+
 def _with_id(field, value) -> Person | None:
-    return Person.objects.filter(**{f"{field}__iexact": value}).first() if value else None
+    return Person.objects.filter(_same(field, value)).first() if value else None
 
 
 def owners_of(email) -> list[Person]:
@@ -50,10 +60,10 @@ def owners_of(email) -> list[Person]:
     email = normalise_email(email)
     if not email:
         return []
-    proved = EmailAddress.objects.filter(email__iexact=email, verified=True).values("user")
-    theirs = Q(email__iexact=email) | Q(kl_email__iexact=email) | Q(pk__in=proved)
+    proved = list(EmailAddress.objects.filter(email=email, verified=True).values_list("user", flat=True))
+    theirs = _same("email", email) | _same("kl_email", email) | Q(pk__in=proved)
     if student_id := student_id_from_kl_email(email):
-        theirs |= Q(student_id__iexact=student_id)
+        theirs |= _same("student_id", student_id)
     return sorted(Person.objects.filter(theirs), key=lambda p: (p.email != email, p.kl_email != email, p.pk))
 
 
@@ -66,7 +76,7 @@ def listed_with(email) -> list[Person]:
     email = normalise_email(email)
     if not email:
         return []
-    people = Person.objects.filter(contact_email__iexact=email).order_by("pk")
+    people = Person.objects.filter(contact_email=email).order_by("pk")
     if student_id := student_id_from_kl_email(email):
         people = people.filter(student_id__in=("", student_id))  # a KL address is its own KL ID's, whatever a sheet says
     return list(people)
@@ -143,7 +153,7 @@ def search(text, limit=20) -> list[Person]:
     if "@" in text:
         people = owners_of(text) + listed_with(text)
     else:
-        people = list(Person.objects.filter(Q(student_id__iexact=text) | Q(employee_id__iexact=text) | Q(login_id__iexact=text)))
+        people = list(Person.objects.filter(_same("student_id", text) | _same("employee_id", text) | _same("login_id", text)))
     if len(text) >= 3:
         like = Q(full_name__icontains=text) | Q(student_id__istartswith=text) | Q(employee_id__istartswith=text)
         people += Person.objects.filter(like, is_active=True).order_by("full_name")[:limit]
@@ -156,7 +166,7 @@ def taken_by(field, value, besides=None) -> Person | None:
         people = owners_of(value)
     else:
         value = clean_id(value)
-        people = Person.objects.filter(**{f"{field}__iexact": value}) if value else []
+        people = Person.objects.filter(_same(field, value)) if value else []
     return next((p for p in people if besides is None or p.pk != besides.pk), None)
 
 
