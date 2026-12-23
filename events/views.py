@@ -92,14 +92,8 @@ def manage(request):
         registered=Count("registrations", filter=Q(registrations__status=Registration.Status.CONFIRMED), distinct=True),
         checked_in=Count("checkins", filter=Q(checkins__undone_at__isnull=True), distinct=True),
     ).order_by("-starts_at")
-    door_events = person.door_events.filter(ends_at__gte=_six_hours_ago()).order_by("starts_at")
+    door_events = person.door_events.door_open().order_by("starts_at")
     return render(request, "events/manage.html", {"events": events, "door_events": door_events})
-
-
-def _six_hours_ago():
-    from django.utils import timezone
-
-    return timezone.now() - timezone.timedelta(hours=6)
 
 
 def report_numbers(event: Event) -> dict:

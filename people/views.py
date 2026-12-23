@@ -68,18 +68,21 @@ def has_own_password(person: Person) -> bool:
 
 
 def _staff_landing(person) -> str:
+    """The page someone works from: judging and helping, running events, or their own events."""
     if person.must_change_password:
         return "password_change"
     if person.faculty_roles.exists() or person.supervisor_roles.exists() or person.volunteer_roles.exists():
         return "staff_home"
+    if person.is_coordinator or person.door_events.door_open().exists():
+        return "manage"
     return "my_registrations"
 
 
 def _onward(person, next_url: str):
-    """Where to go once signed in with a password of their own. Faculty and other staff go straight to their pages
-    (their details come from the organisers); others fill in their profile first, once."""
+    """Where to go once signed in with a password of their own. Faculty and hackathon helpers go straight to their
+    pages (their details come from the organisers); others fill in their profile first, once."""
     landing = _staff_landing(person)
-    if not person.profile_complete and landing == "my_registrations":
+    if not person.profile_complete and landing != "staff_home":
         return redirect(_with_next("profile", next_url))
     return redirect(next_url or landing)
 

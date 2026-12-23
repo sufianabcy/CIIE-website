@@ -2,10 +2,12 @@
 
 from datetime import timedelta
 
+from django.contrib.auth.models import Group
 from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
+from hackathon import services as hackathon_services
 from mailer.models import OutboxEmail
 from people.models import Person
 from people.staff import MAX_FAILED_SIGNINS, issue_temp_password
@@ -140,6 +142,37 @@ def test_changing_a_chosen_password_needs_the_current_one(client, make_person):
     assert refused.status_code == 200
     person.refresh_from_db()
     assert person.check_password(PASSWORD)
+
+
+def test_sign_in_lands_on_the_page_you_work_from(client, make_event, make_person, coordinator):
+    now = timezone.now()
+    today = make_event(title="Today", starts_at=now - timedelta(hours=1), ends_at=now + timedelta(hours=2))
+    just_over = make_event(title="Just over", starts_at=now - timedelta(hours=8), ends_at=now - timedelta(hours=5))
+    long_over = make_event(title="Long over", starts_at=now - timedelta(days=2), ends_at=now - timedelta(days=1))
+    admin = make_person(is_staff=True)
+    admin.groups.add(Group.objects.get(name="Admin"))
+    judge = make_person(is_staff=True)  # judges a hackathon and coordinates events: judging comes first, as before
+    judge.groups.add(Group.objects.get(name="Coordinator"))
+    hackathon_services.add_faculty(make_event(title="Hack", kind="hackathon"), judge)
+    door_today, door_just_over, door_long_over = make_person(), make_person(), make_person()
+    today.door_team.add(door_today)
+    just_over.door_team.add(door_just_over)
+    long_over.door_team.add(door_long_over)
+    lands_on = [
+        (coordinator, "manage"), (admin, "manage"), (make_person(is_superuser=True, is_staff=True), "manage"),
+        (door_today, "manage"), (door_just_over, "manage"), (door_long_over, "my_registrations"),
+        (judge, "staff_home"), (make_person(), "my_registrations"),
+    ]
+    for person, page in lands_on:
+        person.set_password(PASSWORD)
+        person.save()
+        response = client.post(reverse("signin"), {"login": person.email, "password": PASSWORD})
+        assert response["Location"] == reverse(page), (person.full_name, page)
+        assert client.get(response["Location"]).status_code == 200
+        client.logout()
+    # Their details come first, once, as for everyone who signs up.
+    Person.objects.filter(pk=coordinator.pk).update(profile_completed_at=None)
+    assert client.post(reverse("signin"), {"login": coordinator.email, "password": PASSWORD})["Location"] == reverse("profile")
 
 
 def test_sign_in_keeps_where_you_were_going(client, make_person):

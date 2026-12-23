@@ -1,4 +1,5 @@
 import secrets
+from datetime import timedelta
 
 import pghistory
 from django.conf import settings
@@ -10,6 +11,7 @@ from django.utils import timezone
 
 
 CLOSED_TO_REGISTRATION = "Participants are added by the organisers."
+DOOR_GRACE = timedelta(hours=6)  # the door team can still scan this long after the end
 
 
 class EventQuerySet(models.QuerySet):
@@ -26,6 +28,9 @@ class EventQuerySet(models.QuerySet):
         if person.is_portal_admin:
             return self
         return self.filter(coordinators=person)
+
+    def door_open(self):
+        return self.filter(ends_at__gte=timezone.now() - DOOR_GRACE)
 
 
 def new_door_token() -> str:
@@ -197,8 +202,7 @@ class Event(models.Model):
             return False
         if person.is_portal_admin or self.coordinators.filter(pk=person.pk).exists():
             return True
-        grace = self.ends_at + timezone.timedelta(hours=6)
-        return timezone.now() <= grace and self.door_team.filter(pk=person.pk).exists()
+        return timezone.now() <= self.ends_at + DOOR_GRACE and self.door_team.filter(pk=person.pk).exists()
 
     @property
     def is_hackathon(self) -> bool:
