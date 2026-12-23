@@ -2,7 +2,7 @@ import re
 
 import pghistory
 from django.conf import settings
-from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, Group, PermissionsMixin
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
@@ -39,6 +39,10 @@ class PersonManager(BaseUserManager):
 
     def get_by_natural_key(self, username):
         return self.get(email__iexact=username)
+
+    def admins(self):
+        """Everyone who may do everything: the people for whom is_portal_admin is true."""
+        return self.filter(Q(is_superuser=True) | Q(pk__in=Group.objects.filter(name="Admin").values("user")))
 
     def create_user(self, email=None, password=None, **extra):
         person = self.model(email=normalise_email(email), **extra)
@@ -90,7 +94,7 @@ class Person(AbstractBaseUser, PermissionsMixin):
         "employee ID", max_length=50, blank=True, help_text="For faculty. Used to match faculty in Excel uploads."
     )
 
-    # Staff (faculty and supervisors) can also sign in with a password. Students never need one.
+    # For signing in with a password.
     login_id = models.CharField(
         "login ID", max_length=20, null=True, blank=True, unique=True,
         help_text="Short ID for password sign-in, for people without an email. Made when a temporary password is issued.",
@@ -114,7 +118,7 @@ class Person(AbstractBaseUser, PermissionsMixin):
     source = models.CharField(max_length=20, choices=Source.choices, default=Source.SIGNUP)
     kind = models.CharField(
         "type", max_length=20, choices=Kind.choices, default=Kind.STUDENT,
-        help_text="Students and faculty have different details. Coordinator and Admin are roles on top of this.",
+        help_text="Students and faculty have different details. It never decides what someone may do.",
     )
     profile_completed_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
@@ -163,40 +167,16 @@ class Person(AbstractBaseUser, PermissionsMixin):
     def profile_complete(self) -> bool:
         return self.profile_completed_at is not None
 
-    def in_group(self, name: str) -> bool:
-        return self.is_superuser or self.groups.filter(name=name).exists()
-
-    @property
-    def is_coordinator(self) -> bool:
-        return self.is_superuser or self.groups.filter(name__in=["Coordinator", "Admin"]).exists()
-
     @property
     def is_portal_admin(self) -> bool:
-        return self.in_group("Admin")
-
-    @property
-    def is_faculty_type(self) -> bool:
-        return self.kind == self.Kind.FACULTY
+        """May do everything. What anyone else may do comes from their jobs at events (the access app)."""
+        return self.is_superuser or self.groups.filter(name="Admin").exists()
 
     @property
     def is_faculty(self) -> bool:
-        return self.in_group("Faculty")
+        return self.kind == self.Kind.FACULTY
 
     @property
     def faculty_pending(self) -> bool:
         """Registered as faculty and waiting for an admin (still a student account until approved)."""
         return bool(self.pk) and self.faculty_requests.filter(status="pending").exists()
-
-    @property
-    def is_supervisor(self) -> bool:
-        return self.in_group("Supervisor")
-
-    @property
-    def supervises(self) -> bool:
-        """Supervises a hackathon now: their menu shows Supervising."""
-        return self.supervisor_roles.filter(is_active=True).exists()
-
-    @property
-    def volunteers_somewhere(self) -> bool:
-        """Volunteers at a hackathon now: their menu shows Volunteering."""
-        return self.volunteer_roles.filter(is_active=True).exists()

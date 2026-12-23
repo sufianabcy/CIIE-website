@@ -176,7 +176,7 @@ class DecisionForm(forms.Form):
 
 
 class ChangeMarksForm(MarksForm):
-    """MarksForm plus a required reason (for admins and permitted supervisors)."""
+    """MarksForm plus a required reason (for admins, and organisers who may change marks)."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -13,7 +13,7 @@
   <div class="tool-actions">
     <label class="gate-pill" for="gate"><span>Gate</span><input id="gate" value="{{ gate }}" placeholder="e.g. Gate 1" maxlength="30"></label>
     <a class="btn btn-quiet btn-sm" href="{% url 'door_walk_in' event.slug %}">{% include "ui/icon.html" with name="user" %}Walk-in desk</a>
-    {% if is_coordinator %}<a class="btn btn-quiet btn-sm" href="{% url 'door_counts' event.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>{% endif %}
+    {% if is_organiser %}<a class="btn btn-quiet btn-sm" href="{% url 'door_counts' event.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>{% endif %}
   </div>
 </header>
 

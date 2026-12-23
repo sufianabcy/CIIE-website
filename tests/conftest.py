@@ -8,6 +8,7 @@ from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
 
+from access.services import give_job
 from events.models import Event
 from mailer.models import OutboxEmail
 from people.models import Person
@@ -34,10 +35,21 @@ def make_person(db):
 
 
 @pytest.fixture
-def coordinator(make_person):
-    person = make_person(full_name="Coordinator One", is_staff=True)
-    person.groups.add(Group.objects.get(name="Coordinator"))
+def admin_user(make_person):
+    person = make_person(full_name="Admin Example", is_staff=True)
+    person.groups.add(Group.objects.get(name="Admin"))
     return person
+
+
+@pytest.fixture
+def superuser(make_person):
+    return make_person(full_name="Root", is_staff=True, is_superuser=True)
+
+
+@pytest.fixture
+def organiser(make_person):
+    """Runs the event below and no other."""
+    return make_person(full_name="Organiser One")
 
 
 @pytest.fixture
@@ -58,9 +70,9 @@ def make_event(db):
 
 
 @pytest.fixture
-def event(make_event, coordinator):
+def event(make_event, organiser):
     event = make_event()
-    event.coordinators.add(coordinator)
+    give_job(event, organiser, "organiser")
     return event
 
 

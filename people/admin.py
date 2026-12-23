@@ -7,28 +7,19 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
+from access.models import EventJob
+
 from .finder import clean_id, taken_by
 from .models import Person, is_kl_email, normalise_email
-
-# Roles that open the admin. Faculty is a type of person (and a role), but faculty only use the judging pages.
-ROLE_GROUPS = {"Coordinator", "Admin"}  # supervisors and volunteers work on the hackathon pages, not in the admin
 
 # What each type of person has. Department is stored in `branch`.
 STUDENT_FIELDS = ["kind", "email", "full_name", "phone", "institution", "branch", "year_of_study", "kl_email", "student_id"]
 FACULTY_FIELDS = ["kind", "email", "full_name", "designation", "phone", "branch", "employee_id", "kl_email"]
 
 
-def _group(name):
-    return Group.objects.get_or_create(name=name)[0]
-
-
 class PersonForm(forms.ModelForm):
-    """Type first (student or faculty), their details, then Coordinator and Admin as roles on top."""
+    """Type first (student or faculty), then their details, then whether they are an admin."""
 
-    is_coordinator = forms.BooleanField(
-        label="Coordinator", required=False,
-        help_text="Runs the events they're added to (on each event's page). A student or a faculty member can be one.",
-    )
     is_admin = forms.BooleanField(label="Admin", required=False, help_text="Can see and change everything. Only superusers grant this.")
 
     class Meta:
@@ -39,9 +30,7 @@ class PersonForm(forms.ModelForm):
     def __init__(self, *args, kind=None, can_grant_admin=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.kind = kind or self.instance.kind
-        names = set(self.instance.groups.values_list("name", flat=True)) if self.instance.pk else set()
-        self.fields["is_coordinator"].initial = "Coordinator" in names
-        self.fields["is_admin"].initial = "Admin" in names
+        self.fields["is_admin"].initial = bool(self.instance.pk) and self.instance.groups.filter(name="Admin").exists()
         if not can_grant_admin:
             self.fields["is_admin"].disabled = True
         if "kind" in self.fields:
@@ -56,7 +45,7 @@ class PersonForm(forms.ModelForm):
     def _taken(self, what, other):
         url = reverse("admin:people_person_change", args=[other.pk])
         return forms.ValidationError(format_html(
-            'Someone already uses this {}: {} ({}). <a href="{}">Open their page</a> to change their details or give them a role.',
+            'Someone already uses this {}: {} ({}). <a href="{}">Open their page</a> to change their details.',
             what, other.display_name, other.get_kind_display(), url,
         ))
 
@@ -86,15 +75,31 @@ class PersonForm(forms.ModelForm):
         return cleaned
 
 
+class WorkFilter(admin.SimpleListFilter):
+    """The admins, or everyone with one kind of job at some event."""
+
+    title = "what they do"
+    parameter_name = "does"
+
+    def lookups(self, request, model_admin):
+        return [("admin", "Admin"), *EventJob.Job.choices]
+
+    def queryset(self, request, queryset):
+        if self.value() == "admin":
+            return queryset.filter(pk__in=Person.objects.admins())
+        if self.value():
+            return queryset.filter(pk__in=EventJob.objects.active().filter(job=self.value()).values("person"))
+        return queryset
+
+
 @admin.register(Person)
 class PersonAdmin(admin.ModelAdmin):
     form = PersonForm
-    list_display = ["display_name", "kind", "email", "id_number", "role_badges", "is_active", "date_joined"]
-    list_filter = ["kind", "is_active", "groups", "source"]
+    list_display = ["display_name", "kind", "email", "id_number", "work_badges", "is_active", "date_joined"]
+    list_filter = ["kind", "is_active", WorkFilter, "source"]
     search_fields = ["full_name", "email", "kl_email", "student_id", "phone", "employee_id", "login_id"]
     ordering = ["-date_joined"]
-    readonly_fields = ["date_joined", "last_login", "profile_completed_at", "source", "login_id", "failed_password_signins"]
-    filter_horizontal = ["groups"]
+    readonly_fields = ["jobs_at_events", "date_joined", "last_login", "profile_completed_at", "source", "login_id", "failed_password_signins"]
     actions = ["deactivate", "reactivate", "unlock_password"]
 
     # --- Which fields, for which type ---------------------------------------------------------
@@ -110,8 +115,8 @@ class PersonAdmin(admin.ModelAdmin):
         details = FACULTY_FIELDS if kind == Person.Kind.FACULTY else STUDENT_FIELDS
         fieldsets = [
             ("Faculty member" if kind == Person.Kind.FACULTY else "Student", {"fields": details}),
-            ("Roles", {"fields": ["is_coordinator", "is_admin", "is_active"],
-                       "description": "Supervisors and volunteers are chosen per hackathon on its page. Keep two admins at all times."}),
+            ("What they do", {"fields": [*(["jobs_at_events"] if obj else []), "is_admin", "is_active"],
+                              "description": "Who organises, volunteers or judges is chosen on each event's own pages. Keep two admins at all times."}),
         ]
         if obj:
             fieldsets += [
@@ -121,8 +126,8 @@ class PersonAdmin(admin.ModelAdmin):
                 ("Dates", {"classes": ["collapse"], "fields": ["date_joined", "last_login", "profile_completed_at", "source"]}),
             ]
         if request.user.is_superuser:
-            fieldsets.append(("Advanced (superusers)", {"classes": ["collapse"], "fields": ["kl_verified_at", "groups", "is_superuser"],
-                                                        "description": "Set automatically when a KL email is saved, and the raw role groups."}))
+            fieldsets.append(("Advanced (superusers)", {"classes": ["collapse"], "fields": ["kl_verified_at", "is_superuser"],
+                                                        "description": "The first is set by itself when a KL email is saved."}))
         return fieldsets
 
     def get_form(self, request, obj=None, change=False, **kwargs):
@@ -177,22 +182,11 @@ class PersonAdmin(admin.ModelAdmin):
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
-        person = form.instance
-        if not (request.user.is_superuser and "groups" in form.changed_data):
-            if person.kind == Person.Kind.FACULTY:
-                person.groups.add(_group("Faculty"))  # can be added to hackathons as faculty straight away
-            elif not person.jobs.judges().exists():
-                person.groups.remove(*Group.objects.filter(name="Faculty"))
-            for name, field in (("Coordinator", "is_coordinator"), ("Admin", "is_admin")):
-                if form.fields[field].disabled:
-                    continue
-                if form.cleaned_data.get(field):
-                    person.groups.add(_group(name))
-                else:
-                    person.groups.remove(*Group.objects.filter(name=name))
-        staff = person.is_superuser or person.groups.filter(name__in=ROLE_GROUPS).exists()
-        if person.is_staff != staff:
-            person.is_staff = staff
+        person, admins = form.instance, Group.objects.get_or_create(name="Admin")[0]
+        if not form.fields["is_admin"].disabled:
+            (person.groups.add if form.cleaned_data["is_admin"] else person.groups.remove)(admins)
+        if person.is_staff != person.is_portal_admin:
+            person.is_staff = person.is_portal_admin
             person.save(update_fields=["is_staff"])
 
     # --- List -------------------------------------------------------------------------------------
@@ -201,18 +195,22 @@ class PersonAdmin(admin.ModelAdmin):
     def id_number(self, obj):
         return obj.employee_id if obj.kind == Person.Kind.FACULTY else obj.student_id
 
-    @admin.display(description="Roles")
-    def role_badges(self, obj):
-        names = {g.name for g in obj.groups.all()}
-        badges = [n for n in ("Admin", "Coordinator") if n in names or (n == "Admin" and obj.is_superuser)]
-        if obj.supervisor_roles.exists():
-            badges.append("Supervisor")
-        if obj.volunteer_roles.exists():
-            badges.append("Volunteer")
+    @admin.display(description="Does")
+    def work_badges(self, obj):
+        jobs = {row.job for row in obj.jobs.all() if row.is_active}
+        badges = ["Admin"] if obj.is_superuser or any(g.name == "Admin" for g in obj.groups.all()) else []
+        badges += [label for job, label in EventJob.Job.choices if job in jobs]
         return format_html_join(" ", '<span class="admin-tag-small">{}</span>', ((b,) for b in badges)) or "—"
 
+    @admin.display(description="Jobs at events")
+    def jobs_at_events(self, obj):
+        rows = obj.jobs.select_related("event").order_by("-event__starts_at")
+        return format_html_join(format_html("<br>"), '{}{}: <a href="{}">{}</a>', (
+            (row.get_job_display(), "" if row.is_active else " (off)", reverse("event_people", args=[row.event.slug]), row.event.title)
+            for row in rows)) or "None"
+
     def get_queryset(self, request):
-        return super().get_queryset(request).prefetch_related("groups", "supervisor_roles", "volunteer_roles")
+        return super().get_queryset(request).prefetch_related("groups", "jobs")
 
     def has_delete_permission(self, request, obj=None):
         return False  # people are deactivated, never deleted

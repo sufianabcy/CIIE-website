@@ -12,7 +12,6 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
-from django.contrib.auth.models import Group
 from django.core import mail
 from django.core.exceptions import ValidationError
 from django.urls import reverse
@@ -47,13 +46,6 @@ def run_import(client, event, kind, file, **extra):
     response = client.post(reverse("hackathon_import_start", args=[event.slug]), {"kind": kind, "file": file})
     assert response.status_code == 302, response.content[:300]
     return client.post(response["Location"], {"action": "import", **extra}, follow=True)
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin Example", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 @pytest.fixture

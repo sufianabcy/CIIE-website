@@ -1,11 +1,11 @@
 {% load ui %}{% comment %}
-One question of a form: its name, the box or the answers to pick from, a hint, and what is wrong with it.
+One question of a form: its name, the box or the answers to pick from (one or more), a hint, and what is wrong with it.
 A password gets a Show button. field: the form field.
 {% endcomment %}
-{% if field.widget_type == "radioselect" %}
-<div class="field" role="radiogroup" aria-labelledby="{{ field.auto_id }}_label">
+{% if field.widget_type == "radioselect" or field.widget_type == "checkboxselectmultiple" %}
+<div class="field" role="{% if field.widget_type == "radioselect" %}radiogroup{% else %}group{% endif %}" aria-labelledby="{{ field.auto_id }}_label">
   <div class="form-label" id="{{ field.auto_id }}_label">{{ field.label }}</div>
-  <div class="choice-row">{% for radio in field %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
+  <div class="choice-row">{% for option in field %}<label class="choice" for="{{ option.id_for_label }}">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% empty %}<span class="text-secondary">Nothing to choose from yet.</span>{% endfor %}</div>
 {% else %}
 <div class="field">
   <label class="form-label" for="{{ field.auto_id }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(optional)</span>{% endif %}</label>

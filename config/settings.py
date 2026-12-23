@@ -91,6 +91,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "ops.context_processors.portal",
+                "access.context_processors.work",
             ],
         },
     },
@@ -124,6 +125,7 @@ SILENCED_SYSTEM_CHECKS = ["auth.W004"]
 
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
+    "access.backends.OrganiserBackend",
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
 

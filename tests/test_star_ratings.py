@@ -10,7 +10,7 @@ from django.urls import reverse
 from hackathon import services
 from hackathon.models import Criterion, Score, marks_for_rating
 from tests.marking import typed_marks
-from tests.test_hackathon import admin_user, hack, setup  # noqa: F401
+from tests.test_hackathon import hack, setup  # noqa: F401
 
 
 @pytest.mark.parametrize("max_marks, expected", [

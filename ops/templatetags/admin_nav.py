@@ -38,7 +38,7 @@ ICONS = {
 }
 GROUP_ICONS = {"Events": "calendar", "People": "users", "Hackathons": "rocket", "Email": "mail", "Settings": "gear", "Tools": "clipboard", "Status": "chart"}
 TILE_ICONS = {"Faculty requests waiting": "student", "Emails failed or stuck": "mail", "Emails used in 24 hours": "mail", "Last good backup": "shield", "Events this week": "calendar"}
-ACTION_ICONS = [("Create a hackathon", "rocket"), ("Import students", "download"), ("Give someone a role", "users"),
+ACTION_ICONS = [("Create a hackathon", "rocket"), ("Import students", "download"), ("Find a person", "users"),
                 ("Portal switches", "gear"), ("SQL console", "clipboard")]
 DEFAULT_ICON = "list"
 
@@ -68,10 +68,10 @@ def _counts(user):
 
 
 def _hackathon_items(user, path, home, waiting):
+    from access.selectors import events_where
     from events.models import Event
 
-    events = Event.objects.coordinated_by(user) if user.is_coordinator else Event.objects.none()
-    group = admin_home._hackathon_group(user, events.filter(kind=Event.Kind.HACKATHON).order_by("-starts_at"))
+    group = admin_home._hackathon_group(user, events_where(user).filter(kind=Event.Kind.HACKATHON).order_by("-starts_at"))
     if not group:
         return None
     try:

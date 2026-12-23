@@ -20,11 +20,14 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 
+from access.models import EventJob
+from access.rules import Rights, is_admin
+from access.services import give_job
 from events.exports import _about, _local, _sheet
 from registrations.models import Registration
 
-from .access import allowed, is_admin, overseen_event, oversees, volunteer_row
-from .models import AttendanceRequest, AttendanceSession, Room, SessionMark, TeamMember, Volunteer, team_number_order
+from .models import AttendanceRequest, AttendanceSession, Room, SessionMark, TeamMember, team_number_order
+from .selectors import hackathon_for
 
 
 class AttendanceError(Exception):
@@ -46,20 +49,15 @@ def room_students(room) -> list[tuple]:
 
 
 def can_take(user, session) -> bool:
-    """Admins; supervisors with the attendance switch; active volunteers of this hackathon with the attendance switch.
-    A volunteer who has rooms only takes attendance in those; one with no rooms yet, in any classroom whose link
-    they are given (each link shows only its own classroom)."""
-    if not user.is_authenticated:
-        return False
-    if is_admin(user):
+    """Admins, and this hackathon's organisers and volunteers with the attendance switch. A volunteer who has rooms only
+    takes attendance in those; one with no rooms yet, in any classroom whose link they are given (each link shows only
+    its own classroom)."""
+    rights = Rights(user, session.event)
+    if rights.can_everywhere("take_attendance"):
         return True
-    event = session.event
-    if oversees(user, event) and allowed(user, event, "can_take_attendance"):
-        return True
-    row = volunteer_row(user, event)
-    if not (row and row.is_active and row.can_team_attendance):
+    if not rights.can("take_attendance"):
         return False
-    rooms = set(row.rooms.values_list("pk", flat=True))
+    rooms = set(rights.jobs[EventJob.Job.VOLUNTEER].rooms.values_list("pk", flat=True))
     return not rooms or session.room_id in rooms
 
 
@@ -249,7 +247,7 @@ class SessionForm(forms.Form):
 
 
 def _admin_event(request, slug):
-    event = overseen_event(request, slug)
+    event = hackathon_for(request, slug)
     if not is_admin(request.user):
         raise PermissionDenied
     return event
@@ -290,7 +288,7 @@ def sessions_page(request, slug):
              "marked": counts[s.pk][0], "present": counts[s.pk][1], "students": room_size.get(s.room_id, 0)} for s in sessions]
     pending = AttendanceRequest.objects.filter(session__event=event, status=AttendanceRequest.Status.PENDING).select_related(
         "session__room", "registration__person", "requested_by")
-    takers = Volunteer.objects.filter(event=event).select_related("person").prefetch_related("rooms")
+    takers = event.jobs.volunteers().select_related("person").prefetch_related("rooms")
     return render(request, "hackathon/attendance_sessions.html", _ctx(
         request, event, title="Attendance", form=form, rows=rows, pending=pending, takers=takers,
         rooms=list(Room.objects.filter(event=event))))
@@ -345,9 +343,7 @@ def request_decide(request, slug, pk):
 
 @login_required
 def export(request, slug):
-    event = overseen_event(request, slug)
-    if not (is_admin(request.user) or allowed(request.user, event, "can_download")):
-        raise PermissionDenied
+    event = hackathon_for(request, slug, "download")
     stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M")
     response = HttpResponse(workbook(event, request.user), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     response["Content-Disposition"] = f'attachment; filename="{event.slug}-attendance-sessions-{stamp}.xlsx"'
@@ -411,15 +407,15 @@ class TakerForm(forms.Form):
         return names
 
 
-TAKER_SWITCHES = {"can_team_attendance": True, "can_faculty_attendance": False, "can_view_progress": False, "can_view_floors": True}
+TAKER_SWITCHES = {"take_attendance": True, "judge_attendance": False, "see_progress": False, "see_floors": True}
 
 
-def make_takers(event, names, rooms, days) -> list[tuple]:
+def make_takers(event, names, rooms, days, by=None) -> list[tuple]:
     """New accounts for attendance-takers: [(person, password)]. The password is shown once and never stored."""
     from people.models import Person
     from people.services import issue_temp_password
 
-    from .services import add_volunteer, set_volunteer_rooms
+    from .services import set_volunteer_rooms
 
     out = []
     with transaction.atomic():
@@ -427,8 +423,8 @@ def make_takers(event, names, rooms, days) -> list[tuple]:
             person = Person(full_name=name, email=None, source=Person.Source.IMPORT, profile_completed_at=timezone.now())
             person.set_unusable_password()
             person.save()
-            row, _ = add_volunteer(event, person, switches=TAKER_SWITCHES)
-            set_volunteer_rooms(row, rooms)
+            job, _ = give_job(event, person, EventJob.Job.VOLUNTEER, switches=TAKER_SWITCHES, by=by)
+            set_volunteer_rooms(job, rooms)
             out.append((person, issue_temp_password(person, timezone.now() + timedelta(days=days))))
     return out
 
@@ -443,16 +439,16 @@ def takers_page(request, slug):
     form = TakerForm(request.POST or None, event=event)
     made = []
     if request.method == "POST" and request.POST.get("action") == "reset":
-        row = get_object_or_404(Volunteer, pk=request.POST.get("volunteer"), event=event)
-        if row.person.is_staff or row.person.is_superuser or row.person.pk == request.user.pk:
+        person = get_object_or_404(event.jobs.volunteers(), pk=request.POST.get("volunteer")).person
+        if person.is_staff or person.is_superuser or person.pk == request.user.pk:
             raise PermissionDenied
-        made = [(row.person, issue_temp_password(row.person, timezone.now() + timedelta(days=7)))]
+        made = [(person, issue_temp_password(person, timezone.now() + timedelta(days=7)))]
     elif request.method == "POST" and form.is_valid():
         d = form.cleaned_data
-        made = make_takers(event, d["names"], list(d["rooms"]), d["days"])
+        made = make_takers(event, d["names"], list(d["rooms"]), d["days"], by=request.user)
     from django.conf import settings
 
     return render(request, "hackathon/attendance_takers.html", _ctx(
         request, event, title="Attendance-taker accounts", form=form, made=made,
         signin_url=settings.SITE_URL + reverse("signin"),
-        takers=Volunteer.objects.filter(event=event).select_related("person").prefetch_related("rooms")))
+        takers=event.jobs.volunteers().select_related("person").prefetch_related("rooms")))

@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from access.selectors import events_where
+
 from .models import CheckIn, ScanLog
 from .services import undo
 
@@ -15,8 +17,7 @@ class ReadOnlyAdmin(admin.ModelAdmin):
         return False
 
     def get_queryset(self, request):
-        qs = super().get_queryset(request)
-        return qs if request.user.is_portal_admin else qs.filter(event__coordinators=request.user)
+        return super().get_queryset(request).filter(event__in=events_where(request.user, "edit_event"))
 
 
 @admin.register(CheckIn)

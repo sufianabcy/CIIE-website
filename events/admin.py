@@ -1,9 +1,11 @@
 from django import forms
-from django.conf import settings
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
+
+from access.models import EventJob
+from access.selectors import events_where
 
 from .models import Event, Question
 
@@ -48,10 +50,8 @@ class EventAdmin(admin.ModelAdmin):
         "slug": "The last part of the event's web address, after /e/. Made from the title; change it only before anyone shares it.",
         "summary": "One line for the event card.",
         "registration_closes_at": "Leave empty to keep registration open until the event ends.",
-        "coordinators": "People who run this event. They also need the Coordinator role (People page).",
     }
-    autocomplete_fields = ["coordinators"]
-    readonly_fields = ["seats_taken", "form_version", "door_team_list", "door_link", "tools"]
+    readonly_fields = ["seats_taken", "form_version", "people", "tools"]
     inlines = [QuestionInline]
 
     fieldsets = [
@@ -65,7 +65,7 @@ class EventAdmin(admin.ModelAdmin):
                 "description": "Only for hackathons. Students, teams, rooms, faculty, rounds and marks are on the event's Hackathon page.",
             },
         ),
-        ("Team", {"fields": ["coordinators", "door_link", "door_team_list"]}),
+        ("Team", {"fields": ["people"]}),
         (
             "Report fields (optional)",
             {
@@ -84,21 +84,12 @@ class EventAdmin(admin.ModelAdmin):
     ]
 
     def get_queryset(self, request):
-        qs = super().get_queryset(request)
-        return qs if request.user.is_portal_admin else qs.filter(coordinators=request.user)
+        return super().get_queryset(request).filter(pk__in=events_where(request.user, "edit_event"))
 
     def get_fieldsets(self, request, obj=None):
         if obj is None:
             return self.add_fieldsets
-        fieldsets = super().get_fieldsets(request, obj)
-        if obj.is_hackathon:  # no door at hackathons
-            fieldsets = [
-                (name, {**opts, "fields": [f for f in opts["fields"] if f not in ("door_link", "door_team_list")]})
-                for name, opts in fieldsets
-            ]
-        else:
-            fieldsets = [(name, opts) for name, opts in fieldsets if name != "Hackathon"]
-        return fieldsets
+        return [(name, opts) for name, opts in super().get_fieldsets(request, obj) if obj.is_hackathon or name != "Hackathon"]
 
     def get_inlines(self, request, obj):
         return [QuestionInline] if obj else []  # questions come after the first save
@@ -130,7 +121,7 @@ class EventAdmin(admin.ModelAdmin):
         from django.contrib import messages
         from django.shortcuts import redirect
 
-        messages.success(request, f"{obj.title} is created. Now add the details below: description, registration questions and the team.")
+        messages.success(request, f"{obj.title} is created. Now add the details below: description, registration questions, and the people who run it.")
         return redirect("admin:events_event_change", obj.pk)
 
     def render_change_form(self, request, context, add=False, change=False, form_url="", obj=None):
@@ -140,12 +131,6 @@ class EventAdmin(admin.ModelAdmin):
     @admin.display(description="Registered")
     def registered(self, obj):
         return obj.registrations.filter(status="confirmed").count()
-
-    def get_readonly_fields(self, request, obj=None):
-        fields = list(super().get_readonly_fields(request, obj))
-        if not request.user.is_portal_admin:
-            fields.append("coordinators")
-        return fields
 
     def has_add_permission(self, request):
         return request.user.is_portal_admin
@@ -157,19 +142,13 @@ class EventAdmin(admin.ModelAdmin):
     def seats_display(self, obj):
         return f"{obj.seats_taken} / {obj.seats}" if obj.seats is not None else f"{obj.seats_taken} / no limit"
 
-    @admin.display(description="Door-team link")
-    def door_link(self, obj):
-        if not obj.pk:
-            return "Save the event first."
-        url = settings.SITE_URL + reverse("door_join", args=[obj.slug, obj.door_token])
-        return format_html('<code>{}</code><br><small>Share it the day before. Each volunteer signs in as themselves.</small>', url)
-
-    @admin.display(description="Door team")
-    def door_team_list(self, obj):
-        if not obj.pk:
-            return "-"
-        names = obj.door_team.all()
-        return format_html_join(", ", "{}", ((p.display_name,) for p in names)) or "Nobody yet"
+    @admin.display(description="People")
+    def people(self, obj):
+        names = {job: ", ".join(row.person.display_name for row in obj.jobs.active().filter(job=job).select_related("person"))
+                 for job in (EventJob.Job.ORGANISER, EventJob.Job.VOLUNTEER)}
+        return format_html('Organisers: {}<br>Volunteers: {}<br><a href="{}">Add or change people</a>',
+                           names[EventJob.Job.ORGANISER] or "nobody yet", names[EventJob.Job.VOLUNTEER] or "nobody yet",
+                           reverse("event_people", args=[obj.slug]))
 
     @admin.display(description="Open")
     def tools(self, obj):
@@ -178,6 +157,7 @@ class EventAdmin(admin.ModelAdmin):
         links = [
             ("Event page", reverse("event_detail", args=[obj.slug])),
             *([] if obj.is_hackathon else [("Door", reverse("door", args=[obj.slug])), ("Counts", reverse("door_counts", args=[obj.slug]))]),
+            ("People", reverse("event_people", args=[obj.slug])),
             ("Report", reverse("event_report", args=[obj.slug])),
         ]
         if obj.is_hackathon:

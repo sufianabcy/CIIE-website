@@ -9,7 +9,6 @@ from datetime import timedelta
 from io import BytesIO
 
 import pytest
-from django.contrib.auth.models import Group
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook, load_workbook
@@ -64,13 +63,6 @@ def sheet_file(rows=None, merge_numbers=True, blank_rows=1000):
     buffer.seek(0)
     buffer.name = "students.xlsx"
     return buffer
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin Example", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 @pytest.fixture

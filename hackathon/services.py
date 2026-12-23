@@ -11,7 +11,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from django.conf import settings
-from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Q
@@ -19,21 +18,24 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from access.models import EventJob
+from access.parts import PARTS
+from access.rules import is_admin
+from access.selectors import own_password_only
 from access.services import give_job
 from people.finder import Found, clean_id, find, find_or_create, find_typed
-from people.models import Person, normalise_email
+from people.models import normalise_email
 from people.services import issue_temp_password, make_faculty
 from registrations.models import Registration
 from registrations.services import RegistrationError, register
 
 from .models import (
-    STAR_SCALE, Assignment, Room, Round, Score, Supervisor, Team, TeamMember, clean_team_name, clean_team_number, member_conflict, room_conflict,
+    STAR_SCALE, Assignment, Room, Round, Score, Team, TeamMember, clean_team_name, clean_team_number, member_conflict, room_conflict,
 )
 
 # --- Reading Excel ------------------------------------------------------------
 
 PERSON_COLUMNS = {
-    "name": ["name", "full name", "student name", "participant name", "faculty name", "name of the faculty", "faculty", "judge", "judge name", "supervisor", "supervisor name"],
+    "name": ["name", "full name", "student name", "participant name", "faculty name", "name of the faculty", "faculty", "judge", "judge name"],
     "email": ["email", "email id", "e mail", "mail", "mail id", "email address", "student email", "faculty email", "official email", "kl email"],
     "phone": ["phone", "mobile", "contact", "phone number", "mobile number", "contact number", "contact no", "mobile no", "phone no", "whatsapp"],
     "student_id": ["kl id", "student id", "id number", "university id", "roll no", "roll number", "registration number", "reg no", "regd no"],
@@ -54,10 +56,7 @@ STUDENT_COLUMNS = {
     "room": ["room", "room no", "room number", "lab", "venue", "allocated room"],
     "mentor": ["mentor", "mentor name", "mentor email", "guide", "faculty mentor"],
 }
-STAFF_COLUMNS = {
-    **{k: PERSON_COLUMNS[k] for k in ("name", "email", "phone", "employee_id", "branch", "student_id", "designation")},
-    "kind": ["type", "role", "supervisor type", "faculty or student"],
-}
+FACULTY_COLUMNS = {k: PERSON_COLUMNS[k] for k in ("name", "email", "phone", "employee_id", "branch", "student_id", "designation")}
 ALLOCATION_COLUMNS = {
     "round": ["round", "round name", "round no", "round number"],
     "faculty": ["faculty", "faculty email", "faculty employee id", "employee id", "emp id", "faculty id", "login id", "faculty login id", "faculty name", "judge", "jury", "evaluator", "email"],
@@ -183,70 +182,16 @@ def save_custom_values(event, person, data, applies_to):
     details.save()
 
 
-def _group(name):
-    return Group.objects.get_or_create(name=name)[0]
-
-
-def _switch_columns():
-    """Supervisor Excel columns that set permission switches, e.g. "Change marks" or "can_change_marks"."""
-    from .access import PERMISSIONS
-
-    out = {}
-    for name, (label, _, _) in PERMISSIONS.items():
-        out[name] = [_key(label), _key(name), _key("can " + label)]
-    return out
-
-
-def _volunteer_switch_columns():
-    from .access import VOLUNTEER_PERMISSIONS
-
-    return {name: [_key(label), _key(name), _key("can " + label)] for name, (label, _, _) in VOLUNTEER_PERMISSIONS.items()}
-
-
-TRUE_WORDS, FALSE_WORDS = {"yes", "y", "true", "1", "on", "allow", "allowed"}, {"no", "n", "false", "0", "off", "deny"}
-
-
-def add_volunteer(event, person, extra=None, switches=None):
-    from .models import Volunteer
-
-    person.groups.add(_group("Volunteer"))
-    row, created = Volunteer.objects.get_or_create(event=event, person=person, defaults={"extra": extra or {}})
-    if not created:
-        row.is_active = True
-    for name, value in (switches or {}).items():
-        setattr(row, name, value)
-    row.save()
-    return row, created
-
-
-def add_supervisor(event, person, kind=Supervisor.Kind.FACULTY, extra=None, switches=None) -> tuple[Supervisor, bool]:
-    person.groups.add(_group("Supervisor"))
-    if kind == Supervisor.Kind.FACULTY:
-        make_faculty(person)
-    role, created = Supervisor.objects.get_or_create(event=event, person=person, defaults={"kind": kind, "extra": extra or {}})
-    if not created:
-        role.kind = kind
-        role.is_active = True
-        if extra:
-            role.extra = {**role.extra, **extra}
-    for name, value in (switches or {}).items():
-        setattr(role, name, value)
-    if not created or switches:
-        role.save()
-    return role, created
-
-
 @transaction.atomic
-def import_staff(event, upload, role: str, columns=None, only_rows=None) -> ImportReport:
-    """role is "faculty" or "supervisor". Creates or matches accounts and links them to this event.
+def import_faculty(event, upload, by=None, columns=None, only_rows=None) -> ImportReport:
+    """Judges, one row per person: accounts are matched or made, and each gets the judge's job at this event.
 
     columns ({column index: field}) comes from the import's matching screen; without it, headers are matched by name.
     only_rows limits the import to those sheet rows (the ones that passed the row check).
     """
     report = ImportReport()
     headers, rows = read_rows(upload)
-    spec = {**STAFF_COLUMNS, **(_switch_columns() if role == "supervisor" else _volunteer_switch_columns() if role == "volunteer" else {})}
-    columns = columns if columns is not None else match_columns(headers, spec)
+    columns = columns if columns is not None else match_columns(headers, FACULTY_COLUMNS)
     if "name" not in columns.values():
         report.problems.append("No Name column in the first row of the first sheet.")
         return report
@@ -259,59 +204,27 @@ def import_staff(event, upload, role: str, columns=None, only_rows=None) -> Impo
             if found.problem:
                 report.problems.append(f"Row {line}: {found.problem}.")
                 continue
-            person = found.person
-            save_custom_values(event, person, data, "faculty" if role == "faculty" else None)
-            if role == "faculty":
-                _, created = give_job(event, person, EventJob.Job.JUDGE, extra=extra)
-            elif role == "volunteer":
-                switches = {}
-                for name in _volunteer_switch_columns():
-                    word = _key(data.get(name))
-                    if word in TRUE_WORDS:
-                        switches[name] = True
-                    elif word in FALSE_WORDS:
-                        switches[name] = False
-                _, created = add_volunteer(event, person, extra, switches)
-            else:
-                kind_text = _key(data.get("kind"))
-                kind = Supervisor.Kind.STUDENT if kind_text.startswith("stud") else Supervisor.Kind.FACULTY
-                switches = {}
-                for name in _switch_columns():
-                    word = _key(data.get(name))
-                    if word in TRUE_WORDS:
-                        switches[name] = True
-                    elif word in FALSE_WORDS:
-                        switches[name] = False
-                    elif word:
-                        report.warnings.append(f"Row {line}: \"{data[name]}\" isn't yes or no, so {name.replace('_', ' ')} was left as it was.")
-                _, created = add_supervisor(event, person, kind, extra, switches)
+            save_custom_values(event, found.person, data, "faculty")
+            _, created = give_job(event, found.person, EventJob.Job.JUDGE, extra=extra, by=by)
         report.created += created
         report.updated += not created
     return report
 
 
-def _privileged(person) -> bool:
-    """Accounts a non-admin must never reset: a new password would be a way into a bigger account."""
-    return bool(person.is_superuser or person.is_staff or person.groups.filter(name__in=["Admin", "Coordinator", "Supervisor", "Volunteer"]).exists())
+def issue_credentials(event, expires_at, which="new", *, by):
+    """Temporary passwords for this event's faculty and, when an admin asks, its organisers and volunteers.
 
-
-def issue_credentials(event, expires_at, which="new", faculty_only=False):
-    """Temporary passwords for this event's faculty (and supervisors, for admins). Returns [(person, roles, password)].
-
-    faculty_only (for supervisors given the switch) skips supervisors and anyone with a bigger role.
+    Returns [(person, jobs, password)]. People whose password only they may change are left out.
     """
+    names = {EventJob.Job.JUDGE: "Faculty"}
+    if is_admin(by):
+        names |= {EventJob.Job.ORGANISER: "Organiser", EventJob.Job.VOLUNTEER: "Volunteer"}
+    jobs = list(event.jobs.active().filter(job__in=names).select_related("person"))
+    left_out = own_password_only([row.person for row in jobs], by)
     people = {}
-    for f in event.jobs.judges().active().select_related("person"):
-        if faculty_only and _privileged(f.person):
-            continue
-        people.setdefault(f.person.pk, [f.person, []])[1].append("Faculty")
-    if not faculty_only:
-        from .models import Volunteer
-
-        for s in Supervisor.objects.filter(event=event, is_active=True).select_related("person"):
-            people.setdefault(s.person.pk, [s.person, []])[1].append("Supervisor")
-        for v in Volunteer.objects.filter(event=event, is_active=True).select_related("person"):
-            people.setdefault(v.person.pk, [v.person, []])[1].append("Volunteer")
+    for row in sorted(jobs, key=lambda row: list(names).index(row.job)):
+        if row.person_id not in left_out:
+            people.setdefault(row.person_id, (row.person, []))[1].append(names[row.job])
     issued = []
     with transaction.atomic():
         for person, roles in sorted(people.values(), key=lambda pr: pr[0].display_name):
@@ -547,7 +460,7 @@ def import_students(event, upload, by=None, columns=None, only_rows=None, team_m
     Only Name and KL ID are required. Teams are formed by team name, or by team number (see plan_teams and
     TEAM_MODES). When the sheet has the column that forms teams, a blank value means "not in a team": a student
     in a team is taken out of it, and no team is ever made up for them. Without that column, teams are left as
-    they are. columns and only_rows come from the import's matching screen (see import_staff).
+    they are. columns and only_rows come from the import's matching screen (see import_faculty).
     """
     report = ImportReport()
     headers, rows = read_rows(upload)
@@ -1056,7 +969,7 @@ def _decision_email(req):
 
 @transaction.atomic
 def approve_faculty_request(req, by, note="", allow_duplicates=False):
-    """Give the Faculty role (and the chosen hackathon). Refuses if the person looks like an existing account."""
+    """Make them faculty, and a judge at the hackathon they chose. Refuses if the person looks like an existing account."""
     from .models import FacultyRequest
 
     req = FacultyRequest.objects.select_for_update(of=("self",)).select_related("person", "event").get(pk=req.pk)
@@ -1099,7 +1012,7 @@ def reject_faculty_request(req, by, note=""):
     return req
 
 
-# --- Changing marks after the fact (admins, or supervisors with the switch) ----------
+# --- Changing marks after the fact (admins, or organisers with the switch) -----------
 
 
 def _marks_by_label(assignment):
@@ -1541,41 +1454,20 @@ def move_one_person_teams(event) -> tuple[int, list]:
     return len(move), kept
 
 
-# --- Supervisors and volunteers (one tab, one Add form, one import) -----------------------------------
+# --- Volunteers' rooms, and organisers and volunteers from Excel ---------------------------------------
 
 
-class HelperError(Exception):
-    """A supervisor or volunteer row that can't be saved, with the reason to show."""
+class RoomsRefused(Exception):
+    """Why someone can't look after these rooms, in words for the page."""
 
 
-ROLE_WORDS = {"supervisor": "supervisor", "supervising": "supervisor", "sup": "supervisor",
-              "volunteer": "volunteer", "volunteering": "volunteer", "vol": "volunteer"}
-
-
-def helper_role(text) -> str:
-    """ "Supervisor" / "Volunteer" (any case, or the start of the word) -> "supervisor" / "volunteer", else ""."""
-    word = _key(text)
-    if word in ROLE_WORDS:
-        return ROLE_WORDS[word]
-    if word.startswith("sup"):
-        return "supervisor"
-    if word.startswith("vol"):
-        return "volunteer"
-    return ""
-
-
-def find_or_make_helper(name, employee_id="", student_id="", email="", phone="") -> tuple[Person, bool]:
-    """The existing person (a faculty member or student anywhere on the portal) or a new one: an employee ID makes a
-    Faculty person, a KL ID a Student."""
-    has_employee_id, has_kl_id = bool(clean_id(employee_id)), bool(clean_id(student_id))
-    if has_employee_id and has_kl_id:
-        raise HelperError("give an employee ID or a KL ID, not both")
-    if not (has_employee_id or has_kl_id):
-        raise HelperError("needs an employee ID or a KL ID")
-    found = find_or_create(name=name, employee_id=employee_id, student_id=student_id, email=email, phone=phone)
-    if found.problem:
-        raise HelperError(found.problem)
-    return found.person, found.created
+def set_volunteer_rooms(job, rooms):
+    """The rooms a volunteer looks after. They take attendance there, so they never judge a team in one of them."""
+    judged = (Assignment.objects.filter(round__event=job.event, faculty__person=job.person, team__room__in=rooms)
+              .order_by("team__room__name", "team__name").values_list("team__name", "team__room__name").distinct())
+    if judged:
+        raise RoomsRefused(" ".join(f"{job.person.display_name} judges {team} in {room}, so they can't volunteer there." for team, room in judged))
+    job.rooms.set(rooms)
 
 
 def rooms_from_text(event, text) -> tuple[list, list[str]]:
@@ -1595,65 +1487,49 @@ def rooms_from_text(event, text) -> tuple[list, list[str]]:
     return rooms, unknown
 
 
-def volunteer_room_conflicts(event, person, rooms) -> list[str]:
-    """A volunteer takes attendance in their rooms, so they can't be allocated to judge teams there."""
-    room_ids = [r.pk for r in rooms]
-    if not room_ids:
-        return []
-    clashes = (Assignment.objects.filter(round__event=event, faculty__person=person, team__room_id__in=room_ids)
-               .select_related("team__room").order_by("team__room__name", "team__name"))
-    seen, out = set(), []
-    for a in clashes:
-        if a.team_id in seen:
-            continue
-        seen.add(a.team_id)
-        out.append(f"{person.display_name} judges {a.team.name} in {a.team.room.name}, so they can't volunteer there.")
-    return out
-
-
-def set_volunteer_rooms(volunteer, rooms):
-    problems = volunteer_room_conflicts(volunteer.event, volunteer.person, rooms)
-    if problems:
-        raise HelperError(" ".join(problems))
-    volunteer.rooms.set(rooms)
-
-
-@transaction.atomic
-def add_helper(event, role, name, employee_id="", student_id="", email="", phone="", rooms=None, switches=None):
-    """Add a supervisor or volunteer to this hackathon (the same person if they're already on the portal).
-    Returns (role row, person created?)."""
-    if role not in ("supervisor", "volunteer"):
-        raise HelperError("the role must be Supervisor or Volunteer")
-    person, created = find_or_make_helper(name, employee_id, student_id, email, phone)
-    if role == "supervisor":
-        kind = Supervisor.Kind.STUDENT if (person.kind == Person.Kind.STUDENT and not person.employee_id) else Supervisor.Kind.FACULTY
-        row, _ = add_supervisor(event, person, kind, switches=switches)
-    else:
-        row, _ = add_volunteer(event, person, switches=switches)
-        if rooms is not None:
-            set_volunteer_rooms(row, rooms)
-    return row, created
-
-
-HELPER_COLUMNS = {
-    "name": PERSON_COLUMNS["name"] + ["volunteer", "volunteer name"],
-    "role": ["role", "type", "supervisor or volunteer", "as"],
+JOB_COLUMNS = {
+    "name": PERSON_COLUMNS["name"] + ["organiser", "organiser name", "volunteer", "volunteer name"],
+    "role": ["role", "job", "type", "organiser or volunteer", "as"],
     "employee_id": PERSON_COLUMNS["employee_id"],
     "student_id": PERSON_COLUMNS["student_id"],
     "email": PERSON_COLUMNS["email"],
     "phone": PERSON_COLUMNS["phone"],
     "rooms": ["rooms", "room", "room numbers", "rooms to look after", "assigned rooms"],
 }
+# The first letters of what a sheet may call each job. Supervisors and coordinators are organisers.
+JOB_WORDS = {"org": EventJob.Job.ORGANISER, "sup": EventJob.Job.ORGANISER, "coo": EventJob.Job.ORGANISER, "vol": EventJob.Job.VOLUNTEER}
+YES_WORDS, NO_WORDS = {"yes", "y", "true", "1", "on", "allow", "allowed"}, {"no", "n", "false", "0", "off", "deny"}
+
+
+def switch_columns() -> dict[str, list[str]]:
+    """{part: headers that mean it}, such as "Change marks" or "can_change_marks". A row's job decides which ones it can have."""
+    out = {}
+    for parts in PARTS.values():
+        for name, part in parts.items():
+            headers = out.setdefault(name, [])
+            headers += [h for h in map(_key, (part.label, name, f"can {part.label}", f"can {name}", part.also)) if h and h not in headers]
+    return out
+
+
+def _switches(data, job) -> tuple[dict[str, bool], list[str]]:
+    """The Yes and No columns of this row that mean something for this job, and the cells that say something else."""
+    switches, unread = {}, []
+    for name, part in PARTS[job].items():
+        word = _key(data.get(name))
+        if word in YES_WORDS | NO_WORDS:
+            switches[name] = word in YES_WORDS
+        elif word:
+            unread.append(f"\"{data[name]}\" under {part.label}")
+    return switches, unread
 
 
 @transaction.atomic
-def import_helpers(event, upload, columns=None, only_rows=None) -> ImportReport:
-    """Supervisors and volunteers, one row per person: Name, Role, an employee ID or a KL ID, and optional Email,
-    Phone and (volunteers) Rooms such as "L502, L503". Permission switches can be columns too (Yes/No)."""
+def import_people(event, upload, by=None, columns=None, only_rows=None) -> ImportReport:
+    """Organisers and volunteers, one row per person: Name, Role, an employee ID or a KL ID, and optional Email, Phone and
+    (volunteers) Rooms such as "L502, L503". Switches can be columns too (Yes/No)."""
     report = ImportReport()
     headers, rows = read_rows(upload)
-    spec = {**HELPER_COLUMNS, **_switch_columns(), **_volunteer_switch_columns()}
-    columns = columns if columns is not None else match_columns(headers, spec)
+    columns = columns if columns is not None else match_columns(headers, {**JOB_COLUMNS, **switch_columns()})
     used = set(columns.values())
     if not {"name", "role"} <= used or not ({"employee_id", "student_id"} & used):
         report.problems.append("The first row needs Name, Role and an Employee ID or KL ID column.")
@@ -1662,31 +1538,31 @@ def import_helpers(event, upload, columns=None, only_rows=None) -> ImportReport:
         if only_rows is not None and line not in only_rows:
             continue
         data, _ = _row_data(headers, row, columns)
-        role = helper_role(data.get("role"))
-        if not role:
-            report.problems.append(f"Row {line}: the role \"{data.get('role') or ''}\" isn't Supervisor or Volunteer.")
+        job = JOB_WORDS.get(_key(data.get("role"))[:3])
+        if not job:
+            report.problems.append(f"Row {line}: the role \"{data.get('role') or ''}\" isn't Organiser or Volunteer.")
             continue
-        names = _switch_columns() if role == "supervisor" else _volunteer_switch_columns()
-        switches = {}
-        for name in names:
-            word = _key(data.get(name))
-            if word in TRUE_WORDS:
-                switches[name] = True
-            elif word in FALSE_WORDS:
-                switches[name] = False
-        rooms = None
-        if role == "volunteer" and data.get("rooms"):
-            rooms, unknown = rooms_from_text(event, data["rooms"])
-            if unknown:
-                report.problems.append(f"Row {line}: no room {', '.join(unknown)} in this hackathon. Add the rooms first.")
-                continue
+        if bool(clean_id(data.get("employee_id"))) == bool(clean_id(data.get("student_id"))):
+            report.problems.append(f"Row {line}: needs an employee ID or a KL ID, and only one of them.")
+            continue
+        rooms, unknown = rooms_from_text(event, data.get("rooms")) if job == EventJob.Job.VOLUNTEER else ([], [])
+        if unknown:
+            report.problems.append(f"Row {line}: no room {', '.join(unknown)} in this hackathon. Add the rooms first.")
+            continue
+        switches, unread = _switches(data, job)
         try:
             with transaction.atomic():
-                _, created = add_helper(event, role, data.get("name"), data.get("employee_id"), data.get("student_id"),
-                                        data.get("email"), data.get("phone"), rooms=rooms, switches=switches)
-        except HelperError as exc:
-            report.problems.append(f"Row {line}: {exc}.")
+                found = person_from_row(data)
+                if found.problem:
+                    report.problems.append(f"Row {line}: {found.problem}.")
+                    continue
+                given, created = give_job(event, found.person, job, switches=switches, by=by)
+                if rooms:
+                    set_volunteer_rooms(given, rooms)
+        except RoomsRefused as exc:
+            report.problems.append(f"Row {line}: {exc}")
             continue
+        report.warnings += [f"Row {line}: {cell} isn't Yes or No, so that switch stayed as it was." for cell in unread]
         report.created += created
         report.updated += not created
     return report

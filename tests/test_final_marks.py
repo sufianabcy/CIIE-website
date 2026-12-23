@@ -7,17 +7,16 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
-from django.contrib.auth.models import Group
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
-from access.services import give_job
+from access.services import change_job, give_job
 from events.exports import build_export
 from events.models import Event
 from tests.marking import typed_marks
 from hackathon import rubric_file, services
-from hackathon.models import Room, Round, RoundOutcome, Supervisor, Team, TeamMember
+from hackathon.models import Room, Round, RoundOutcome, Team, TeamMember
 from people.models import Person
 from registrations.services import register
 
@@ -27,13 +26,6 @@ PROMPTS = ["Sample prompt: a good point", "Sample prompt: a next step"]
 
 def rows(content, name):
     return list(load_workbook(BytesIO(content))[name].iter_rows(values_only=True))
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin Example", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 @pytest.fixture
@@ -143,27 +135,25 @@ def test_rubric_sheet(marked, admin_user):
     assert any(r[0] == "Guidance for faculty" for r in rub)
 
 
-def test_download_button_for_admins_and_supervisors_with_both_switches(client, marked, admin_user, make_person):
+def test_download_button_for_admins_and_organisers_with_both_switches(client, marked, admin_user, organiser, make_person):
     event = marked["event"]
     url = reverse("event_export", args=[event.slug, "marks"])
     for page in ("hackathon_dashboard", "hackathon_marks"):
         client.force_login(admin_user)
         assert 'data-testid="final-marks"' in client.get(reverse(page, args=[event.slug])).content.decode()
     assert client.get(url).status_code == 200
-    person = make_person(full_name="Sup Example")
-    sup, _ = services.add_supervisor(event, person)
-    Supervisor.objects.filter(pk=sup.pk).update(can_download=True, can_view_marks=True)
-    client.force_login(person)
+    row, _ = give_job(event, organiser, "organiser", switches={"download": True, "see_marks": True})
+    client.force_login(organiser)
     assert 'data-testid="final-marks"' in client.get(reverse("hackathon_dashboard", args=[event.slug])).content.decode()
     assert client.get(url).status_code == 200
-    Supervisor.objects.filter(pk=sup.pk).update(can_download=True, can_view_marks=False)
+    change_job(row, switches={"see_marks": False})
     assert 'data-testid="final-marks"' not in client.get(reverse("hackathon_dashboard", args=[event.slug])).content.decode()
     assert client.get(url).status_code == 403
-    Supervisor.objects.filter(pk=sup.pk).update(can_download=False, can_view_marks=True)
+    change_job(row, switches={"download": False, "see_marks": True})
     assert 'data-testid="final-marks"' not in client.get(reverse("hackathon_marks", args=[event.slug])).content.decode()
     assert client.get(url).status_code == 403
     volunteer = make_person(full_name="Vol Example")
-    services.add_volunteer(event, volunteer)
+    give_job(event, volunteer, "volunteer")
     client.force_login(volunteer)
     assert client.get(url).status_code == 403
     assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 403

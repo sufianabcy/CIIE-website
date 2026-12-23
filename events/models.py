@@ -1,8 +1,6 @@
 import secrets
-from datetime import timedelta
 
 import pghistory
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q
@@ -11,7 +9,6 @@ from django.utils import timezone
 
 
 CLOSED_TO_REGISTRATION = "Participants are added by the organisers."
-DOOR_GRACE = timedelta(hours=6)  # the door team can still scan this long after the end
 
 
 class EventQuerySet(models.QuerySet):
@@ -23,14 +20,6 @@ class EventQuerySet(models.QuerySet):
 
     def completed(self):
         return self.filter(ends_at__lt=timezone.now()).order_by("-starts_at")
-
-    def coordinated_by(self, person):
-        if person.is_portal_admin:
-            return self
-        return self.filter(coordinators=person)
-
-    def door_open(self):
-        return self.filter(ends_at__gte=timezone.now() - DOOR_GRACE)
 
 
 def new_door_token() -> str:
@@ -98,15 +87,6 @@ class Event(models.Model):
         "students can form their own teams", default=True,
         help_text="Hackathons: a student not in a team can create one on their hackathon page and add teammates by KL ID. "
         "Teams lock by themselves once faculty are allocated; turn this off to lock them earlier.",
-    )
-    coordinators = models.ManyToManyField(
-        settings.AUTH_USER_MODEL, blank=True, related_name="coordinated_events"
-    )
-    door_team = models.ManyToManyField(
-        settings.AUTH_USER_MODEL,
-        blank=True,
-        related_name="door_events",
-        help_text="Volunteers who joined through the door-team link. Their scan rights end with the event.",
     )
     door_token = models.CharField(max_length=40, default=new_door_token, editable=False)
     form_version = models.PositiveIntegerField(default=1, editable=False)
@@ -196,22 +176,9 @@ class Event(models.Model):
     def has_answers(self) -> bool:
         return self.registrations.exists()
 
-    def door_open_for(self, person) -> bool:
-        """Coordinators always; door-team volunteers until six hours after the end."""
-        if not person.is_authenticated:
-            return False
-        if person.is_portal_admin or self.coordinators.filter(pk=person.pk).exists():
-            return True
-        return timezone.now() <= self.ends_at + DOOR_GRACE and self.door_team.filter(pk=person.pk).exists()
-
     @property
     def is_hackathon(self) -> bool:
         return self.kind == self.Kind.HACKATHON
-
-    def coordinated_by(self, person) -> bool:
-        if not person.is_authenticated:
-            return False
-        return person.is_portal_admin or self.coordinators.filter(pk=person.pk).exists()
 
 
 @pghistory.track()

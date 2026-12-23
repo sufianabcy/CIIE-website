@@ -2,7 +2,7 @@
 {% block title %}By floor · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-{% if is_overseer %}<a class="back-link" href="{% url 'hackathon_dashboard' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}{{ event.title }}</a>{% endif %}
+{% if is_organiser %}<a class="back-link" href="{% url 'hackathon_dashboard' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}{{ event.title }}</a>{% endif %}
 <header class="tool-head">
   <div><span class="eyebrow">{{ event.title }}{% if mine %} · Volunteering{% endif %}</span><h1 class="heading-3">{% if mine %}Your rooms{% else %}By floor{% endif %}</h1>
   <p>{% if mine %}The rooms you look after, round by round: their teams and members, the faculty judging there{% else %}Rooms floor by floor: their faculty, teams{% endif %}{% if can_team_att or can_faculty_att %}, attendance{% endif %}{% if can_progress %} and which marks are submitted (done or pending){% endif %}.{% if mine %} You never see marks or other rooms.{% endif %}</p></div>

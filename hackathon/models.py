@@ -1,6 +1,6 @@
 """Hackathons: rooms, teams, rounds, rubrics, allocations and marks.
 
-Who judges, organises and helps is in access.EventJob; "faculty" here is the job row of a judge. Students are
+Who organises, helps and judges is in access.EventJob; "faculty" here is the job row of a judge. Students are
 registrations, grouped into teams; a student who isn't in a team yet is listed under "Not in a team" (never put in a
 made-up team).
 """
@@ -51,55 +51,6 @@ def marks_for_rating(rating, max_marks) -> Decimal:
 TEAM_NAME_KEY = Lower(Trim(Func(F("name"), Value(r"\s+"), Value(" "), Value("g"), function="REGEXP_REPLACE")))
 
 
-@pghistory.track()
-class Supervisor(models.Model):
-    """Oversees one hackathon: sees everything for it and edits details, but not marks."""
-
-    class Kind(models.TextChoices):
-        FACULTY = "faculty", "Faculty"
-        STUDENT = "student", "Student"
-
-    event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="supervisors")
-    person = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="supervisor_roles")
-    kind = models.CharField("type", max_length=20, choices=Kind.choices, default=Kind.FACULTY)
-    extra = models.JSONField(default=dict, blank=True)
-    is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    # What this supervisor may do at this hackathon. Labels and defaults: hackathon.access.PERMISSIONS
-    # (a test keeps the two in step). Only admins change these.
-    can_view_marks = models.BooleanField("view all marks", default=True, help_text="See every faculty member's marks on the marks page.")
-    can_edit_teams = models.BooleanField("edit rooms, teams and students", default=True, help_text="Add and edit rooms, teams and students' details, and move teams between rooms.")
-    can_edit_allocations = models.BooleanField("edit allocations", default=True, help_text="Allocate faculty to rooms for each round, and remove allocations.")
-    can_edit_rounds = models.BooleanField("edit round times", default=True, help_text="Change when rounds open and close, including Open now and Close now.")
-    can_download = models.BooleanField("download Excel files", default=True, help_text="Download this hackathon's Excel files.")
-    can_change_marks = models.BooleanField("change marks", default=False, help_text="Change any faculty member's marks, even after they submit. A reason is recorded.")
-    can_reopen_marks = models.BooleanField("reopen marksheets", default=False, help_text="Let a faculty member edit marks they already submitted.")
-    can_publish = models.BooleanField("publish results", default=False, help_text="Publish or hide round results, and switch \"show jury to students\".")
-    can_make_logins = models.BooleanField("make faculty passwords", default=False, help_text="Make or reset temporary passwords for this hackathon's faculty.")
-    can_import = models.BooleanField("import Excel", default=False, help_text="Upload the students, faculty and allocations Excel files.")
-    can_approve_requests = models.BooleanField("approve faculty requests", default=False, help_text="Approve or reject faculty requests that chose this hackathon.")
-    can_add_faculty = models.BooleanField("add and edit faculty", default=False, help_text="Add people to this hackathon's faculty list and edit their details.")
-    can_take_attendance = models.BooleanField("take attendance", default=True, help_text="Mark teams and faculty present or absent in each round.")
-    can_view_floors = models.BooleanField("see floor lists", default=True, help_text="Open the By floor page, and print or export it.")
-    can_email_participants = models.BooleanField("email participants", default=False, help_text="Send sign-in invites to this hackathon's students.")
-    can_manage_fields = models.BooleanField("manage fields and imports", default=False, help_text="Define the student and faculty detail fields, and match Excel columns on import.")
-
-    class Meta:
-        ordering = ["event", "person__full_name"]
-        verbose_name = "hackathon supervisor"
-        constraints = [models.UniqueConstraint(fields=["event", "person"], name="supervisor_unique")]
-
-    def __str__(self):
-        return f"{self.person.display_name} ({self.get_kind_display()})"
-
-    @property
-    def switch_labels(self) -> list[str]:
-        from .access import PERMISSIONS
-
-        return [label for name, (label, _, _) in PERMISSIONS.items() if getattr(self, name)]
-
-
 ROOM_CODE = re.compile(r"^([A-Z]+)(\d+)(\d\d)$")
 
 
@@ -126,6 +77,10 @@ class Room(models.Model):
     block = models.CharField(max_length=20, blank=True, help_text="Read from the code; change it if the code doesn't follow the pattern.")
     floor = models.CharField(max_length=10, blank=True, help_text="Read from the code; change it if the code doesn't follow the pattern.")
     code_unread = models.BooleanField("code could not be read", default=False, editable=False)
+    volunteers = models.ManyToManyField(
+        "access.EventJob", blank=True, related_name="rooms",
+        help_text="Who looks after this room. A volunteer sees only their rooms, and takes attendance only there.",
+    )
 
     class Meta:
         ordering = ["event", "block", "floor", "name"]
@@ -357,9 +312,9 @@ def volunteer_conflict(person_id, team) -> str:
     """Why this person can't judge this team: they volunteer (take attendance) in its room. Or ""."""
     if not team.room_id:
         return ""
-    if Volunteer.objects.filter(event_id=team.event_id, person_id=person_id, is_active=True, rooms=team.room_id).exists():
+    if team.room.volunteers.active().filter(person=person_id).exists():
         return (f"They volunteer in {team.room.name}, where they take attendance for {team.name}, "
-                "so they can't judge it. Change their rooms on the Supervisors & volunteers tab first.")
+                "so they can't judge it. Change their rooms on the Organisers & volunteers tab first.")
     return ""
 
 
@@ -608,39 +563,6 @@ class ImportMapping(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["event", "kind"], name="import_mapping_unique")]
-
-
-@pghistory.track()
-class Volunteer(models.Model):
-    """Helps on the day at one hackathon: attendance and marking progress. Never sees marks."""
-
-    event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="volunteers")
-    person = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="volunteer_roles")
-    is_active = models.BooleanField(default=True)
-    extra = models.JSONField(default=dict, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    rooms = models.ManyToManyField(
-        "Room", blank=True, related_name="volunteers",
-        help_text="The rooms they look after. They see only these rooms, and take attendance only there.",
-    )
-    # Labels and defaults: hackathon.access.VOLUNTEER_PERMISSIONS. Only admins change these. There is no switch for marks.
-    can_team_attendance = models.BooleanField("team attendance", default=True, help_text="Mark teams (and their members) present or absent in each round.")
-    can_faculty_attendance = models.BooleanField("faculty attendance", default=True, help_text="Mark faculty present or absent in each round.")
-    can_view_progress = models.BooleanField("see marking progress", default=True, help_text="See which teams each faculty member has submitted marks for (never the marks).")
-    can_view_floors = models.BooleanField("see floor lists", default=True, help_text="Open the By floor page, and print or export it.")
-
-    class Meta:
-        ordering = ["event", "person__full_name"]
-        constraints = [models.UniqueConstraint(fields=["event", "person"], name="volunteer_unique")]
-
-    def __str__(self):
-        return self.person.display_name
-
-    @property
-    def switch_labels(self) -> list[str]:
-        from .access import VOLUNTEER_PERMISSIONS
-
-        return [label for name, (label, _, _) in VOLUNTEER_PERMISSIONS.items() if getattr(self, name)]
 
 
 @pghistory.track()

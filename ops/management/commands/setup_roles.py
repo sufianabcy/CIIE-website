@@ -4,7 +4,7 @@ from ops.roles import ensure_roles
 
 
 class Command(BaseCommand):
-    help = "Create or refresh the Coordinator and Admin roles and their permissions."
+    help = "Create or refresh the Admin role and its permissions."
 
     def handle(self, *args, **options):
         ensure_roles()

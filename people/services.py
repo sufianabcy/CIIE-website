@@ -10,7 +10,6 @@ import logging
 import secrets
 
 from allauth.account.models import EmailAddress
-from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -200,4 +199,3 @@ def make_faculty(person: Person) -> None:
     if person.kind != Person.Kind.FACULTY:
         person.kind = Person.Kind.FACULTY
         person.save(update_fields=["kind"])
-    person.groups.add(Group.objects.get_or_create(name="Faculty")[0])

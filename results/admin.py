@@ -2,7 +2,7 @@ from django.contrib import admin, messages
 from django.db.models import Q
 from django.utils import timezone
 
-from events.models import Event
+from access.selectors import events_where
 
 from .models import Result
 
@@ -23,12 +23,11 @@ class ResultAdmin(admin.ModelAdmin):
         return obj.registration.person
 
     def get_queryset(self, request):
-        qs = super().get_queryset(request)
-        return qs if request.user.is_portal_admin else qs.filter(event__coordinators=request.user)
+        return super().get_queryset(request).filter(event__in=events_where(request.user, "edit_event"))
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        if db_field.name == "event" and not request.user.is_portal_admin:
-            kwargs["queryset"] = Event.objects.filter(coordinators=request.user)
+        if db_field.name == "event":
+            kwargs["queryset"] = events_where(request.user, "edit_event")
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def has_delete_permission(self, request, obj=None):

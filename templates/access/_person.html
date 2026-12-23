@@ -1,0 +1,3 @@
+{% comment %}Who someone is, in a list. person; off: their job is switched off.{% endcomment %}
+<div><span class="r-title">{{ person.display_name }}</span>{% if off %} <span class="tag">Off</span>{% endif %}</div>
+<div class="caption-2 text-secondary">{% if person.is_faculty %}Faculty{% if person.employee_id %} · {{ person.employee_id }}{% endif %}{% else %}Student{% if person.student_id %} · {{ person.student_id }}{% endif %}{% endif %}{% if person.email %} · {{ person.email }}{% endif %}</div>

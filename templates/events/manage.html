@@ -4,12 +4,12 @@
 {% block content %}
 <header class="tool-head">
   <div>
-    <span class="eyebrow">Coordinators</span>
+    <span class="eyebrow">Organisers and volunteers</span>
     <h1 class="heading-2">Run events</h1>
     <p>Everything for the day: the door, live counts, judging, the report and the Excel files.</p>
   </div>
   {% if user.is_portal_admin %}<a class="btn btn-quiet" href="{% url 'faculty_requests' %}">{% include "ui/icon.html" with name="gavel" %}Faculty requests</a>{% endif %}
-  {% if user.is_staff %}<a class="btn btn-ink" href="{% url 'admin:events_event_add' %}">{% include "ui/icon.html" with name="plus" %}New event</a>{% endif %}
+  {% if user.is_portal_admin %}<a class="btn btn-ink" href="{% url 'admin:events_event_add' %}">{% include "ui/icon.html" with name="plus" %}New event</a>{% endif %}
 </header>
 
 {% if events %}
@@ -42,8 +42,8 @@
       <div>
         <div class="run-k">On the day</div>
         <div class="link-row">
-          <a href="{% url 'door' e.slug %}">{% include "ui/icon.html" with name="scan" %}Door</a>
-          <a href="{% url 'door_walk_in' e.slug %}">{% include "ui/icon.html" with name="user" %}Walk-in desk</a>
+          {% if e.can.take_attendance %}<a href="{% url 'door' e.slug %}">{% include "ui/icon.html" with name="scan" %}Door</a>
+          <a href="{% url 'door_walk_in' e.slug %}">{% include "ui/icon.html" with name="user" %}Walk-in desk</a>{% endif %}
           <a href="{% url 'door_counts' e.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>
           <a href="{% url 'door_list' e.slug %}">{% include "ui/icon.html" with name="printer" %}Door list</a>
         </div>
@@ -52,14 +52,16 @@
       <div>
         <div class="run-k">Set up and after</div>
         <div class="link-row">
-          <a href="{% url 'admin:events_event_change' e.pk %}">{% include "ui/icon.html" with name="gear" %}Setup</a>
+          {% if e.can.edit_event %}<a href="{% url 'admin:events_event_change' e.pk %}">{% include "ui/icon.html" with name="gear" %}Setup</a>{% endif %}
+          <a href="{% url 'event_people' e.slug %}">{% include "ui/icon.html" with name="users" %}People</a>
           <form method="post" action="{% url 'event_toggle_registration' e.slug %}" class="d-inline">{% csrf_token %}<input type="hidden" name="open" value="{{ e.registration_enabled|yesno:'0,1' }}"><button class="btn btn-link btn-sm p-0" type="submit">{{ e.registration_enabled|yesno:"Close registration,Open registration" }}</button></form>
           {% if e.is_hackathon %}<a href="{% url 'hackathon_dashboard' e.slug %}">{% include "ui/icon.html" with name="gavel" %}Hackathon</a>{% endif %}
           {% if user.is_portal_admin %}<a href="{% url 'hackathon_invites' e.slug %}">{% include "ui/icon.html" with name="mail" %}Sign-in invites</a>{% endif %}
-          <a href="{% url 'admin:results_result_changelist' %}?event__id__exact={{ e.pk }}">{% include "ui/icon.html" with name="trophy" %}Results</a>
-          <a href="{% url 'event_report' e.slug %}">{% include "ui/icon.html" with name="clipboard" %}Report</a>
+          {% if e.can.edit_event %}<a href="{% url 'admin:results_result_changelist' %}?event__id__exact={{ e.pk }}">{% include "ui/icon.html" with name="trophy" %}Results</a>
+          <a href="{% url 'event_report' e.slug %}">{% include "ui/icon.html" with name="clipboard" %}Report</a>{% endif %}
         </div>
       </div>
+      {% if e.can.download %}
       <div>
         <div class="run-k">Excel files</div>
         <div class="link-row">
@@ -67,26 +69,27 @@
           {% if not e.is_hackathon %}<a href="{% url 'event_export' e.slug 'attendance' %}">{% include "ui/icon.html" with name="download" %}Attendance</a>{% endif %}
           <a href="{% url 'event_export' e.slug 'results' %}">{% include "ui/icon.html" with name="download" %}Results</a>
           {% if e.is_hackathon %}<a href="{% url 'event_export' e.slug 'teams' %}">{% include "ui/icon.html" with name="download" %}Teams</a>
-          <a href="{% url 'event_export' e.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Marks</a>{% endif %}
+          {% if e.can.see_marks %}<a href="{% url 'event_export' e.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Marks</a>{% endif %}{% endif %}
           {% if not e.is_hackathon %}<a href="{% url 'event_export' e.slug 'attendance-handoff' %}">{% include "ui/icon.html" with name="download" %}Hand-off</a>{% endif %}
         </div>
       </div>
+      {% endif %}
     </div>
   </article>
   {% endfor %}
 </div>
-{% elif not door_events %}
+{% elif not volunteers %}
 <div class="empty-state">
   <div class="empty-icon">{% include "ui/icon.html" with name="calendar" %}</div>
-  <h2 class="heading-5">No events assigned to you yet</h2>
-  <p>An admin adds coordinators on each event's setup page.</p>
+  <h2 class="heading-5">No events yet</h2>
+  <p>Make the first one with New event.</p>
 </div>
 {% endif %}
 
-{% if door_events %}
-  <h2 class="heading-5 mt-5 mb-3">Door team</h2>
+{% if volunteers %}
+  <h2 class="heading-5{% if events %} mt-5{% endif %} mb-3">Volunteering</h2>
   <ul class="reg-list">
-    {% for e in door_events %}
+    {% for e in volunteers %}
       <li class="reg-row">
         <span><a class="r-title" href="{% url 'door' e.slug %}">{{ e.title }}</a><br><span class="caption-2 text-secondary">{{ e.starts_at|date:"D j M, g:i A" }}{% if e.venue %} · {{ e.venue }}{% endif %}</span></span>
         <a class="btn btn-primary btn-sm" href="{% url 'door' e.slug %}">{% include "ui/icon.html" with name="scan" %}Open the door</a>

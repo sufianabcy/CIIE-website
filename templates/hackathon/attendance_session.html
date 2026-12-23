@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load hackathon_nav %}
 {% block title %}{{ session.name }} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -9,7 +10,7 @@
       {% if session.state == "open" %}<span class="tag tag-green">Open</span>{% elif session.state == "upcoming" %}<span class="tag tag-blue">Upcoming</span>{% else %}<span class="tag">Final</span>{% endif %}</p></div>
   {% if not session.is_final %}<form method="post" onsubmit="return confirm('End this link now? The attendance becomes final.');">{% csrf_token %}<button class="btn btn-quiet" name="action" value="end" type="submit">End the link now</button></form>{% endif %}
 </header>
-{% include "hackathon/_manage_nav.html" %}
+{% hackathon_nav section %}
 <div class="panel mb-4"><label class="form-label" for="session-link">Link for this classroom's attendance-takers</label>
   <input id="session-link" class="form-control" value="{{ link }}" readonly onclick="this.select()"></div>
 <section class="panel mb-4">

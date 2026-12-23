@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from access.rules import can
 from events.models import Event
 from people.decorators import profile_required
 from results.models import Result
@@ -104,7 +105,7 @@ def _owned_registration(request, code) -> Registration:
     user = request.user
     if not user.is_authenticated:
         raise Http404
-    if registration.person_id != user.pk and not registration.event.door_open_for(user):
+    if registration.person_id != user.pk and not can(user, "take_attendance", registration.event):
         raise Http404
     return registration
 

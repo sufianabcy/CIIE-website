@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load hackathon_nav %}
 {% block title %}Attendance · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -11,7 +12,7 @@
     <a class="btn btn-primary" href="{% url 'hackathon_attendance_report' event.slug %}">{% include "ui/icon.html" with name="download" %}Attendance report (Excel)</a>
   </div>
 </header>
-{% include "hackathon/_manage_nav.html" %}
+{% hackathon_nav section %}
 
 {% if pending %}
 <section class="panel mb-4" data-testid="pending-requests">

@@ -1,0 +1,5 @@
+{% load ui %}{% comment %}Something to switch on or off, with a line on what it means. field: a yes or no question of a form.{% endcomment %}
+<label class="switch-row" for="{{ field.auto_id }}">
+  <span><span class="switch-name">{{ field.label }}</span>{% if field.help_text %}<span class="switch-help">{{ field.help_text }}</span>{% endif %}</span>
+  {{ field|add_class:"switch" }}
+</label>

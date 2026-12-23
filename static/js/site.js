@@ -84,6 +84,19 @@
     });
   });
 
+  // A button that copies what is in a box: data-copy="the id of the box".
+  document.querySelectorAll("[data-copy]").forEach(function (btn) {
+    var box = document.getElementById(btn.getAttribute("data-copy"));
+    if (!navigator.clipboard) return;
+    btn.hidden = false;
+    btn.addEventListener("click", function () {
+      navigator.clipboard.writeText(box.value).then(function () {
+        btn.textContent = "Copied";
+        setTimeout(function () { btn.textContent = "Copy"; }, 2000);
+      });
+    });
+  });
+
   // On a laptop, the first box of a short form is ready to type in. On a phone, the keys would cover half of the page.
   var shortForm = finePointer && document.querySelector("[data-short-form]");
   if (shortForm) {

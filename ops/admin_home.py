@@ -17,7 +17,7 @@ from django.utils import timezone
 # Task groups: title, one-line description, tables ("app_label.ModelName") in order.
 GROUPS = [
     ("Events", "Events, their registrations and results.", ["events.Event", "registrations.Registration", "results.Result", "checkin.CheckIn", "checkin.ScanLog"]),
-    ("People", "Accounts and roles: students, faculty, coordinators, admins.", ["people.Person"]),
+    ("People", "Everyone's account: students, faculty and admins.", ["people.Person"]),
     ("Email", "The email queue: sent, waiting and failed.", ["mailer.OutboxEmail"]),
     ("Settings", "Portal switches and backups.", ["ops.SiteSettings", "ops.BackupRun"]),
     ("Tools", "Run SQL, and see who changed what.", ["sqlconsole.SqlRun", "pghistory.Events"]),
@@ -75,6 +75,7 @@ def _age(dt, now):
 
 
 def home_context(request, app_list):
+    from access.selectors import events_where
     from events.models import Event
     from hackathon.models import FacultyRequest
     from mailer.models import OutboxEmail
@@ -85,7 +86,7 @@ def home_context(request, app_list):
 
     user = request.user
     now = timezone.now()
-    events = Event.objects.coordinated_by(user) if user.is_coordinator else Event.objects.none()
+    events = events_where(user, "edit_event")
     recent = list(
         events.filter(ends_at__gte=now - timedelta(days=7)).order_by("starts_at")
         .annotate(registered=Count("registrations", filter=Q(registrations__status=Registration.Status.CONFIRMED)))[:8]
@@ -124,7 +125,7 @@ def home_context(request, app_list):
             actions.append({"label": f"Import students into {hackathons[0].title}", "note": "Upload the students Excel on its hackathon page.",
                             "url": reverse("hackathon_dashboard", args=[hackathons[0].slug])})
     if user.has_perm("people.change_person"):
-        actions.append({"label": "Give someone a role", "note": "Make a person faculty, a coordinator or an admin.", "url": reverse("admin:people_person_changelist")})
+        actions.append({"label": "Find a person", "note": "Change their details, or make them an admin.", "url": reverse("admin:people_person_changelist")})
     if user.has_perm("ops.change_sitesettings"):
         actions.append({"label": "Portal switches", "note": "Pause registration or emails, show a banner.", "url": reverse("admin:ops_sitesettings_changelist")})
     if user.is_portal_admin:
@@ -137,6 +138,11 @@ def home_context(request, app_list):
         "groups": groups, "advanced": advanced, "recent": recent, "actions": actions, "attention": attention,
         "can_add_event": can_add_event, "add_event_url": add_url + "?kind=normal", "status_url": status_url,
     }
+
+
+def _may_open(request):
+    """Admins, and organisers who may edit an event: they see the pages for that event only (access/backends.py)."""
+    return request.user.is_active and (request.user.is_staff or request.user.has_perm("events.change_event"))
 
 
 def _superuser_only(model_admin):
@@ -156,6 +162,7 @@ def _superuser_only(model_admin):
 def install():
     """Give the admin site this home page, and hide technical tables from non-superusers."""
     site = admin.site
+    site.has_permission = _may_open
     for model, model_admin in site._registry.items():
         if _key(model._meta.app_label, model.__name__) in TECHNICAL:
             _superuser_only(model_admin)

@@ -74,22 +74,22 @@ def test_coming_in_with_a_kl_email_marks_kl_students(visitor):
     assert person.student_id == "2300031234"
 
 
-def test_exports_keep_phone_as_text(event, make_person, coordinator):
+def test_exports_keep_phone_as_text(event, make_person, organiser):
     register(event=event, person=make_person(phone="09876543210"))
     for kind in ("registrations", "attendance", "results", "attendance-handoff"):
-        name, content = build_export(event, kind, coordinator)
+        name, content = build_export(event, kind, organiser)
         assert name.startswith(event.slug) and name.endswith(".xlsx")
         wb = load_workbook(BytesIO(content))
         assert "About this file" in wb.sheetnames
-    wb = load_workbook(BytesIO(build_export(event, "registrations", coordinator)[1]))
+    wb = load_workbook(BytesIO(build_export(event, "registrations", organiser)[1]))
     ws = wb["Registrations"]
     headers = [c.value for c in ws[1]]
     phone = ws.cell(row=2, column=headers.index("Phone") + 1)
     assert phone.value == "09876543210" and phone.number_format == "@"
 
 
-def test_coordinator_pages(client, event, coordinator):
-    client.force_login(coordinator)
+def test_organiser_pages(client, event, organiser):
+    client.force_login(organiser)
     for name in ("door_counts", "door_list", "event_report"):
         assert client.get(reverse(name, args=[event.slug])).status_code == 200
     assert client.get(reverse("manage")).status_code == 200

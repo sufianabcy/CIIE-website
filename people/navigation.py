@@ -5,6 +5,8 @@ from urllib.parse import urlencode
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
+from access.selectors import Work
+
 
 def next_page(request) -> str:
     """The page they were on their way to, if it is one of ours."""
@@ -20,11 +22,12 @@ def with_next(name: str, next_url: str) -> str:
 
 
 def home_for(person) -> str:
-    """The page someone works from: judging and helping, running events, or their own events."""
+    """The page someone works from: judging and volunteering at hackathons, running events, or their own events."""
     if person.must_change_password:
         return reverse("password_change")
-    if person.jobs.judges().exists() or person.supervisor_roles.exists() or person.volunteer_roles.exists():
+    work = Work(person)
+    if work.judges or work.has_hackathon_rooms:
         return reverse("staff_home")
-    if person.is_coordinator or person.door_events.door_open().exists():
+    if work.runs_events:
         return reverse("manage")
     return reverse("my_registrations")

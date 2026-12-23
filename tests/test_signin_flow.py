@@ -3,7 +3,6 @@
 from datetime import timedelta
 
 import pytest
-from django.contrib.auth.models import Group
 from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
@@ -250,24 +249,24 @@ def test_a_wrong_password_keeps_what_they_typed_for_both_doors(client, visitor, 
     assert page.index('id="door-password"') < page.index('id="door-code"')
 
 
-def test_sign_in_lands_on_the_page_you_work_from(client, visitor, make_event, make_person, coordinator):
+def test_sign_in_lands_on_the_page_you_work_from(client, visitor, make_event, make_person, organiser, admin_user, superuser):
     now = timezone.now()
     today = make_event(title="Today", starts_at=now - timedelta(hours=1), ends_at=now + timedelta(hours=2))
     just_over = make_event(title="Just over", starts_at=now - timedelta(hours=8), ends_at=now - timedelta(hours=5))
     long_over = make_event(title="Long over", starts_at=now - timedelta(days=2), ends_at=now - timedelta(days=1))
-    admin = make_person(is_staff=True)
-    admin.groups.add(Group.objects.get(name="Admin"))
-    judge = make_person(is_staff=True)  # judges a hackathon and coordinates events: judging comes first, as before
-    judge.groups.add(Group.objects.get(name="Coordinator"))
-    give_job(make_event(title="Hack", kind="hackathon"), judge, "judge")
+    hack = make_event(title="Hack", kind="hackathon")
+    give_job(today, organiser, "organiser")
+    judge, floor = make_person(), make_person()  # who judges and also organises starts with the judging
+    give_job(hack, judge, "judge")
+    give_job(hack, judge, "organiser")
+    give_job(hack, floor, "volunteer")
     door_today, door_just_over, door_long_over = make_person(), make_person(), make_person()
-    today.door_team.add(door_today)
-    just_over.door_team.add(door_just_over)
-    long_over.door_team.add(door_long_over)
+    for event, person in ((today, door_today), (just_over, door_just_over), (long_over, door_long_over)):
+        give_job(event, person, "volunteer")
     lands_on = [
-        (coordinator, "manage"), (admin, "manage"), (make_person(is_superuser=True, is_staff=True), "manage"),
+        (organiser, "manage"), (admin_user, "manage"), (superuser, "manage"),
         (door_today, "manage"), (door_just_over, "manage"), (door_long_over, "my_registrations"),
-        (judge, "staff_home"), (make_person(), "my_registrations"),
+        (judge, "staff_home"), (floor, "staff_home"), (make_person(), "my_registrations"),
     ]
     for person, page in lands_on:
         own_password(person)

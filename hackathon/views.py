@@ -15,18 +15,19 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from access.models import EventJob
+from access.rules import Rights, can, is_admin, must
+from access.selectors import events_where
 from access.services import give_job
 from people.finder import find
 from people.navigation import next_page
 from registrations.models import Registration
 
 from . import imports, rubric, services
-from .manage_views import SECTIONS
 from .day_views import RandomForm
-from .access import allowed, is_admin, overseen_event, overseen_events, permissions_for, require
 from .exports import TEMPLATES, credentials_file, template_file
 from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
-from .models import Assignment, Room, Round, RoundOutcome, Supervisor, Team, TeamMember
+from .models import Assignment, Room, Round, RoundOutcome, Team, TeamMember
+from .selectors import hackathon_for
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -37,13 +38,13 @@ def _download(filename, content):
     return response
 
 
-# --- Admins, coordinators and supervisors ---------------------------------------
+# --- Admins and organisers ------------------------------------------------------
 
 
 @never_cache
 @login_required
 def dashboard(request, slug):
-    event = overseen_event(request, slug)
+    event = hackathon_for(request, slug)
     rounds = list(Round.objects.filter(event=event).prefetch_related("criteria"))
     rooms = list(Room.objects.filter(event=event).annotate(team_count=Count("teams")))
     allocations = (
@@ -73,8 +74,7 @@ def dashboard(request, slug):
         {
             "event": event,
             "is_admin": is_admin(request.user),
-            "sections": SECTIONS,
-            "can": permissions_for(request.user, event),
+            "can": Rights(request.user, event),
             "eliminating": rubric.eliminating(event),
             "rounds": round_rows,
             "rooms": rooms,
@@ -82,7 +82,7 @@ def dashboard(request, slug):
             "faculty": event.jobs.judges().select_related("person").annotate(
                 total=Count("assignments"), done=Count("assignments", filter=Q(assignments__submitted_at__isnull=False))
             ),
-            "supervisors": Supervisor.objects.filter(event=event).select_related("person"),
+            "organisers": event.jobs.organisers().select_related("person"),
             "students": confirmed.count(),
             "without_team": confirmed.filter(team_membership__isnull=True).count(),
             "teams_without_room": teams.filter(room__isnull=True).count(),
@@ -104,15 +104,13 @@ def _pending_requests(user, event) -> int:
     pending = FacultyRequest.objects.filter(status=FacultyRequest.Status.PENDING)
     if is_admin(user):
         return pending.count()
-    return pending.filter(event=event).count() if allowed(user, event, "can_approve_requests") else 0
+    return pending.filter(event=event).count() if can(user, "approve_requests", event) else 0
 
 
 UPLOADS = {
     "students": ("Students", "student(s)"),
     "faculty": ("Faculty", "faculty"),
-    "supervisors": ("Supervisors", "supervisor(s)"),
-    "volunteers": ("Volunteers", "volunteer(s)"),
-    "helpers": ("Supervisors and volunteers", "person(s)"),
+    "people": ("Organisers and volunteers", "person(s)"),
     "allocations": ("Allocations", "allocation(s)"),
     "rooms": ("Rooms", "room(s)"),
     "teams": ("Teams", "team(s)"),
@@ -125,7 +123,7 @@ def upload(request, slug, kind):
     """Step 1: keep the uploaded file, then go to the column-matching step."""
     from .models import ImportUpload
 
-    event = overseen_event(request, slug)
+    event = hackathon_for(request, slug)
     if kind not in UPLOADS:
         raise Http404
     _import_allowed(request, event, kind)
@@ -150,22 +148,21 @@ def reverse_lazy_dashboard(slug):
 
 
 def _import_allowed(request, event, kind):
-    if kind in ("supervisors", "volunteers", "helpers") and not is_admin(request.user):
-        raise PermissionDenied  # only admins add supervisors and volunteers
-    require(request.user, event, "can_import")
+    must(request.user, "import", event)
+    if kind == "people" and not is_admin(request.user):
+        raise PermissionDenied  # this sheet can make organisers, and switch their rights on
 
 
 @never_cache
 @login_required
 def import_start(request, slug):
     """"Import from Excel": choose what the file holds, then upload it."""
-    event = overseen_event(request, slug)
-    require(request.user, event, "can_import")
+    event = hackathon_for(request, slug, "import")
     if request.method == "POST":
         if request.POST.get("kind") not in UPLOADS:
             raise Http404
         return upload(request, slug, request.POST["kind"])
-    kinds = [(k, label) for k, label in imports.KINDS.items() if k in UPLOADS and (k != "helpers" or is_admin(request.user))]
+    kinds = [(k, label) for k, label in imports.KINDS.items() if k != "people" or is_admin(request.user)]
     return render(request, "hackathon/import_start.html", {
         "event": event, "kinds": kinds, "chosen": request.GET.get("kind", "students"), "upload_form": UploadForm(),
     })
@@ -198,8 +195,8 @@ def import_step(request, slug, pk):
 
     from .models import ImportUpload
 
-    event = overseen_event(request, slug)
-    item = get_object_or_404(ImportUpload, pk=pk, event=event)
+    event = hackathon_for(request, slug)
+    item = get_object_or_404(ImportUpload, pk=pk, event=event, kind__in=UPLOADS)
     _import_allowed(request, event, item.kind)
     title, noun = UPLOADS[item.kind]
     if item.imported_at:
@@ -213,7 +210,7 @@ def import_step(request, slug, pk):
         item.save(update_fields=["sheet_name", "header_row", "mapping"])
         return redirect("hackathon_import", slug, item.pk)
     headers, rows, numbers = imports.read_item(item)
-    can_fields = allowed(request.user, event, "can_manage_fields") and item.kind in imports.NEW_FIELD_FOR
+    can_fields = can(request.user, "manage_fields", event) and item.kind in imports.NEW_FIELD_FOR
     targets_ = imports.targets(event, item.kind, request.user)
     mapping = item.mapping or imports.auto_match(headers, targets_, imports.saved_mapping(event, item.kind))
     mapping = {t.key: mapping.get(t.key) for t in targets_}
@@ -258,7 +255,7 @@ def import_step(request, slug, pk):
         item.save(update_fields=["options"])
     from . import bulk
 
-    can_replace = item.kind in bulk.REPLACE_KINDS and allowed(request.user, event, bulk.replace_permission(item.kind))
+    can_replace = item.kind in bulk.REPLACE_KINDS and can(request.user, bulk.replace_right(item.kind), event)
     if request.method == "POST" and request.POST.get("old_list") in ("add", "replace"):
         item.options = {**item.options, "replace": can_replace and request.POST["old_list"] == "replace"}
         item.save(update_fields=["options"])
@@ -322,7 +319,7 @@ def import_step(request, slug, pk):
         "constant_rows": (list(item.constants.items()) + [("", "")] * 3)[:3],
         "errors": errors, "warnings": warnings, "problems": sorted((problems or {}).items()),
         "valid_count": len(rows) - len(problems or {}), "row_count": len(rows), "can_fields": can_fields, "new_people": new_people,
-        "can_define_fields": allowed(request.user, event, "can_manage_fields"),
+        "can_define_fields": can(request.user, "manage_fields", event),
         "no_team": no_team, "leaving": leaving, "team_mode": mode, "team_modes": services.TEAM_MODES.items(),
         "team_summary": teams_preview.get("summary", ""), "can_replace": can_replace, "replacing": imports.replacing(item.kind, item.options),
         "replace_remove": [bulk._label(r) for r in replace_plan.remove] if replace_plan else [],
@@ -334,7 +331,7 @@ def import_step(request, slug, pk):
 def import_skipped(request, slug, pk):
     from .models import ImportUpload
 
-    event = overseen_event(request, slug)
+    event = hackathon_for(request, slug)
     item = get_object_or_404(ImportUpload, pk=pk, event=event, imported_at__isnull=False)
     _import_allowed(request, event, item.kind)
     return _download(f"{event.slug}-{item.kind}-skipped-rows.xlsx", imports.skipped_workbook(item))
@@ -342,7 +339,7 @@ def import_skipped(request, slug, pk):
 
 @login_required
 def template(request, slug, kind):
-    overseen_event(request, slug)
+    hackathon_for(request, slug)
     if kind not in TEMPLATES:
         raise Http404
     return _download(*template_file(kind))
@@ -351,8 +348,7 @@ def template(request, slug, kind):
 @login_required
 @require_POST
 def allocate(request, slug):
-    event = overseen_event(request, slug)
-    require(request.user, event, "can_edit_allocations")
+    event = hackathon_for(request, slug, "edit_allocations")
     form = AllocateForm(request.POST, event=event)
     if not form.is_valid():
         messages.error(request, "Choose a round, a faculty member and a room.")
@@ -378,9 +374,9 @@ def allocate(request, slug):
 @login_required
 @require_POST
 def round_action(request, slug, pk, action):
-    event = overseen_event(request, slug)
+    event = hackathon_for(request, slug)
     round_ = get_object_or_404(Round, pk=pk, event=event)
-    require(request.user, event, "can_publish" if action in ("publish", "unpublish") else "can_edit_rounds")
+    must(request.user, "publish" if action in ("publish", "unpublish") else "edit_rounds", event)
     if action == "open":
         services.open_round_now(round_)
         messages.success(request, f"{round_} is open for marking now.")
@@ -399,9 +395,9 @@ def round_action(request, slug, pk, action):
 @login_required
 @require_POST
 def move_team(request, slug, pk):
-    event = overseen_event(request, slug)
+    event = hackathon_for(request, slug)
     team = get_object_or_404(Team, pk=pk, event=event)
-    require(request.user, event, "can_edit_teams")
+    must(request.user, "edit_teams", event)
     form = MoveTeamForm(request.POST, event=event)
     if form.is_valid():
         from .rooms import move_problems
@@ -420,10 +416,8 @@ def move_team(request, slug, pk):
 @login_required
 @require_POST
 def logins(request, slug):
-    event = overseen_event(request, slug)
-    # A new password for someone is a way into their account: admins, or supervisors given the switch
-    # (and then only for this hackathon's plain faculty).
-    require(request.user, event, "can_make_logins")
+    event = hackathon_for(request, slug)
+    must(request.user, "make_logins", event)
     form = CredentialsForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Choose who gets passwords and when they stop working.")
@@ -431,9 +425,7 @@ def logins(request, slug):
     if form.cleaned_data["expires_at"] <= timezone.now():
         messages.error(request, "Choose an expiry time in the future.")
         return redirect("hackathon_dashboard", slug)
-    issued = services.issue_credentials(
-        event, form.cleaned_data["expires_at"], form.cleaned_data["which"], faculty_only=not is_admin(request.user)
-    )
+    issued = services.issue_credentials(event, form.cleaned_data["expires_at"], form.cleaned_data["which"], by=request.user)
     if not issued:
         messages.info(request, "Everyone already has a password. Choose \"Everyone\" to make new temporary ones.")
         return redirect("hackathon_dashboard", slug)
@@ -444,8 +436,7 @@ def logins(request, slug):
 @login_required
 def marks(request, slug):
     """Every mark from every faculty member, read-only (admins change marks in the admin)."""
-    event = overseen_event(request, slug)
-    require(request.user, event, "can_view_marks")
+    event = hackathon_for(request, slug, "see_marks")
     rounds = []
     for round_ in Round.objects.filter(event=event).prefetch_related("criteria"):
         criteria = list(round_.criteria.all())
@@ -461,34 +452,28 @@ def marks(request, slug):
         rounds.append((round_, criteria, rows))
     return render(
         request, "hackathon/marks.html",
-        {"event": event, "rounds": rounds, "can": permissions_for(request.user, event)},
+        {"event": event, "rounds": rounds, "can": Rights(request.user, event)},
     )
 
 
-# --- Faculty (and the landing page for supervisors) ----------------------------
+# --- Everyone who works at hackathons, and faculty giving marks -------------------
 
 
 @never_cache
 @login_required
 def staff_home(request):
-    roles = (
-        request.user.jobs.judges().active()
-        .select_related("event").order_by("-event__starts_at")
-    )
-    from .models import Volunteer
+    from .attendance import sessions_for_taker
 
-    volunteering = Volunteer.objects.filter(person=request.user, is_active=True).select_related("event").order_by("-event__starts_at")
+    jobs = request.user.jobs.current().filter(event__kind="hackathon").select_related("event").order_by("-event__starts_at")
     # Someone who is both faculty and a student still reaches the hackathons they take part in.
     taking_part = (Registration.objects.filter(person=request.user, status=Registration.Status.CONFIRMED, event__kind="hackathon")
                    .select_related("event").order_by("-event__starts_at"))
-    from .attendance import sessions_for_taker
-
-    open_sessions = [s for v in volunteering for s in sessions_for_taker(request.user, v.event)]
-    return render(
-        request, "hackathon/staff_home.html",
-        {"roles": roles, "overseen": overseen_events(request.user).order_by("-starts_at"), "volunteering": volunteering,
-         "taking_part": taking_part, "open_sessions": open_sessions},
-    )
+    volunteering = jobs.volunteers().prefetch_related("rooms")
+    return render(request, "hackathon/staff_home.html", {
+        "judging": jobs.judges(), "organising": events_where(request.user).filter(kind="hackathon").order_by("-starts_at"),
+        "volunteering": volunteering, "taking_part": taking_part,
+        "open_sessions": [s for job in volunteering for s in sessions_for_taker(request.user, job.event)],
+    })
 
 
 @never_cache
@@ -712,14 +697,12 @@ def faculty_requests(request):
     user = request.user
     visible = FacultyRequest.objects.all()
     if not is_admin(user):
-        events = [e.pk for e in overseen_events(user) if allowed(user, e, "can_approve_requests")]
-        if not events:
+        events = events_where(user, "approve_requests")
+        if not events.exists():
             raise PermissionDenied
         visible = visible.filter(event__in=events)
     if request.method == "POST":
         req = get_object_or_404(visible, pk=request.POST.get("request"))
-        if not is_admin(user) and not (req.event and allowed(user, req.event, "can_approve_requests")):
-            raise PermissionDenied
         form = DecisionForm(request.POST)
         note = form.cleaned_data["note"] if form.is_valid() else ""
         try:
@@ -739,7 +722,7 @@ def faculty_requests(request):
 
 
 
-# --- Admins and permitted supervisors: changing marks, jury switch, adding faculty ----
+# --- Admins, and organisers with the switch: changing marks, jury switch, adding faculty ----
 
 
 @never_cache
@@ -748,12 +731,12 @@ def change_marks(request, slug, pk):
     """Change one allocation's marks, or reopen it, with a recorded reason."""
     from .forms import ChangeMarksForm
 
-    event = overseen_event(request, slug)
+    event = hackathon_for(request, slug)
     assignment = get_object_or_404(
         Assignment.objects.select_related("round", "faculty__person", "team__room"), pk=pk, round__event=event
     )
-    can_change = allowed(request.user, event, "can_change_marks")
-    can_reopen = allowed(request.user, event, "can_reopen_marks")
+    can_change = can(request.user, "change_marks", event)
+    can_reopen = can(request.user, "reopen_marks", event)
     if not (can_change or can_reopen):
         raise PermissionDenied
     criteria = list(assignment.round.criteria.all())
@@ -761,7 +744,7 @@ def change_marks(request, slug, pk):
     form = ChangeMarksForm(request.POST or None, criteria=criteria, scores=given, assignment=assignment)
     if request.method == "POST":
         reopening = request.POST.get("action") == "reopen"
-        require(request.user, event, "can_reopen_marks" if reopening else "can_change_marks")
+        must(request.user, "reopen_marks" if reopening else "change_marks", event)
         if form.is_valid():
             try:
                 if reopening:
@@ -783,8 +766,7 @@ def change_marks(request, slug, pk):
 @login_required
 @require_POST
 def jury_switch(request, slug):
-    event = overseen_event(request, slug)
-    require(request.user, event, "can_publish")
+    event = hackathon_for(request, slug, "publish")
     event.show_jury_to_students = request.POST.get("show") == "1"
     event.save(update_fields=["show_jury_to_students"])
     messages.success(request, "Students now see their jury." if event.show_jury_to_students else "The jury is hidden from students.")
@@ -794,8 +776,7 @@ def jury_switch(request, slug):
 @login_required
 @require_POST
 def add_faculty(request, slug):
-    event = overseen_event(request, slug)
-    require(request.user, event, "can_add_faculty")
+    event = hackathon_for(request, slug, "add_judges")
     text = request.POST.get("who", "").strip()
     match = find(email=text) if "@" in text else find(employee_id=text, login_id=text)
     if match.person:
@@ -815,7 +796,7 @@ def _invite_event(request, slug):
     from events.models import Event
 
     event = get_object_or_404(Event, slug=slug)
-    if is_admin(request.user) or (event.is_hackathon and allowed(request.user, event, "can_email_participants")):
+    if is_admin(request.user) or (event.is_hackathon and can(request.user, "email_people", event)):
         return event
     raise PermissionDenied
 
@@ -896,7 +877,7 @@ def advance_teams(request, slug, pk):
     from . import rubric
     from .models import RoundOutcome
 
-    event = overseen_event(request, slug)
+    event = hackathon_for(request, slug)
     if not is_admin(request.user):
         raise PermissionDenied
     round_ = get_object_or_404(Round, pk=pk, event=event)

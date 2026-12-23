@@ -1,6 +1,6 @@
 {% extends "admin/change_form.html" %}
 {% load static %}
-{% comment %}Event form: shortcuts at the top, and hackathon-only / normal-only parts that follow the Type field.{% endcomment %}
+{% comment %}Event form: shortcuts at the top, and a part for hackathons only, which follows the Type field.{% endcomment %}
 {% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/admin-layout.css' %}">{% endblock %}
 {% block form_top %}
   {% if original %}
@@ -22,7 +22,6 @@
     function sync() {
       var hack = kind.value === "hackathon";
       document.querySelectorAll("fieldset.only-hackathon").forEach(function (el) { el.style.display = hack ? "" : "none"; });
-      document.querySelectorAll(".field-door_link, .field-door_team_list").forEach(function (el) { el.style.display = hack ? "none" : ""; });
     }
     kind.addEventListener("change", sync);
     sync();

@@ -1,5 +1,7 @@
 from django.contrib import admin, messages
 
+from access.selectors import events_where
+
 from .models import Registration
 from .services import RegistrationError, cancel
 
@@ -17,8 +19,7 @@ class RegistrationAdmin(admin.ModelAdmin):
     actions = ["cancel_selected"]
 
     def get_queryset(self, request):
-        qs = super().get_queryset(request).prefetch_related("checkins")
-        return qs if request.user.is_portal_admin else qs.filter(event__coordinators=request.user)
+        return super().get_queryset(request).prefetch_related("checkins").filter(event__in=events_where(request.user, "edit_event"))
 
     def has_add_permission(self, request):
         return False  # registrations come from the event page or the walk-in desk

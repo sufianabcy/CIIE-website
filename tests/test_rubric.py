@@ -4,12 +4,13 @@ from decimal import Decimal
 from django.contrib.messages import get_messages
 from django.urls import reverse
 
+from access.services import give_job
 from events.exports import build_export
 from tests.marking import typed_marks
 from hackathon import rubric, services
 from hackathon.forms import MarksForm
 from hackathon.models import Assignment, Round, RoundOutcome, RubricSettings, Score
-from tests.test_hackathon import admin_user, hack, setup, sheet  # noqa: F401
+from tests.test_hackathon import hack, setup, sheet  # noqa: F401
 
 
 def round_post(round_, criteria, **extra):
@@ -283,7 +284,7 @@ def test_final_sheet_weighted_total_rank_and_round_sheets(setup, admin_user):
 
 def test_volunteers_cannot_download_marks(client, setup, make_person):
     volunteer = make_person(full_name="Vol One")
-    services.add_volunteer(setup["event"], volunteer)
+    give_job(setup["event"], volunteer, "volunteer")
     client.force_login(volunteer)
     assert client.get(reverse("event_export", args=[setup["event"].slug, "marks"])).status_code == 403
 

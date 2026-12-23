@@ -1,5 +1,4 @@
 import pytest
-from django.contrib.auth.models import Group
 from django.urls import reverse
 
 from events.models import Event
@@ -12,35 +11,21 @@ URL = "/admin/sqlconsole/sqlrun/"
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
-@pytest.fixture
-def superuser(make_person):
-    return make_person(full_name="Root", is_staff=True, is_superuser=True)
-
-
-@pytest.fixture
-def portal_admin(make_person):
-    person = make_person(full_name="Admin Only", is_staff=True)
-    person.groups.add(Group.objects.get_or_create(name="Admin")[0])
-    return person
-
-
-def test_only_admins_reach_the_console_and_it_is_on_the_admin_home(client, make_person, portal_admin):
-    coordinator = make_person(is_staff=True)
-    coordinator.groups.add(Group.objects.get_or_create(name="Coordinator")[0])
-    client.force_login(coordinator)
+def test_only_admins_reach_the_console_and_it_is_on_the_admin_home(client, event, organiser, admin_user):
+    client.force_login(organiser)
     assert client.get(URL).status_code == 403
-    client.force_login(portal_admin)
+    client.force_login(admin_user)
     assert client.get(URL).status_code == 200
     assert client.get("/admin/sql/")["Location"] == URL
     assert b"SQL console" in client.get(reverse("admin:index")).content
 
 
-def test_read_query_runs_logs_and_limits(client, portal_admin, event):
-    client.force_login(portal_admin)
+def test_read_query_runs_logs_and_limits(client, admin_user, event):
+    client.force_login(admin_user)
     page = client.post(URL, {"sql": "SELECT title FROM events_event", "action": "read"})
     assert event.title.encode() in page.content
     run = SqlRun.objects.get()
-    assert (run.user, run.mode, run.rows, run.error) == (portal_admin, SqlRun.Mode.READ, 1, "")
+    assert (run.user, run.mode, run.rows, run.error) == (admin_user, SqlRun.Mode.READ, 1, "")
     page = client.post(URL, {"sql": "SELECT generate_series(1, 50)", "action": "read", "limit": "10"})
     assert b"stopped at the limit" in page.content
     csv = client.get(URL, {"download": "csv", "run": run.pk})
@@ -53,19 +38,19 @@ def test_read_query_runs_logs_and_limits(client, portal_admin, event):
     ("SELECT password FROM people_person", "sign-in secrets"),
     ("SELECT * FROM django_session", "sign-in secrets"),
 ])
-def test_reads_refuse_writes_multiple_statements_and_secrets(client, portal_admin, sql, message):
-    client.force_login(portal_admin)
+def test_reads_refuse_writes_multiple_statements_and_secrets(client, admin_user, sql, message):
+    client.force_login(admin_user)
     page = client.post(URL, {"sql": sql, "action": "read"})
     assert message.encode() in page.content
     assert SqlRun.objects.get().error
 
 
-def test_read_only_transaction_blocks_sneaky_writes(portal_admin, event):
+def test_read_only_transaction_blocks_sneaky_writes(admin_user, event):
     with pytest.raises(Exception, match="read-only"):
         engine.run_read("WITH gone AS (DELETE FROM events_question RETURNING 1) SELECT * FROM gone")
 
 
-def test_statement_timeout(portal_admin):
+def test_statement_timeout(admin_user):
     with pytest.raises(Exception, match="statement timeout"):
         engine.TIMEOUT = "200ms"
         try:
@@ -74,13 +59,13 @@ def test_statement_timeout(portal_admin):
             engine.TIMEOUT = "10s"
 
 
-def test_password_hashes_are_masked(portal_admin):
+def test_password_hashes_are_masked(admin_user):
     columns, rows, _, _ = engine.run_read("SELECT email, 'pbkdf2_sha256$1$abc' AS x FROM people_person")
     assert rows[0][1] == engine.MASK
 
 
-def test_non_superusers_cannot_write(client, portal_admin, event):
-    client.force_login(portal_admin)
+def test_non_superusers_cannot_write(client, admin_user, event):
+    client.force_login(admin_user)
     assert client.post(URL, {"sql": f"UPDATE events_event SET title='X' WHERE id={event.pk}", "action": "dry_run"}).status_code == 403
     event.refresh_from_db()
     assert event.title != "X"

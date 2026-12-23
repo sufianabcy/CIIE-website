@@ -18,13 +18,16 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 
+from access.models import EventJob
+from access.parts import RUN_EVENT
+from access.rules import Rights, can, must
 from events.exports import _local, _sheet
 from events.models import Event
 
 from . import rooms as room_tools
-from .access import allowed, day_allowed, is_admin, oversees, overseen_event, require, volunteer_row
 from .attendance import sessions_for_taker
 from .models import Assignment, Attendance, Room, Round, Team
+from .selectors import hackathon_for
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -35,14 +38,6 @@ def _download(filename, wb):
     response = HttpResponse(buffer.getvalue(), content_type=XLSX)
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     return response
-
-
-def day_event(request, slug, tool):
-    """The hackathon, if this person may use this day-of tool there (overseers by switch, volunteers by theirs)."""
-    event = get_object_or_404(Event, slug=slug, kind=Event.Kind.HACKATHON)
-    if not day_allowed(request.user, event, tool):
-        raise PermissionDenied
-    return event
 
 
 def _round(request, event):
@@ -76,8 +71,7 @@ class RandomForm(forms.Form):
 @login_required
 @require_POST
 def random_allocate(request, slug):
-    event = overseen_event(request, slug)
-    require(request.user, event, "can_edit_allocations")
+    event = hackathon_for(request, slug, "edit_allocations")
     form = RandomForm(request.POST, event=event)
     if not form.is_valid():
         messages.error(request, "Choose a round and how many faculty per team.")
@@ -111,11 +105,11 @@ def random_allocate(request, slug):
 @login_required
 def rooms_plan(request, slug):
     """Preview the automatic room assignment for a round; save only on confirm. Also move whole groups."""
-    event = overseen_event(request, slug)
+    event = hackathon_for(request, slug)
     round_ = _round(request, event)
-    can_edit = allowed(request.user, event, "can_edit_teams")
+    can_edit = can(request.user, "edit_teams", event)
     if request.method == "POST":
-        require(request.user, event, "can_edit_teams")
+        must(request.user, "edit_teams", event)
         if request.POST.get("action") == "apply":
             try:
                 moved = room_tools.apply_plan(round_)
@@ -152,17 +146,17 @@ def rooms_plan(request, slug):
 # --- By floor --------------------------------------------------------------------------------------
 
 
-def volunteer_rooms(user, event):
+def volunteer_rooms(rights):
     """None for organisers (every room), or the ids of the rooms this volunteer looks after (maybe none)."""
-    if oversees(user, event):
+    if rights.can(RUN_EVENT):
         return None
-    row = volunteer_row(user, event)
-    return list(row.rooms.values_list("pk", flat=True)) if row else []
+    volunteer = rights.jobs.get(EventJob.Job.VOLUNTEER)
+    return list(volunteer.rooms.values_list("pk", flat=True)) if volunteer else []
 
 
 def _may_mark(user, event, round_, team=None, faculty=None) -> bool:
     """Volunteers mark only their rooms: their teams, and faculty judging there. Never a team they judge."""
-    rooms = volunteer_rooms(user, event)
+    rooms = volunteer_rooms(Rights(user, event))
     if rooms is None:
         return True
     if team is not None:
@@ -174,7 +168,8 @@ def _may_mark(user, event, round_, team=None, faculty=None) -> bool:
 def _floor_context(request, event):
     round_ = _round(request, event)
     block, floor = request.GET.get("block", ""), request.GET.get("floor", "")
-    mine = volunteer_rooms(request.user, event)
+    rights = Rights(request.user, event)
+    mine = volunteer_rooms(rights)
     data, unroomed = room_tools.floors(event, round_, block, floor, room_ids=mine)
     all_rooms = Room.objects.filter(event=event) if mine is None else Room.objects.filter(pk__in=mine)
     if mine is not None:
@@ -186,17 +181,17 @@ def _floor_context(request, event):
         "blocks": sorted({r.block for r in all_rooms if r.block}), "floor_choices": sorted({r.floor for r in all_rooms if r.floor}),
         "can_team_att": False,  # student attendance is taken with attendance sessions (hackathon.attendance)
         "open_sessions": sessions_for_taker(request.user, event),
-        "can_faculty_att": day_allowed(request.user, event, "faculty_attendance"),
-        "can_progress": day_allowed(request.user, event, "progress"),
-        "is_overseer": oversees(request.user, event),
-        "can_floors": day_allowed(request.user, event, "floors"),
+        "can_faculty_att": rights.can("judge_attendance"),
+        "can_progress": rights.can("see_progress"),
+        "is_organiser": rights.can(RUN_EVENT),
+        "can_floors": rights.can("see_floors"),
     }
 
 
 @never_cache
 @login_required
 def by_floor(request, slug):
-    event = day_event(request, slug, "floors")
+    event = hackathon_for(request, slug, "see_floors")
     ctx = _floor_context(request, event)
     template = "hackathon/floors_print.html" if request.GET.get("print") else "hackathon/floors.html"
     return render(request, template, ctx)
@@ -204,7 +199,7 @@ def by_floor(request, slug):
 
 @login_required
 def by_floor_export(request, slug):
-    event = day_event(request, slug, "floors")
+    event = hackathon_for(request, slug, "see_floors")
     ctx = _floor_context(request, event)
     wb = Workbook()
     rows = []
@@ -237,8 +232,7 @@ def attendance_mark(request, slug):
     present = request.POST.get("present") == "1"
     if request.POST.get("team"):
         raise Http404("Student attendance is taken with attendance links now.")
-    if not day_allowed(request.user, event, "faculty_attendance"):
-        raise PermissionDenied
+    must(request.user, "judge_attendance", event)
     faculty = get_object_or_404(event.jobs.judges(), pk=request.POST.get("faculty"))
     if not _may_mark(request.user, event, round_, faculty=faculty):
         raise PermissionDenied  # not judging in one of their rooms
@@ -252,8 +246,7 @@ def attendance_mark(request, slug):
 def attendance_undo(request, slug, pk):
     event = get_object_or_404(Event, slug=slug, kind=Event.Kind.HACKATHON)
     mark = get_object_or_404(Attendance, pk=pk, round__event=event)
-    if not day_allowed(request.user, event, "team_attendance" if mark.team_id else "faculty_attendance"):
-        raise PermissionDenied
+    must(request.user, "take_attendance" if mark.team_id else "judge_attendance", event)
     if not _may_mark(request.user, event, mark.round, team=mark.team, faculty=mark.faculty):
         raise PermissionDenied
     try:
@@ -268,13 +261,13 @@ def attendance_undo(request, slug, pk):
 @login_required
 def attendance_export(request, slug):
     event = get_object_or_404(Event, slug=slug, kind=Event.Kind.HACKATHON)
-    if not (day_allowed(request.user, event, "team_attendance") or day_allowed(request.user, event, "faculty_attendance")
-            or allowed(request.user, event, "can_download")):
+    rights = Rights(request.user, event)
+    if not (rights.can("take_attendance") or rights.can("judge_attendance") or rights.can("download")):
         raise PermissionDenied
     wb = Workbook()
     marks = Attendance.objects.filter(round__event=event).select_related(
         "round", "team__room", "faculty__person", "marked_by", "undone_by").order_by("round__position", "marked_at")
-    mine = volunteer_rooms(request.user, event)
+    mine = volunteer_rooms(rights)
     if mine is not None:  # a volunteer: only their rooms' teams, and faculty judging there
         judging_here = set(Assignment.objects.filter(round__event=event, team__room_id__in=mine).values_list("round_id", "faculty_id"))
         marks = [a for a in marks if (a.team_id and a.team.room_id in mine) or (a.faculty_id and (a.round_id, a.faculty_id) in judging_here)]
@@ -306,10 +299,10 @@ def attendance_export(request, slug):
 def volunteer_today(request, slug):
     """A volunteer's start page: straight to their tools, floor filter first."""
     event = get_object_or_404(Event, slug=slug, kind=Event.Kind.HACKATHON)
-    row = volunteer_row(request.user, event)
-    if not row and not is_admin(request.user):
+    rights = Rights(request.user, event)
+    if not rights.is_admin and EventJob.Job.VOLUNTEER not in rights.jobs:
         raise PermissionDenied
-    if row is None or oversees(request.user, event):
+    if rights.can(RUN_EVENT):
         return redirect("hackathon_floors", slug)  # organisers see every room
     ctx = _floor_context(request, event)
     ctx["today_only"] = True

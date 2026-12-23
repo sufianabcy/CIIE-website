@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ row.person.display_name }} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'event_people' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Organisers and volunteers</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }} · {{ row.get_job_display }}</span>
+      <h1 class="heading-3">{{ row.person.display_name }}</h1>
+      <p>{% if row.job == "organiser" %}Every organiser can open this event's pages and see who takes part. The switches say what else they can do here.{% else %}Volunteers never see marks.{% if event.is_hackathon %} They can't judge a team in a room they look after.{% endif %}{% endif %}</p>
+    </div>
+  </header>
+  <form class="form-card" method="post" novalidate>
+    {% csrf_token %}
+    {% if presets %}
+    <div class="field">
+      <div class="form-label">Start from a ready-made set</div>
+      <div class="d-flex flex-wrap gap-2">{% for key, label, help in presets %}<a class="btn btn-quiet btn-sm" href="?preset={{ key }}" title="{{ help }}">{{ label }}</a>{% endfor %}</div>
+      <div class="form-text">{% if filled_in %}<strong>The switches are set. Press Save to keep them.</strong>{% else %}It sets the switches below. Nothing changes until you press Save.{% endif %}</div>
+    </div>
+    {% endif %}
+    {% if form.rooms %}{% include "ui/field.html" with field=form.rooms %}{% endif %}
+    {% for title, switches in form.groups %}
+    <fieldset class="switches"><legend>{{ title }}</legend>{% for field in switches %}{% include "ui/switch.html" %}{% endfor %}</fieldset>
+    {% endfor %}
+    {% if form.is_active %}<fieldset class="switches"><legend>This job</legend>{% include "ui/switch.html" with field=form.is_active %}</fieldset>{% endif %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  </form>
+</div>
+{% endblock %}

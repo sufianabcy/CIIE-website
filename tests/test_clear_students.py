@@ -1,9 +1,8 @@
 """Admins can remove every student and team of a hackathon; faculty, rounds and the rubric stay."""
 
-import pytest
-from django.contrib.auth.models import Group
 from django.urls import reverse
 
+from access.services import give_job
 from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
@@ -11,36 +10,28 @@ from registrations.services import register
 from tests.test_final_marks import marked  # noqa: F401
 
 
-@pytest.fixture
-def admin(make_person):
-    person = make_person(full_name="Admin Example", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
-
-
 def url(event):
     return reverse("hackathon_manage_students_clear", args=[event.slug])
 
 
-def test_needs_the_phrase(client, marked, admin):
+def test_needs_the_phrase(client, marked, admin_user):
     event = marked["event"]
-    client.force_login(admin)
+    client.force_login(admin_user)
     assert b"REMOVE ALL" in client.get(url(event)).content
     client.post(url(event), {"confirm": "yes"})
     assert Team.objects.filter(event=event).count() == 2
 
 
-def test_non_admin_is_refused(client, marked, make_person):
+def test_an_organiser_is_refused(client, marked, organiser):
     event = marked["event"]
-    coordinator = make_person(full_name="Coordinator", is_staff=True)
-    event.coordinators.add(coordinator)
-    client.force_login(coordinator)
+    give_job(event, organiser, "organiser")
+    client.force_login(organiser)
     assert client.get(url(event)).status_code == 403
     assert client.post(url(event), {"confirm": "REMOVE ALL"}).status_code == 403
     assert Team.objects.filter(event=event).count() == 2
 
 
-def test_clears_only_this_hackathon(client, marked, admin, make_event):
+def test_clears_only_this_hackathon(client, marked, admin_user, make_event):
     event = marked["event"]
     other = make_event(title="Other Hack", kind=event.kind)
     shared = Person.objects.get(student_id="2500010001")
@@ -49,7 +40,7 @@ def test_clears_only_this_hackathon(client, marked, admin, make_event):
     TeamMember.objects.create(team=team, registration=reg, is_leader=True)
     faculty, rounds, criteria = (event.jobs.judges().count(), Round.objects.filter(event=event).count(),
                                  Criterion.objects.filter(round__event=event).count())
-    client.force_login(admin)
+    client.force_login(admin_user)
     response = client.post(url(event), {"confirm": "remove all"})
     assert response.status_code == 302
     assert not Team.objects.filter(event=event).exists()
@@ -66,20 +57,20 @@ def test_clears_only_this_hackathon(client, marked, admin, make_event):
     assert Person.objects.filter(employee_id="KLF0001").exists()
 
 
-def test_button_on_students_tab_for_admins(client, marked, admin):
-    client.force_login(admin)
+def test_button_on_students_tab_for_admins(client, marked, admin_user):
+    client.force_login(admin_user)
     page = client.get(reverse("hackathon_manage_students", args=[marked["event"].slug]))
     assert b"Remove all students and teams" in page.content
 
 
-def test_remove_all_allocations(client, marked, admin):
+def test_remove_all_allocations(client, marked, admin_user):
     from hackathon.models import Assignment
 
     event = marked["event"]
     clear = reverse("hackathon_manage_allocations_clear", args=[event.slug])
     total = Assignment.objects.filter(round__event=event).count()
     assert total > 0
-    client.force_login(admin)
+    client.force_login(admin_user)
     assert b"Remove all allocations" in client.get(reverse("hackathon_manage_allocations", args=[event.slug])).content
     client.post(clear, {"confirm": "nope", "include_marked": "1"})
     assert Assignment.objects.filter(round__event=event).count() == total

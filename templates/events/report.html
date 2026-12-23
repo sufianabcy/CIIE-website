@@ -11,7 +11,7 @@
   </div>
   <div class="tool-actions">
     <a class="btn btn-quiet btn-sm" href="{% url 'admin:events_event_change' event.pk %}">{% include "ui/icon.html" with name="gear" %}Edit report fields</a>
-    <a class="btn btn-quiet btn-sm" href="{% url 'door_counts' event.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>
+    {% if not event.is_hackathon %}<a class="btn btn-quiet btn-sm" href="{% url 'door_counts' event.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>{% endif %}
   </div>
 </header>
 

@@ -18,7 +18,7 @@ from registrations.services import register
 
 
 class Command(BaseCommand):
-    help = "Create a demo admin, coordinator and events for trying the portal locally."
+    help = "Create a demo admin, an organiser and events for trying the portal locally."
 
     def add_arguments(self, parser):
         parser.add_argument("--admin", default="admin@example.com", help="Email of the admin to create")
@@ -36,11 +36,10 @@ class Command(BaseCommand):
         boss.save()
         boss.groups.add(Group.objects.get(name="Admin"))
 
-        coordinator = Person.objects.filter(email="coordinator@example.com").first() or Person.objects.create_user(
-            email="coordinator@example.com", full_name="Demo Coordinator", phone="9000000002",
-            institution="KL University", profile_completed_at=now, is_staff=True,
+        organiser = Person.objects.filter(email="organiser@example.com").first() or Person.objects.create_user(
+            email="organiser@example.com", full_name="Demo Organiser", phone="9000000002",
+            institution="KL University", profile_completed_at=now,
         )
-        coordinator.groups.add(Group.objects.get(name="Coordinator"))
 
         event, created = Event.objects.get_or_create(
             slug="demo-pitch-day",
@@ -59,7 +58,7 @@ class Command(BaseCommand):
                 academic_year="2026-27",
             ),
         )
-        event.coordinators.add(boss, coordinator)
+        give_job(event, organiser, EventJob.Job.ORGANISER, by=boss)
         if created:
             Question.objects.create(event=event, key="team_name", label="Team name", position=1)
             Question.objects.create(
@@ -78,15 +77,15 @@ class Command(BaseCommand):
                 is_practice=True,
             ),
         )
-        practice.coordinators.add(boss, coordinator)
-        self.seed_hackathon(ten_am, now, [boss, coordinator])
+        give_job(practice, organiser, EventJob.Job.ORGANISER, by=boss)
+        self.seed_hackathon(ten_am, now, organiser)
         self.stdout.write(self.style.SUCCESS(
             f"Demo ready. Get a code to {boss.email} at /signin/code/ to choose a password "
             "(the code appears in this terminal), then sign in with it."
         ))
 
-    def seed_hackathon(self, ten_am, now, coordinators):
-        """A hackathon with 2 rooms, 4 teams, 2 rounds with rubrics, 3 faculty, a supervisor and allocations."""
+    def seed_hackathon(self, ten_am, now, organiser):
+        """A hackathon with 3 rooms, 9 teams, 2 rounds with rubrics, 4 faculty, 2 organisers, a volunteer and allocations."""
         from hackathon import services
         from hackathon.models import Criterion, Round, Team, TeamMember
         from people.services import issue_temp_password
@@ -105,7 +104,7 @@ class Command(BaseCommand):
         if event.kind != Event.Kind.HACKATHON:
             event.kind = Event.Kind.HACKATHON
             event.save(update_fields=["kind"])
-        event.coordinators.add(*coordinators)
+        give_job(event, organiser, EventJob.Job.ORGANISER)
         if created:
             Question.objects.create(event=event, key="team_name", label="Team name", required=True, position=1)
             Question.objects.create(
@@ -136,11 +135,11 @@ class Command(BaseCommand):
             person.employee_id, person.branch, person.full_name = emp, dept, name
             person.save()
             faculty[emp] = give_job(event, person, EventJob.Job.JUDGE)[0]
-        sup_person = Person.objects.filter(email="supervisor@example.com").first() or Person.objects.create_user(
-            email="supervisor@example.com", full_name="Prof. Sita Verma", employee_id="KLF100", branch="CSE",
+        sita = Person.objects.filter(email="sita@example.com").first() or Person.objects.create_user(
+            email="sita@example.com", full_name="Prof. Sita Verma", employee_id="KLF100", branch="CSE", kind=Person.Kind.FACULTY,
             source=Person.Source.IMPORT, profile_completed_at=now,
         )
-        services.add_supervisor(event, sup_person, "faculty")
+        give_job(event, sita, EventJob.Job.ORGANISER)
 
         lab1, lab2 = services.get_room(event, "R206"), services.get_room(event, "R207")
         s101 = services.get_room(event, "S101")
@@ -192,11 +191,13 @@ class Command(BaseCommand):
         volunteer_person = Person.objects.filter(email="volunteer@example.com").first() or Person.objects.create_user(
             email="volunteer@example.com", full_name="Demo Volunteer", phone="9000000300", source=Person.Source.IMPORT, profile_completed_at=now,
         )
-        services.add_volunteer(event, volunteer_person)
+        volunteer = give_job(event, volunteer_person, EventJob.Job.VOLUNTEER)[0]
+        if not volunteer.rooms.exists():
+            services.set_volunteer_rooms(volunteer, [lab1, lab2])
 
         expires = now + timedelta(days=7)
-        self.stdout.write("Demo hackathon staff (local demo data only). Sign in at /signin/password/:")
-        for person in [f.person for f in faculty.values()] + [sup_person, volunteer_person]:
+        self.stdout.write("Demo hackathon staff (local demo data only). Sign in at /signin/:")
+        for person in [f.person for f in faculty.values()] + [sita, volunteer_person]:
             if person.has_usable_password():
                 self.stdout.write(f"  {person.full_name}: {person.email} / login ID {person.login_id} (already has a password)")
                 continue

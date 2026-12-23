@@ -7,27 +7,20 @@ from datetime import timedelta
 from io import BytesIO
 
 import pytest
-from django.contrib.auth.models import Group
 from django.contrib.messages import get_messages
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
+from access.services import change_job, give_job
 from events.models import Event
-from hackathon import attendance, services
-from hackathon.models import AttendanceRequest, AttendanceSession, Room, SessionMark, Supervisor, Team, TeamMember, Volunteer
+from hackathon import attendance
+from hackathon.models import AttendanceRequest, AttendanceSession, Room, SessionMark, Team, TeamMember
 from people.models import Person
 from registrations.services import register
 
 PASSWORD = "Quiet-Harbour-Lamp-71"
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin Example", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 @pytest.fixture
@@ -47,7 +40,7 @@ def hack(make_event):
             regs[name.split()[0]] = reg
     vols = {}
     for name, room in (("Vol 502", l502), ("Vol 503", l503)):
-        row = services.add_volunteer(event, Person.objects.create_user(email=f"{name.replace(' ', '').lower()}@example.com", full_name=name))[0]
+        row, _ = give_job(event, Person.objects.create_user(email=f"{name.replace(' ', '').lower()}@example.com", full_name=name), "volunteer")
         row.rooms.set([room])
         vols[room.name] = row
     return {"event": event, "rooms": (l502, l503), "regs": regs, "vols": vols}
@@ -215,8 +208,8 @@ def test_admin_makes_attendance_taker_accounts(client, hack, admin_user):
     assert 'data-testid="new-logins"' in page
     one = Person.objects.get(full_name="Taker One")
     assert one.login_id and one.email is None and one.must_change_password
-    row = Volunteer.objects.get(event=event, person=one)
-    assert list(row.rooms.all()) == [l502] and row.can_team_attendance and not row.can_view_progress
+    row = event.jobs.volunteers().get(person=one)
+    assert list(row.rooms.all()) == [l502] and "take_attendance" in row.parts and "see_progress" not in row.parts
     password = re.search(rf"{one.login_id}</code></td><td><code>([^<]+)</code>", page).group(1)
     session = make(hack, admin_user, l502)
     client.logout()
@@ -235,20 +228,19 @@ def test_admin_makes_attendance_taker_accounts(client, hack, admin_user):
     assert "Type at least one name" in page
 
 
-def test_who_can_reach_the_attendance_pages(client, hack, admin_user, make_person):
+def test_who_can_reach_the_attendance_pages(client, hack, admin_user, organiser):
     event = hack["event"]
     session = make(hack, admin_user, hack["rooms"][0])
-    sup_person = make_person(full_name="Sup Example")
-    sup, _ = services.add_supervisor(event, sup_person)
-    client.force_login(sup_person)
+    running, _ = give_job(event, organiser, "organiser")
+    client.force_login(organiser)
     for name, args in (("hackathon_manage_attendance", [event.slug]), ("hackathon_attendance_takers", [event.slug]),
                        ("hackathon_attendance_session", [event.slug, session.pk])):
         assert client.get(reverse(name, args=args)).status_code == 403
     assert client.get(reverse("attendance_take", args=[session.token])).status_code == 200  # "take attendance" switch
-    Supervisor.objects.filter(pk=sup.pk).update(can_take_attendance=False)
+    change_job(running, switches={"take_attendance": False})
     assert client.get(reverse("attendance_take", args=[session.token])).status_code == 403
     vol = hack["vols"]["L502"]
-    Volunteer.objects.filter(pk=vol.pk).update(can_team_attendance=False)
+    change_job(vol, switches={"take_attendance": False})
     client.force_login(vol.person)
     assert client.get(reverse("attendance_take", args=[session.token])).status_code == 403
     student = hack["regs"]["Asha"].person
@@ -257,7 +249,7 @@ def test_who_can_reach_the_attendance_pages(client, hack, admin_user, make_perso
     assert client.get(reverse("attendance_take", args=["not-a-real-token"])).status_code == 404
 
 
-def test_the_overview_shows_every_section_and_the_attendance_button(client, hack, admin_user, make_person):
+def test_the_overview_shows_every_section_and_the_attendance_button(client, hack, admin_user, organiser):
     event = hack["event"]
     client.force_login(admin_user)
     page = client.get(reverse("hackathon_dashboard", args=[event.slug])).content.decode()
@@ -265,9 +257,8 @@ def test_the_overview_shows_every_section_and_the_attendance_button(client, hack
     assert 'data-testid="attendance-button"' in page and f'href="{url}">Attendance</a>' in page
     for name in ("hackathon_manage_students", "hackathon_manage_teams", "hackathon_manage_allocations"):
         assert reverse(name, args=[event.slug]) in page
-    sup_person = make_person(full_name="Sup Example")
-    services.add_supervisor(event, sup_person)
-    client.force_login(sup_person)
+    give_job(event, organiser, "organiser")
+    client.force_login(organiser)
     page = client.get(reverse("hackathon_dashboard", args=[event.slug])).content.decode()
     assert url not in page  # admins only
 
@@ -275,7 +266,7 @@ def test_the_overview_shows_every_section_and_the_attendance_button(client, hack
 def test_a_volunteer_with_no_rooms_can_use_any_link_given_to_them(client, hack, admin_user):
     session = make(hack, admin_user, hack["rooms"][0])
     person = Person.objects.create_user(email="free.vol@example.com", full_name="Free Volunteer")  # not registered for the event
-    row = services.add_volunteer(hack["event"], person)[0]
+    row, _ = give_job(hack["event"], person, "volunteer")
     client.force_login(person)
     url = reverse("attendance_take", args=[session.token])
     page = client.get(url).content.decode()
@@ -287,39 +278,8 @@ def test_a_volunteer_with_no_rooms_can_use_any_link_given_to_them(client, hack, 
     row.rooms.set([hack["rooms"][1]])
     assert client.get(url).status_code == 403
     row.rooms.clear()
-    Volunteer.objects.filter(pk=row.pk).update(is_active=False)
+    change_job(row, is_active=False)
     assert client.get(url).status_code == 403
-
-
-def test_admins_find_people_by_id_and_add_them_without_a_new_account(client, hack, admin_user):
-    event = hack["event"]
-    faculty = Person.objects.create_user(email="kl.staff@kluniversity.in", full_name="Dr. Staff Example", employee_id="KLF4321")
-    student = hack["regs"]["Asha"].person
-    before = Person.objects.count()
-    client.force_login(admin_user)
-    url = reverse("hackathon_manage_volunteer_add", args=[event.slug])
-    page = client.get(url, {"q": "2500090001"}).content.decode()
-    assert 'data-testid="found-person"' in page and "Asha Example" in page and "Add as volunteer" in page
-    page = client.get(url, {"q": "klf4321"}).content.decode()
-    assert "Dr. Staff Example" in page
-    assert "Nobody found" in client.get(url, {"q": "9999999999"}).content.decode()
-    add = reverse("hackathon_helper_quick_add", args=[event.slug])
-    response = client.post(add, {"person": student.pk, "role": "volunteer"})
-    row = Volunteer.objects.get(event=event, person=student)
-    assert response["Location"] == reverse("hackathon_manage_volunteer_edit", args=[event.slug, row.pk])
-    assert row.is_active and row.can_team_attendance and not row.rooms.exists()
-    client.post(add, {"person": faculty.pk, "role": "supervisor"})
-    sup = Supervisor.objects.get(event=event, person=faculty)
-    assert sup.kind == "faculty"
-    assert Person.objects.count() == before  # no new accounts
-    page = client.get(url, {"q": "2500090001"}).content.decode()
-    assert "Volunteer here" in page
-    # They can take attendance straight away.
-    session = make(hack, admin_user, hack["rooms"][1])
-    client.force_login(student)
-    assert "Dev Example" in client.get(reverse("attendance_take", args=[session.token])).content.decode()
-    # Only admins add people.
-    assert client.post(add, {"person": faculty.pk, "role": "volunteer"}).status_code == 403
 
 
 def test_end_a_link_from_the_sessions_list(client, hack, admin_user):

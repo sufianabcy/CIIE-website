@@ -8,6 +8,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from django.urls import reverse
 
+from access.parts import RUN_EVENT
+from access.rules import Rights
+from access.selectors import event_for, events_where, with_rights
 from checkin.models import CheckIn
 from registrations.models import Registration
 from results.models import Result
@@ -56,8 +59,8 @@ def event_list(request):
 
 def event_detail(request, slug):
     event = get_object_or_404(Event, slug=slug)
-    is_coordinator = event.coordinated_by(request.user)
-    if (event.status == Event.Status.DRAFT or event.is_practice) and not is_coordinator:
+    can = Rights(request.user, event)
+    if (event.status == Event.Status.DRAFT or event.is_practice) and not can.can(RUN_EVENT):
         raise Http404
     open_now, closed_reason = event.registration_state()
     registration = None
@@ -72,7 +75,7 @@ def event_detail(request, slug):
             "registration": registration,
             "open_now": open_now,
             "closed_reason": closed_reason,
-            "is_coordinator": is_coordinator,
+            "can": can,
             "results": results,
         },
     )
@@ -80,20 +83,17 @@ def event_detail(request, slug):
 
 @login_required
 def manage(request):
-    from hackathon.access import overseen_events
-
-    person = request.user
-    supervised = overseen_events(person)
-    if not person.is_coordinator and not person.door_events.exists() and not supervised.exists():
+    """The events someone runs, and the ones where they volunteer. Hackathon volunteers have their own page."""
+    runs = events_where(request.user)
+    volunteers = Event.objects.filter(pk__in=request.user.jobs.current().volunteers().values("event"))
+    volunteers = volunteers.exclude(kind=Event.Kind.HACKATHON).exclude(pk__in=runs).order_by("starts_at")
+    if not request.user.is_portal_admin and not runs.exists() and not volunteers.exists():
         raise PermissionDenied
-    events = Event.objects.coordinated_by(person) if person.is_coordinator else Event.objects.none()
-    events = Event.objects.filter(pk__in=events.values("pk")) | Event.objects.filter(pk__in=supervised.values("pk"))
-    events = events.distinct().annotate(
+    events = runs.annotate(
         registered=Count("registrations", filter=Q(registrations__status=Registration.Status.CONFIRMED), distinct=True),
         checked_in=Count("checkins", filter=Q(checkins__undone_at__isnull=True), distinct=True),
     ).order_by("-starts_at")
-    door_events = person.door_events.door_open().order_by("starts_at")
-    return render(request, "events/manage.html", {"events": events, "door_events": door_events})
+    return render(request, "events/manage.html", {"events": with_rights(request.user, events), "volunteers": volunteers})
 
 
 def report_numbers(event: Event) -> dict:
@@ -116,9 +116,7 @@ def report_numbers(event: Event) -> dict:
 
 @login_required
 def report(request, slug):
-    event = get_object_or_404(Event, slug=slug)
-    if not event.coordinated_by(request.user):
-        raise PermissionDenied
+    event = event_for(request.user, slug, "edit_event")
     numbers = report_numbers(event)
     missing = [
         label
@@ -148,12 +146,8 @@ def report(request, slug):
 @login_required
 @require_POST
 def toggle_registration(request, slug):
-    """One-click "Open for registration" switch, for admins and the event's coordinators and supervisors."""
-    from hackathon.access import oversees
-
-    event = get_object_or_404(Event, slug=slug)
-    if not (event.coordinated_by(request.user) or (event.is_hackathon and oversees(request.user, event))):
-        raise PermissionDenied
+    """One-click "Open for registration" switch, for everyone who runs the event."""
+    event = event_for(request.user, slug)
     event.registration_enabled = request.POST.get("open") == "1"
     event.save(update_fields=["registration_enabled"])
     messages.success(request, "Registration is open on the site." if event.registration_enabled

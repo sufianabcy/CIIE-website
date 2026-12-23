@@ -3,17 +3,16 @@ from decimal import Decimal
 from io import BytesIO
 
 import pytest
-from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 
-from access.services import give_job
+from access.services import change_job, give_job
 from events.models import Event
 from hackathon import rooms as room_tools
 from hackathon import services
-from hackathon.models import Assignment, Attendance, Criterion, Room, Round, Score, Team, TeamMember, Volunteer, parse_room_code
+from hackathon.models import Assignment, Attendance, Criterion, Room, Round, Score, Team, TeamMember, parse_room_code
 from people.models import Person
 from registrations.services import register
 
@@ -32,13 +31,6 @@ def xlsx(rows):
 def text_of_xlsx(content):
     wb = load_workbook(BytesIO(content))
     return " ".join(str(c) for ws in wb.worksheets for row in ws.iter_rows(values_only=True) for c in row if c is not None)
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin One", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 @pytest.fixture
@@ -170,7 +162,7 @@ def judged(hack):
     a.submitted_at = timezone.now()
     a.save()
     person = Person.objects.create_user(email="vol@example.com", full_name="Vol Unteer")
-    volunteer = services.add_volunteer(event, person)[0]
+    volunteer, _ = give_job(event, person, "volunteer")
     volunteer.rooms.set(Room.objects.filter(event=event))  # volunteers see and mark only their rooms
     return {**hack, "assignment": a, "volunteer": volunteer}
 
@@ -214,32 +206,26 @@ def test_volunteer_switches_and_other_hackathons(client, judged, make_event):
     client.post(reverse("hackathon_attendance_undo", args=[event.slug, live.pk]), {"reason": "Wrong person"})
     assert not Attendance.objects.filter(faculty=faculty, undone_at__isnull=True).exists()
 
-    v.can_team_attendance = v.can_faculty_attendance = False
-    v.save()
+    change_job(v, switches={"take_attendance": False, "judge_attendance": False})
     assert client.post(mark, {"round": judged["round"].pk, "faculty": faculty.pk, "present": "1"}).status_code == 403
-    v.can_view_progress = False
-    v.save()
+    change_job(v, switches={"see_progress": False})
     assert b"pending" not in client.get(reverse("hackathon_floors", args=[event.slug])).content
-    v.can_view_floors = False
-    v.save()
+    change_job(v, switches={"see_floors": False})
     assert client.get(reverse("hackathon_floors", args=[event.slug])).status_code == 403
     assert client.get(reverse("hackathon_floors_export", args=[event.slug])).status_code == 403
     other = make_event(kind=Event.Kind.HACKATHON)
-    v.can_view_floors = True
-    v.save()
+    change_job(v, switches={"see_floors": True})
     assert client.get(reverse("hackathon_floors", args=[other.slug])).status_code == 403
     assert b"Floor Hack" in client.get(reverse("staff_home")).content
 
 
-def test_supervisor_attendance_and_floor_switches(client, judged):
+def test_an_organisers_attendance_and_floor_switches(client, judged, organiser):
     event = judged["event"]
-    sup = services.add_supervisor(event, Person.objects.create_user(email="sup@example.com", full_name="Sup"))[0]
-    client.force_login(sup.person)
+    row, _ = give_job(event, organiser, "organiser")
+    client.force_login(organiser)
     team = Team.objects.filter(event=event).first()
     assert client.get(reverse("hackathon_floors", args=[event.slug])).status_code == 200
-    sup.can_take_attendance = False
-    sup.can_view_floors = False
-    sup.save()
+    change_job(row, switches={"take_attendance": False, "see_floors": False})
     assert client.get(reverse("hackathon_floors", args=[event.slug])).status_code == 403
     faculty = judged["faculty"][0]
     response = client.post(reverse("hackathon_attendance_mark", args=[event.slug]), {"round": judged["round"].pk, "faculty": faculty.pk, "present": "1"})
@@ -248,17 +234,9 @@ def test_supervisor_attendance_and_floor_switches(client, judged):
                                                                                "present": "1"}).status_code == 404
 
 
-def test_only_admins_manage_volunteers_and_they_get_logins(client, judged, admin_user):
-    event, v = judged["event"], judged["volunteer"]
-    sup = services.add_supervisor(event, Person.objects.create_user(email="sup2@example.com", full_name="Sup"))[0]
-    client.force_login(sup.person)
-    assert client.get(reverse("hackathon_manage_volunteer_add", args=[event.slug])).status_code == 403
-    client.force_login(v.person)
-    assert client.get(reverse("hackathon_manage_volunteer_edit", args=[event.slug, v.pk])).status_code == 403
+def test_the_file_of_new_logins_has_volunteers_too(client, judged, admin_user):
+    event = judged["event"]
     client.force_login(admin_user)
-    client.post(reverse("hackathon_manage_volunteer_edit", args=[event.slug, v.pk]), {"v-is_active": "on", "v-can_view_floors": "on"})
-    v.refresh_from_db()
-    assert v.can_view_floors and not v.can_team_attendance and not v.can_view_progress
     rows = load_workbook(BytesIO(client.post(reverse("hackathon_logins", args=[event.slug]), {
         "which": "new", "expires_at": (timezone.localtime() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")}).content))["Logins"]
     assert ("Vol Unteer", "Volunteer") in [(r[0], r[1]) for r in rows.iter_rows(values_only=True)]
@@ -277,9 +255,9 @@ def test_rooms_volunteers_and_member_allocations_import(client, hack, admin_user
     r206 = Room.objects.get(event=event, name="R206")
     assert (r206.capacity, r206.block, r206.floor) == (4, "R", "2")
     assert not Room.objects.filter(event=event, name__icontains="hall").exists()
-    _wizard(client, event.slug, "volunteers", xlsx([["Name", "Email", "See marking progress"], ["Vee", "vee@example.com", "No"]]))
-    vee = Volunteer.objects.get(event=event, person__email="vee@example.com")
-    assert vee.can_team_attendance and not vee.can_view_progress
+    _wizard(client, event.slug, "people", xlsx([["Name", "Role", "KL ID", "Rooms", "See marking progress"], ["Vee", "Volunteer", "2300000801", "R206", "No"]]))
+    vee = event.jobs.volunteers().get(person__student_id="2300000801")
+    assert vee.rooms.get() == r206 and "take_attendance" in vee.parts and "see_progress" not in vee.parts
     _wizard(client, event.slug, "allocations", xlsx([["Round", "Faculty email", "Member email"], ["Round 1", "a@kluniversity.in", "m3@example.com"]]))
     assert Assignment.objects.get(round=round1).team.name == "T3"
 

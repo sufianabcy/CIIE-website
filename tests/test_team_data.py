@@ -9,7 +9,6 @@ from io import BytesIO
 
 import pytest
 from django.apps import apps as django_apps
-from django.contrib.auth.models import Group
 from django.db import IntegrityError, connection, transaction
 from django.urls import NoReverseMatch, reverse
 from openpyxl import Workbook
@@ -17,7 +16,7 @@ from openpyxl import Workbook
 from access.services import give_job
 from events.models import Event
 from hackathon import services
-from hackathon.models import Assignment, Attendance, ImportUpload, Round, Team, TeamMember
+from hackathon.models import Assignment, Attendance, Round, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -32,13 +31,6 @@ def xlsx(rows):
     buffer.seek(0)
     buffer.name = "students.xlsx"
     return buffer
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin Example", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 @pytest.fixture
@@ -331,7 +323,7 @@ def test_the_leader_adds_and_removes_teammates_until_teams_lock(client, hack, ad
     assert 'data-testid="add-teammate"' not in locked
 
 
-def test_teams_lock_by_themselves_once_faculty_are_allocated(client, hack, admin_user, make_person):
+def test_teams_lock_by_themselves_once_faculty_are_allocated(client, hack, admin_user, organiser):
     team = Team.objects.create(event=hack, name="Judged")
     student(hack, 1, team=team)
     loner = student(hack, 2, "Loner Example")
@@ -342,16 +334,15 @@ def test_teams_lock_by_themselves_once_faculty_are_allocated(client, hack, admin
     page = client.get(reverse("my_hackathon", args=[hack.slug])).content.decode()
     assert 'data-testid="no-team-locked"' in page and "Create your team" not in page
     # Only admins switch it.
-    supervisor = make_person(email="sup@example.com")
-    services.add_supervisor(hack, supervisor)
-    client.force_login(supervisor)
+    give_job(hack, organiser, "organiser")
+    client.force_login(organiser)
     assert client.post(reverse("hackathon_teams_lock", args=[hack.slug]), {"open": "0"}).status_code == 403
 
 
 # --- 6. Admins: move one-person teams named after their member to Not in a team ------------------------------
 
 
-def test_one_person_teams_named_after_their_member_are_moved_after_a_preview(client, hack, admin_user, make_person):
+def test_one_person_teams_named_after_their_member_are_moved_after_a_preview(client, hack, admin_user, organiser):
     made_up = Team.objects.create(event=hack, name="Asha Example")
     asha = student(hack, 1, "Asha Example", team=made_up)
     by_id = Team.objects.create(event=hack, name="2300000002")
@@ -366,9 +357,8 @@ def test_one_person_teams_named_after_their_member_are_moved_after_a_preview(cli
     Attendance.objects.create(round=Round.objects.get(event=hack), team=present, present=True, marked_by=admin_user)
 
     url = reverse("hackathon_one_person_teams", args=[hack.slug])
-    supervisor = make_person(email="sup@example.com")
-    services.add_supervisor(hack, supervisor, switches={"can_edit_teams": True})
-    client.force_login(supervisor)
+    give_job(hack, organiser, "organiser", switches={"edit_teams": True})
+    client.force_login(organiser)
     assert client.get(url).status_code == 403
     client.force_login(admin_user)
     assert "Move one-person teams named after their member" in client.get(reverse("hackathon_manage_teams", args=[hack.slug])).content.decode()

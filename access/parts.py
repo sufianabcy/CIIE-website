@@ -65,6 +65,15 @@ GROUPS = [
 ]
 
 
+# Ready-made sets of an organiser's switches. An admin can still change single ones afterwards; the rest are off.
+PRESETS = {
+    "floor": ("Floor organiser", "Attendance and floor lists; they can look at teams but not change them.", ["take_attendance", "see_floors"]),
+    "marks": ("Marks organiser", "View and change marks (with a reason), reopen marksheets, download Excel.",
+              ["see_marks", "change_marks", "reopen_marks", "download"]),
+    "lead": ("Lead organiser", "Everything except publishing results.", [name for name in ORGANISER_PARTS if name != "publish"]),
+}
+
+
 def parts_of(job: str, event) -> dict[str, Part]:
     """The parts that mean something for this job at this event, in the order the page shows them."""
     return {name: part for name, part in PARTS.get(job, {}).items() if event.is_hackathon or not part.teams}

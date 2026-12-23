@@ -79,7 +79,7 @@ def login_states(people) -> dict[int, LoginState]:
 
 def _context(person, password, expires_at, event, role):
     signin = settings.SITE_URL + reverse("signin")
-    if role in ("faculty", "helper"):
+    if role in ("faculty", "staff"):
         home = settings.SITE_URL + reverse("staff_home")
     elif event is not None:
         home = settings.SITE_URL + reverse("my_hackathon", args=[event.slug]) if event.is_hackathon else signin
@@ -96,6 +96,7 @@ def _context(person, password, expires_at, event, role):
 def send_login_details(person: Person, *, event=None, role="student") -> bool:
     """Give this person a new temporary password and email it with their login. False if not sent.
 
+    role: "student", "faculty" (judges) or "staff" (organisers and volunteers), for the line on what they find inside.
     Not sent when they have no email or were sent one moments ago (a double-click).
     """
     with transaction.atomic():

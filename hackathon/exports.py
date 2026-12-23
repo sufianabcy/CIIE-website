@@ -12,7 +12,7 @@ from openpyxl.styles import Font
 
 from events.exports import PERSON_HEADERS, _about, _local, _person_columns, _sheet
 
-from .models import Assignment, Round, Supervisor, Team, TeamMember, team_number_order
+from .models import Assignment, Round, Team, TeamMember, team_number_order
 from .services import mentor_conflicts, room_rule_warnings
 
 
@@ -109,11 +109,11 @@ def allocations_workbook(event, wb):
         + custom_values(f.person)
         for f in event.jobs.judges().select_related("person").prefetch_related("assignments")
     ] + [
-        [s.person.display_name, s.person.email or "", s.person.employee_id or s.person.student_id, s.person.branch,
-         f"Supervisor ({s.get_kind_display()})", ""]
-        for s in Supervisor.objects.filter(event=event).select_related("person")
+        [o.person.display_name, o.person.email or "", o.person.employee_id or o.person.student_id, o.person.branch,
+         f"Organiser ({o.person.get_kind_display()})", ""]
+        for o in event.jobs.organisers().select_related("person")
     ]
-    _sheet(wb, "Faculty and supervisors", ["Name", "Email", "Employee or KL ID", "Department", "Role", "Teams to judge"] + custom_headers,
+    _sheet(wb, "Faculty and organisers", ["Name", "Email", "Employee or KL ID", "Department", "Role", "Teams to judge"] + custom_headers,
            staff, text_columns=["Employee or KL ID"])
 
 
@@ -276,7 +276,7 @@ def credentials_file(event, issued, user) -> tuple[str, bytes]:
         ],
         text_columns=["Login ID", "Temporary password"],
     )
-    _about(wb, event, "Faculty and supervisor logins (keep private: these are passwords)", user)
+    _about(wb, event, "Logins (keep private: these are passwords)", user)
     buffer = BytesIO()
     wb.save(buffer)
     stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M")
@@ -290,13 +290,11 @@ TEMPLATES = {
                   "Campus", "Face-based attendance for labs.", "R&D 101", "faculty@kluniversity.in"]),
     "faculty": ("Faculty", ["Name", "Email", "Employee ID", "Department", "Phone"],
                 ["Dr. A. Example", "a.example@kluniversity.in", "KLF1234", "CSE", "9000000000"]),
-    "supervisors": ("Supervisors", ["Name", "Email", "Employee ID", "KL ID", "Department", "Phone", "Type", "Change marks", "Publish results"],
-                    ["Dr. B. Example", "b.example@kluniversity.in", "KLF5678", "", "ECE", "9000000001", "Faculty", "No", "No"]),
+    "people": ("Organisers and volunteers", ["Name", "Role", "Employee ID", "KL ID", "Email", "Phone", "Rooms", "Change marks", "Take attendance"],
+               ["A. Volunteer", "Volunteer", "", "2300012345", "2300012345@kluniversity.in", "9000000000", "L502, L503", "", "Yes"]),
     "allocations": ("Allocations", ["Round", "Faculty email", "Team", "Member email or KL ID"],
                     ["Round 1", "a.example@kluniversity.in", "Team Rocket", ""]),
     "rooms": ("Rooms", ["Room", "Max teams"], ["L502", "4"]),
-    "volunteers": ("Volunteers", ["Name", "Email", "KL ID", "Phone", "Team attendance", "Faculty attendance", "See marking progress", "See floor lists"],
-                   ["A. Volunteer", "2300012345@kluniversity.in", "2300012345", "9000000000", "Yes", "Yes", "Yes", "Yes"]),
 }
 
 

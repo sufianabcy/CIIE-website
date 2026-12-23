@@ -8,7 +8,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from .parts import FOLLOWS, PARTS, RUN_EVENT
+from .parts import FOLLOWS, PARTS, RUN_EVENT, parts_of
 
 VOLUNTEER_GRACE = timedelta(hours=6)  # how long after the end a volunteer can still correct the attendance
 
@@ -75,6 +75,11 @@ class EventJob(models.Model):
     def parts_on(self) -> list[str]:
         """What is switched on, of the parts this job can have at all."""
         return [name for name in PARTS.get(self.job, {}) if name in self.parts]
+
+    @property
+    def labels(self) -> list[str]:
+        """What they can do at this event, in words."""
+        return [part.label for name, part in parts_of(self.job, self.event).items() if name in self.parts]
 
     def allows(self, action: str) -> bool:
         if self.job == self.Job.ORGANISER:

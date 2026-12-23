@@ -40,7 +40,7 @@ def from_a_sheet_with_a_temporary_password(event):
 
 
 def from_the_walk_in_desk(event):
-    return walk_in(event, name="Asha Rao", email="", kl_id=ID, phone="", kind=CheckIn.Method.WALK_IN, by=event.coordinators.get()).registration.person
+    return walk_in(event, name="Asha Rao", email="", kl_id=ID, phone="", kind=CheckIn.Method.WALK_IN, by=event.jobs.organisers().get().person).registration.person
 
 
 def from_an_older_walk_in_desk(event):

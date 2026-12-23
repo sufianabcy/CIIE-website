@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load hackathon_nav %}
 {% block title %}Attendance-taker accounts · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -7,7 +8,7 @@
   <div><span class="eyebrow">{{ event.title }}</span><h1 class="heading-3">Attendance-taker accounts</h1>
     <p>Make accounts for the people who take attendance. The portal makes a login ID and a password for each; they sign in with them and choose their own password straight away. They see and mark only the classrooms you give them.</p></div>
 </header>
-{% include "hackathon/_manage_nav.html" %}
+{% hackathon_nav section %}
 {% if made %}
 <section class="panel mb-4" data-testid="new-logins">
   <h2 class="panel-title">{% include "ui/icon.html" with name="warning" %}Copy or print these now: the passwords are shown only once</h2>
@@ -25,7 +26,7 @@
     <div class="mb-3"><label class="form-label" for="{{ form.names.id_for_label }}">{{ form.names.label }}</label>{{ form.names }}<div class="form-text">{{ form.names.help_text }}</div>{% for e in form.names.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
     <fieldset class="mb-3"><legend class="form-label">{{ form.rooms.label }}</legend>
       <div class="d-flex flex-wrap gap-3">{% for cb in form.rooms %}<label class="mark-check">{{ cb.tag }}<span>{{ cb.choice_label }}</span></label>{% empty %}<span class="text-secondary">No classrooms yet.</span>{% endfor %}</div>
-      <div class="form-text">{{ form.rooms.help_text }} You can change them later on the Supervisors &amp; volunteers page.</div></fieldset>
+      <div class="form-text">{{ form.rooms.help_text }} You can change them later on the Organisers &amp; volunteers page.</div></fieldset>
     <div class="mb-3"><label class="form-label" for="{{ form.days.id_for_label }}">{{ form.days.label }}</label>{{ form.days }}</div>
     <button class="btn btn-primary" type="submit">Make the accounts</button>
   </form>

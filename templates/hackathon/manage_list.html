@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load hackathon_nav %}
 {% block title %}{{ title }} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -12,12 +13,11 @@
   <div class="d-flex flex-wrap gap-2">
     {% if extra_url %}<a class="btn btn-quiet" href="{{ extra_url }}">{% if extra_label == "Email login details" %}{% include "ui/icon.html" with name="mail" %}{% endif %}{{ extra_label }}</a>{% endif %}
     {% if import_url %}<a class="btn btn-quiet" href="{{ import_url }}">{% include "ui/icon.html" with name="download" %}Import from Excel</a>{% endif %}
-    {% if second_add_url %}<a class="btn btn-quiet" href="{{ second_add_url }}">{% include "ui/icon.html" with name="plus" %}{{ second_add_label }}</a>{% endif %}
     {% if danger_url %}<a class="btn btn-quiet text-danger" href="{{ danger_url }}">{{ danger_label }}</a>{% endif %}
     {% if add_url %}<a class="btn btn-primary" href="{{ add_url }}">{% include "ui/icon.html" with name="plus" %}{{ add_label }}</a>{% endif %}
   </div>
 </header>
-{% include "hackathon/_manage_nav.html" %}
+{% hackathon_nav section %}
 {% if top_template %}{% include top_template %}{% endif %}
 {% if filters %}<div class="d-flex gap-2 mb-3">{% for label, url, on in filters %}<a class="btn btn-sm {% if on %}btn-ink{% else %}btn-quiet{% endif %}" href="{{ url }}">{{ label }}</a>{% endfor %}</div>{% endif %}
 {% if rows %}

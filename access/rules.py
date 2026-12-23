@@ -15,6 +15,9 @@ from .parts import ORGANISER_PARTS, RUN_EVENT, VOLUNTEER_PARTS
 
 ACTIONS = {RUN_EVENT, *ORGANISER_PARTS, *VOLUNTEER_PARTS}
 
+# What an organiser needs to give someone each job. Only an admin makes someone an organiser.
+GIVEN_WITH = {EventJob.Job.VOLUNTEER: "give_jobs", EventJob.Job.JUDGE: "add_judges", EventJob.Job.MENTOR: "add_judges"}
+
 
 def is_admin(person) -> bool:
     return bool(person.is_authenticated and person.is_portal_admin)
@@ -28,9 +31,12 @@ def check_known(action: str) -> None:
 class Rights:
     """What one person may do at one event: rights.can("edit_teams") in a view, can.edit_teams in a template."""
 
-    def __init__(self, person, event):
+    def __init__(self, person, event, jobs=None):
+        """jobs: the ones they have at this event now, when they are known already."""
+        if jobs is None:
+            jobs = event.jobs.current().filter(person=person) if person.is_authenticated else []
         self.is_admin = is_admin(person)
-        self.jobs = {row.job: row for row in event.jobs.current().filter(person=person)} if person.is_authenticated else {}
+        self.jobs = {row.job: row for row in jobs}
 
     def can(self, action: str) -> bool:
         check_known(action)
@@ -41,6 +47,10 @@ class Rights:
         check_known(action)
         organiser = self.jobs.get(EventJob.Job.ORGANISER)
         return self.is_admin or bool(organiser and organiser.allows(action))
+
+    def can_give(self, job: str) -> bool:
+        """Whether they may give people this job here, and take it away again."""
+        return self.is_admin or (job in GIVEN_WITH and self.can(GIVEN_WITH[job]))
 
     def __getitem__(self, action: str) -> bool:
         return self.can(action)

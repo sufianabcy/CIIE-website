@@ -1,7 +1,6 @@
 from io import BytesIO
 
 import pytest
-from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 from openpyxl import Workbook, load_workbook
@@ -27,13 +26,6 @@ def xlsx(rows, sheets=None):
     buffer.seek(0)
     buffer.name = "upload.xlsx"
     return buffer
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin One", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 @pytest.fixture

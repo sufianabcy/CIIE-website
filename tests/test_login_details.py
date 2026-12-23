@@ -3,12 +3,10 @@
 import re
 
 import pytest
-from django.contrib.auth.models import Group
 from django.urls import reverse
 
-from access.services import give_job
+from access.services import change_job, give_job
 from events.models import Event
-from hackathon import services
 from mailer.models import OutboxEmail
 from mailer.services import LOGIN_BODY_REMOVED
 from people.logins import login_states
@@ -16,13 +14,6 @@ from people.models import Person
 from registrations.services import register
 
 PASSWORD = "Correct-Horse-Battery-9"
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin One", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 @pytest.fixture
@@ -129,13 +120,12 @@ def test_remaining_skips_own_passwords_and_people_without_email(client, hack, ad
     assert own.check_password(PASSWORD)
 
 
-def test_students_get_login_details_and_only_admins_send_them(client, hack, admin_user, make_person, django_capture_on_commit_callbacks):
+def test_students_get_login_details_and_only_admins_send_them(client, hack, organiser, admin_user, make_person, django_capture_on_commit_callbacks):
     s1, s2 = make_person(email="s1@kluniversity.in"), make_person(email="s2@kluniversity.in")
     for s in (s1, s2):
         register(event=hack, person=s)
-    supervisor = Person.objects.create_user(email="sup@kluniversity.in", full_name="Sup")
-    services.add_supervisor(hack, supervisor, switches={"can_make_logins": True})
-    client.force_login(supervisor)
+    give_job(hack, organiser, "organiser", switches={"make_logins": True})
+    client.force_login(organiser)
     assert client.get(url(hack, "students")).status_code == 403
     assert "Email login details" not in client.get(reverse("hackathon_manage_students", args=[hack.slug])).content.decode()
 
@@ -149,20 +139,18 @@ def test_students_get_login_details_and_only_admins_send_them(client, hack, admi
     assert page.count("Sent ") >= 2
 
 
-def test_supervisors_send_only_to_plain_faculty_and_never_to_themselves(client, hack, admin_user, django_capture_on_commit_callbacks):
-    plain = faculty(hack, "Plain")
-    coordinator = faculty(hack, "Coord")
-    coordinator.groups.add(Group.objects.get(name="Coordinator"))
-    supervisor = Person.objects.create_user(email="sup@kluniversity.in", full_name="Sup")
-    services.add_supervisor(hack, supervisor, switches={"can_make_logins": False})
-    client.force_login(supervisor)
+def test_organisers_send_only_to_plain_faculty_and_never_to_themselves(client, hack, make_event, organiser, admin_user, django_capture_on_commit_callbacks):
+    plain, bigger = faculty(hack, "Plain"), faculty(hack, "Bigger")
+    give_job(make_event(), bigger, "organiser")
+    row, _ = give_job(hack, organiser, "organiser")
+    client.force_login(organiser)
     assert client.get(url(hack, "faculty")).status_code == 403
-    supervisor.supervisor_roles.update(can_make_logins=True)
+    change_job(row, switches={"make_logins": True})
     confirm = client.get(url(hack, "faculty")).content.decode()
     assert "bigger role" in confirm
     _, passwords = sent_password(django_capture_on_commit_callbacks, client, url(hack, "faculty"), {"scope": "all"})
-    assert len(passwords) == 1 and login_emails(plain).exists() and not login_emails(coordinator).exists()
-    assert client.post(url(hack, "faculty"), {"person": coordinator.pk}).status_code == 404
+    assert len(passwords) == 1 and login_emails(plain).exists() and not login_emails(bigger).exists()
+    assert client.post(url(hack, "faculty"), {"person": bigger.pk}).status_code == 404
 
     # An admin who is also faculty never resets their own password from here.
     give_job(hack, admin_user, "judge")

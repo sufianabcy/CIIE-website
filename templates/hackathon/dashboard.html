@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load hackathon_nav %}
 {% block title %}Hackathon · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -7,16 +8,16 @@
   <div>
     <span class="eyebrow">Hackathon</span>
     <h1 class="heading-3">{{ event.title }}</h1>
-    <p>Students and teams, faculty and supervisors, rounds and rubrics, then allocate one faculty member per room for each round.{% if not is_admin %} You see the buttons for what an admin has allowed you to do here.{% endif %}</p>
+    <p>Students and teams, faculty and organisers, rounds and rubrics, then allocate one faculty member per room for each round.{% if not is_admin %} You see the buttons for what an admin has allowed you to do here.{% endif %}</p>
   </div>
   <div class="d-flex flex-wrap gap-2">
-    {% if can.can_email_participants %}<a class="btn btn-quiet" href="{% url 'hackathon_invites' event.slug %}">{% include "ui/icon.html" with name="mail" %}Send sign-in invites</a>{% endif %}
+    {% if can.email_people %}<a class="btn btn-quiet" href="{% url 'hackathon_invites' event.slug %}">{% include "ui/icon.html" with name="mail" %}Send sign-in invites</a>{% endif %}
     {% if is_admin %}<a class="btn btn-quiet" data-testid="attendance-button" href="{% url 'hackathon_manage_attendance' event.slug %}">{% include "ui/icon.html" with name="clock" %}Attendance</a>{% endif %}
-    {% if can.can_view_marks %}<a class="btn btn-quiet" href="{% url 'hackathon_marks' event.slug %}">{% include "ui/icon.html" with name="chart" %}All marks</a>{% endif %}
-    {% if can.can_download and can.can_view_marks %}<a class="btn btn-quiet" data-testid="final-marks" href="{% url 'event_export' event.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Download final marks (Excel)</a>{% endif %}
+    {% if can.see_marks %}<a class="btn btn-quiet" href="{% url 'hackathon_marks' event.slug %}">{% include "ui/icon.html" with name="chart" %}All marks</a>{% endif %}
+    {% if can.download and can.see_marks %}<a class="btn btn-quiet" data-testid="final-marks" href="{% url 'event_export' event.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Download final marks (Excel)</a>{% endif %}
   </div>
 </header>
-{% include "hackathon/_manage_nav.html" %}
+{% hackathon_nav section %}
 
 <form method="post" action="{% url 'event_toggle_registration' event.slug %}" class="d-flex flex-wrap align-items-center gap-2 mb-3">{% csrf_token %}
   <input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="open" value="{{ event.registration_enabled|yesno:'0,1' }}">
@@ -49,7 +50,7 @@
 
 <section class="panel step-panel">
   <h2 class="panel-title"><span class="step-num">1</span>Students and teams</h2>
-  {% if can.can_import %}
+  {% if can.import %}
   <form method="post" action="{% url 'hackathon_upload' event.slug 'students' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
     {{ upload_form.file }}
     <button class="btn btn-primary" type="submit">{% include "ui/icon.html" with name="plus" %}Upload students Excel</button>
@@ -60,11 +61,11 @@
   <div class="table-responsive"><table class="table table-sm align-middle mb-0">
     <thead><tr><th>Team</th><th>Project</th><th>Mentor</th><th class="text-end">Size</th><th>Room</th></tr></thead>
     <tbody>{% for t in teams %}<tr>
-      <td>{% if can.can_edit_teams %}<a href="{% url 'hackathon_manage_team_edit' event.slug t.pk %}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</td>
+      <td>{% if can.edit_teams %}<a href="{% url 'hackathon_manage_team_edit' event.slug t.pk %}">{{ t.name }}</a>{% else %}{{ t.name }}{% endif %}</td>
       <td>{{ t.project_title|default:"—" }}</td>
       <td>{{ t.mentor_display|default:"—" }}</td>
       <td class="text-end num">{{ t.size }}</td>
-      <td>{% if can.can_edit_teams %}<form method="post" action="{% url 'hackathon_move_team' event.slug t.pk %}" class="d-flex gap-1">{% csrf_token %}
+      <td>{% if can.edit_teams %}<form method="post" action="{% url 'hackathon_move_team' event.slug t.pk %}" class="d-flex gap-1">{% csrf_token %}
         <select name="room" class="form-select form-select-sm" style="max-width: 12rem" aria-label="Room for {{ t.name }}">
           <option value="">No room</option>
           {% for r in rooms %}<option value="{{ r.pk }}"{% if r.pk == t.room_id %} selected{% endif %}>{{ r.name }}</option>{% endfor %}
@@ -74,7 +75,7 @@
   </table></div>
   {% endif %}
   <div class="d-flex flex-wrap gap-2 mt-3">
-    {% if can.can_download %}<a class="btn btn-quiet btn-sm" href="{% url 'event_export' event.slug 'teams' %}">{% include "ui/icon.html" with name="download" %}Teams and rooms (Excel)</a>{% endif %}
+    {% if can.download %}<a class="btn btn-quiet btn-sm" href="{% url 'event_export' event.slug 'teams' %}">{% include "ui/icon.html" with name="download" %}Teams and rooms (Excel)</a>{% endif %}
     <a class="btn btn-quiet btn-sm" href="{% url 'hackathon_manage_students' event.slug %}">{% include "ui/icon.html" with name="users" %}Students</a>
     <a class="btn btn-quiet btn-sm" href="{% url 'hackathon_manage_teams' event.slug %}">Teams</a>
     <a class="btn btn-quiet btn-sm" href="{% url 'hackathon_manage_rooms' event.slug %}">Rooms</a>
@@ -82,33 +83,33 @@
 </section>
 
 <section class="panel step-panel">
-  <h2 class="panel-title"><span class="step-num">2</span>Faculty and supervisors</h2>
-  {% if can.can_import %}
+  <h2 class="panel-title"><span class="step-num">2</span>Faculty and organisers</h2>
+  {% if can.import %}
   <form method="post" action="{% url 'hackathon_upload' event.slug 'faculty' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
     {{ upload_form.file }}
     <button class="btn btn-primary" type="submit">{% include "ui/icon.html" with name="plus" %}Upload faculty Excel</button>
   </form>
   <p class="caption-2 text-secondary">Reads <strong>Name</strong>, <strong>Email</strong>, <strong>Employee ID</strong>, Department and Phone, and keeps other columns. People are matched by email, then employee ID, so uploading again updates them. <a href="{% url 'hackathon_template' event.slug 'faculty' %}">Sample file</a>.</p>
   {% endif %}
-  {% if can.can_add_faculty %}
+  {% if can.add_judges %}
   <form method="post" action="{% url 'hackathon_add_faculty' event.slug %}" class="d-flex flex-wrap gap-2 mb-3">{% csrf_token %}
     <input class="form-control" style="max-width: 320px" name="who" placeholder="Email or employee ID of someone on the portal" aria-label="Email or employee ID">
     <button class="btn btn-quiet" type="submit">Add as faculty</button>
   </form>
   {% endif %}
   {% if is_admin %}
-  <form method="post" action="{% url 'hackathon_upload' event.slug 'helpers' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
+  <form method="post" action="{% url 'hackathon_upload' event.slug 'people' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
     {{ upload_form.file }}
-    <button class="btn btn-quiet" type="submit">Upload supervisors and volunteers Excel</button>
+    <button class="btn btn-quiet" type="submit">Upload organisers and volunteers Excel</button>
   </form>
-  <p class="caption-2 text-secondary">One row per person: <strong>Name</strong>, <strong>Role</strong> (Supervisor or Volunteer), an <strong>Employee ID</strong> or a <strong>KL ID</strong>, and optional Email, Phone and, for volunteers, <strong>Rooms</strong> (like L502, L503). Yes/No columns named after a permission (for example <strong>Change marks</strong>) set it. People already on the portal get the role on their own account. To add one by hand, or change what one can do, use <a href="{% url 'hackathon_manage_helpers' event.slug %}">Supervisors &amp; volunteers</a>.</p>
+  <p class="caption-2 text-secondary">One row per person: <strong>Name</strong>, <strong>Role</strong> (Organiser or Volunteer), an <strong>Employee ID</strong> or a <strong>KL ID</strong>, and optional Email, Phone and, for volunteers, <strong>Rooms</strong> (like L502, L503). Yes/No columns named after a switch (for example <strong>Change marks</strong>) set it. People already on the portal get the job on their own account. <a href="{% url 'hackathon_template' event.slug 'people' %}">Sample file</a>. To add one by hand, or change what one can do, use <a href="{% url 'event_people' event.slug %}">Organisers &amp; volunteers</a>.</p>
   {% endif %}
-  {% if faculty or supervisors %}
+  {% if faculty or organisers %}
   <div class="table-responsive"><table class="table table-sm align-middle mb-0">
     <thead><tr><th>Name</th><th>Role</th><th>Email / login ID</th><th>Department</th><th class="text-end">Submitted</th></tr></thead>
     <tbody>
     {% for f in faculty %}<tr{% if not f.is_active %} class="text-secondary"{% endif %}><td>{{ f.person.display_name }}{% if not f.is_active %} (off){% endif %}</td><td>Faculty</td><td>{{ f.person.email|default:"" }}{% if f.person.login_id %} <code>{{ f.person.login_id }}</code>{% endif %}</td><td>{{ f.person.branch }}</td><td class="text-end num">{{ f.done }} / {{ f.total }}</td></tr>{% endfor %}
-    {% for s in supervisors %}<tr><td>{{ s.person.display_name }}</td><td>Supervisor ({{ s.get_kind_display }})<div class="caption-2 text-secondary">Can: {% for label in s.switch_labels %}{{ label }}{% if not forloop.last %}, {% endif %}{% empty %}only look{% endfor %}</div>{% if is_admin %}<a class="caption-2" href="{% url 'hackathon_manage_supervisor_edit' event.slug s.pk %}">Change what they can do</a>{% endif %}</td><td>{{ s.person.email|default:"" }}{% if s.person.login_id %} <code>{{ s.person.login_id }}</code>{% endif %}</td><td>{{ s.person.branch }}</td><td></td></tr>{% endfor %}
+    {% for o in organisers %}<tr{% if not o.is_active %} class="text-secondary"{% endif %}><td>{{ o.person.display_name }}{% if not o.is_active %} (off){% endif %}</td><td>Organiser ({{ o.person.get_kind_display }})<div class="caption-2 text-secondary">Can: {% for label in o.labels %}{{ label }}{% if not forloop.last %}, {% endif %}{% empty %}only look{% endfor %}</div>{% if is_admin %}<a class="caption-2" href="{% url 'event_job' event.slug o.pk %}">Change what they can do</a>{% endif %}</td><td>{{ o.person.email|default:"" }}{% if o.person.login_id %} <code>{{ o.person.login_id }}</code>{% endif %}</td><td>{{ o.person.branch }}</td><td></td></tr>{% endfor %}
     </tbody></table></div>
   {% endif %}
 </section>
@@ -119,14 +120,14 @@
   <div class="table-responsive mb-3"><table class="table table-sm align-middle mb-0">
     <thead><tr><th>Round</th><th>Marking window</th><th>Rubric</th><th>State</th><th></th></tr></thead>
     <tbody>{% for r, rooms_row, unroomed in rounds %}<tr>
-      <td>{% if can.can_edit_rounds %}<a href="{% url 'hackathon_manage_round_edit' event.slug r.pk %}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</td>
+      <td>{% if can.edit_rounds %}<a href="{% url 'hackathon_manage_round_edit' event.slug r.pk %}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</td>
       <td class="caption-2">{% if r.opens_at %}{{ r.opens_at|date:"j M, g:i A" }} – {% if r.closes_at %}{{ r.closes_at|date:"j M, g:i A" }}{% else %}until closed{% endif %}{% else %}not scheduled{% endif %}</td>
       <td class="caption-2">{% for c in r.criteria.all %}{{ c.label }} /{{ c.max_marks.normalize }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-danger">no criteria yet</span>{% endfor %}</td>
       <td>{% if r.state == 'open' %}<span class="tag tag-green">Open</span>{% elif r.state == 'upcoming' %}<span class="tag tag-blue">Upcoming</span>{% else %}<span class="tag">{{ r.state|capfirst }}</span>{% endif %}{% if r.results_published_at %} <span class="tag tag-ink">Results out</span>{% elif r.release_marks_at %} <span class="tag">Marks shown from {{ r.release_marks_at|date:"j M, g:i A" }}</span>{% endif %}</td>
       <td class="text-end"><div class="d-flex flex-wrap justify-content-end gap-1">
-        {% if can.can_edit_rounds %}{% if r.state != 'open' %}<form method="post" action="{% url 'hackathon_round_action' event.slug r.pk 'open' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Open now</button></form>
+        {% if can.edit_rounds %}{% if r.state != 'open' %}<form method="post" action="{% url 'hackathon_round_action' event.slug r.pk 'open' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Open now</button></form>
         {% else %}<form method="post" action="{% url 'hackathon_round_action' event.slug r.pk 'close' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Close now</button></form>{% endif %}{% endif %}
-        {% if can.can_publish %}<form method="post" action="{% url 'hackathon_round_action' event.slug r.pk r.results_published_at|yesno:'unpublish,publish' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">{{ r.results_published_at|yesno:"Hide results,Publish results" }}</button></form>{% endif %}
+        {% if can.publish %}<form method="post" action="{% url 'hackathon_round_action' event.slug r.pk r.results_published_at|yesno:'unpublish,publish' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">{{ r.results_published_at|yesno:"Hide results,Publish results" }}</button></form>{% endif %}
         {% if is_admin and eliminating and not forloop.last %}<a class="btn btn-quiet btn-sm" href="{% url 'hackathon_advance' event.slug r.pk %}">Advance teams</a>{% endif %}
       </div></td>
     </tr>{% endfor %}</tbody></table></div>
@@ -134,15 +135,15 @@
     <p class="text-danger">No rounds yet. Faculty can't mark until a round has a rubric and is open.</p>
   {% endif %}
   <div class="d-flex flex-wrap align-items-center gap-2">
-    {% if can.can_edit_rounds %}<a class="btn btn-quiet btn-sm" href="{% url 'hackathon_manage_round_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a round with its rubric</a>{% endif %}
-    {% if can.can_publish %}<form method="post" action="{% url 'hackathon_jury_switch' event.slug %}">{% csrf_token %}<input type="hidden" name="show" value="{{ event.show_jury_to_students|yesno:'0,1' }}"><button class="btn btn-quiet btn-sm" type="submit">{{ event.show_jury_to_students|yesno:"Hide the jury from students,Show students their jury" }}</button></form>{% endif %}
+    {% if can.edit_rounds %}<a class="btn btn-quiet btn-sm" href="{% url 'hackathon_manage_round_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a round with its rubric</a>{% endif %}
+    {% if can.publish %}<form method="post" action="{% url 'hackathon_jury_switch' event.slug %}">{% csrf_token %}<input type="hidden" name="show" value="{{ event.show_jury_to_students|yesno:'0,1' }}"><button class="btn btn-quiet btn-sm" type="submit">{{ event.show_jury_to_students|yesno:"Hide the jury from students,Show students their jury" }}</button></form>{% endif %}
     <span class="caption-2 text-secondary">Marks can only be entered while a round is open. "Publish results" lets each team see its own marks for that round. Students {% if event.show_jury_to_students %}see{% else %}don't see{% endif %} their jury.</span>
   </div>
 </section>
 
 <section class="panel step-panel">
   <h2 class="panel-title"><span class="step-num">4</span>Allocate faculty, then rooms</h2>
-  {% if rounds and faculty and can.can_edit_allocations %}
+  {% if rounds and faculty and can.edit_allocations %}
   <h3 class="heading-6">Faculty to teams</h3>
   <form method="post" action="{% url 'hackathon_random_allocate' event.slug %}" class="mb-2">{% csrf_token %}
     <div class="d-flex flex-wrap align-items-end gap-2">
@@ -161,9 +162,9 @@
   <div class="d-flex flex-wrap gap-2 mb-3">
     <a class="btn btn-primary" href="{% url 'hackathon_rooms_plan' event.slug %}">Assign rooms automatically</a>
     <a class="btn btn-quiet" href="{% url 'hackathon_manage_rooms' event.slug %}">Rooms and max teams</a>
-    {% if can.can_view_floors %}<a class="btn btn-quiet" href="{% url 'hackathon_floors' event.slug %}">By floor</a>{% endif %}
+    {% if can.see_floors %}<a class="btn btn-quiet" href="{% url 'hackathon_floors' event.slug %}">By floor</a>{% endif %}
   </div>
-  {% if can.can_import %}
+  {% if can.import %}
   <form method="post" action="{% url 'hackathon_upload' event.slug 'rooms' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
     {{ upload_form.file }}<button class="btn btn-quiet" type="submit">Upload rooms Excel</button>
   </form>
@@ -171,7 +172,7 @@
   {% endif %}
   <h3 class="heading-6 mt-3">Or the other way round: faculty to a room</h3>
   {% endif %}
-  {% if rounds and rooms and faculty and can.can_edit_allocations %}
+  {% if rounds and rooms and faculty and can.edit_allocations %}
   <form method="post" action="{% url 'hackathon_allocate' event.slug %}" class="mb-3">{% csrf_token %}
     <div class="d-flex flex-wrap align-items-end gap-2">
       <div><label class="form-label" for="{{ allocate_form.round.id_for_label }}">Round</label>{{ allocate_form.round }}</div>
@@ -196,20 +197,20 @@
       {% if unroomed %}<tr><td class="text-secondary">No room</td><td></td><td>{% for f, counts in unroomed %}<span class="chip">{{ f.person.display_name }} · {{ counts.0 }}/{{ counts.1 }}</span> {% endfor %}</td></tr>{% endif %}
       </tbody></table></div>
   {% endfor %}
-  {% if can.can_import %}
+  {% if can.import %}
   <form method="post" action="{% url 'hackathon_upload' event.slug 'allocations' %}" enctype="multipart/form-data" class="file-row mt-3 mb-2">{% csrf_token %}
     {{ upload_form.file }}
     <button class="btn btn-quiet" type="submit">Upload allocations Excel</button>
   </form>
   <p class="caption-2 text-secondary">Columns: <strong>Round</strong>, <strong>Faculty</strong> (email, employee ID, login ID or name), and <strong>Team</strong> (or a team member's email or KL ID, or a whole <strong>Room</strong>). Rows that put one faculty member in two rooms are allowed but listed as warnings; a mentor is never allocated to their own team. <a href="{% url 'hackathon_template' event.slug 'allocations' %}">Sample file</a>.</p>
   {% endif %}
-  {% if can.can_download %}<a class="btn btn-quiet btn-sm mt-2" href="{% url 'event_export' event.slug 'allocations' %}">{% include "ui/icon.html" with name="download" %}Allocations (Excel)</a>{% endif %}
+  {% if can.download %}<a class="btn btn-quiet btn-sm mt-2" href="{% url 'event_export' event.slug 'allocations' %}">{% include "ui/icon.html" with name="download" %}Allocations (Excel)</a>{% endif %}
 </section>
 
-{% if can.can_make_logins %}
+{% if can.make_logins %}
 <section class="panel step-panel">
-  <h2 class="panel-title"><span class="step-num">5</span>Logins for {% if is_admin %}faculty, supervisors and volunteers{% else %}faculty{% endif %}</h2>
-  <p class="caption-2 text-secondary">Each person gets a login ID and a temporary password for <code>{{ request.scheme }}://{{ request.get_host }}{% url 'signin' %}</code>. They must choose their own password the first time they sign in. Passwords are shown only once, in the Excel file you download now. Send each person their own row. To email each person their own login instead, use Email login details on the Faculty or Students page.{% if not is_admin %} Faculty who also have a bigger role (admin, coordinator or supervisor) are skipped: an admin handles theirs.{% endif %}</p>
+  <h2 class="panel-title"><span class="step-num">5</span>Logins for {% if is_admin %}faculty, organisers and volunteers{% else %}faculty{% endif %}</h2>
+  <p class="caption-2 text-secondary">Each person gets a login ID and a temporary password for <code>{{ request.scheme }}://{{ request.get_host }}{% url 'signin' %}</code>. They must choose their own password the first time they sign in. Passwords are shown only once, in the Excel file you download now. Send each person their own row. To email each person their own login instead, use Email login details on the Faculty or Students page.{% if is_admin %} Admins, you too, are left out: they change their own password.{% else %} Faculty who also have a bigger role (an admin, or an organiser) are left out: an admin handles theirs.{% endif %}</p>
   <form method="post" action="{% url 'hackathon_logins' event.slug %}" data-no-busy>{% csrf_token %}
     <div class="choice-row mb-3">{% for radio in credentials_form.which %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
     <div class="d-flex flex-wrap align-items-end gap-2">
@@ -220,13 +221,15 @@
 </section>
 {% endif %}
 
+{% if can.download or can.see_marks %}
 <section class="panel step-panel">
   <h2 class="panel-title"><span class="step-num step-done">{% include "ui/icon.html" with name="trophy" %}</span>Results</h2>
   <div class="d-flex flex-wrap gap-2">
-    {% if can.can_download and can.can_view_marks %}<a class="btn btn-primary" href="{% url 'event_export' event.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Download final marks (Excel)</a>{% endif %}
-    {% if can.can_view_marks %}<a class="btn btn-quiet" href="{% url 'hackathon_marks' event.slug %}">See all marks</a>{% endif %}
-    {% if can.can_download %}<a class="btn btn-quiet" href="{% url 'event_export' event.slug 'registrations' %}">{% include "ui/icon.html" with name="download" %}Registrations (Excel)</a>{% endif %}
+    {% if can.download and can.see_marks %}<a class="btn btn-primary" href="{% url 'event_export' event.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Download final marks (Excel)</a>{% endif %}
+    {% if can.see_marks %}<a class="btn btn-quiet" href="{% url 'hackathon_marks' event.slug %}">See all marks</a>{% endif %}
+    {% if can.download %}<a class="btn btn-quiet" href="{% url 'event_export' event.slug 'registrations' %}">{% include "ui/icon.html" with name="download" %}Registrations (Excel)</a>{% endif %}
   </div>
-  <p class="caption-2 text-secondary mt-3 mb-0">The final marks file has a Final sheet (one row per team: each round out of 100, the weighted total and rank), one sheet per round (one row per evaluator per team), the rubric, and every recorded mark change. {% if can.can_change_marks or can.can_reopen_marks %}To change or reopen marks, use "Change" on the marks page; a reason is recorded.{% endif %}</p>
+  {% if can.see_marks %}<p class="caption-2 text-secondary mt-3 mb-0">{% if can.download %}The final marks file has a Final sheet (one row per team: each round out of 100, the weighted total and rank), one sheet per round (one row per evaluator per team), the rubric, and every recorded mark change. {% endif %}{% if can.change_marks or can.reopen_marks %}To change or reopen marks, use "Change" on the marks page; a reason is recorded.{% endif %}</p>{% endif %}
 </section>
+{% endif %}
 {% endblock %}

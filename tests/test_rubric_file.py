@@ -14,9 +14,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 from tests.marking import typed_marks
+from access.services import change_job, give_job
 from hackathon import rubric, rubric_file, services
 from hackathon.models import Round, Score
-from tests.test_hackathon import admin_user, hack, make_faculty, setup  # noqa: F401
+from tests.test_hackathon import hack, make_faculty, setup  # noqa: F401
 
 SAMPLE = Path(__file__).with_name("rubric_sample.json")
 
@@ -195,21 +196,18 @@ def test_bad_file_shows_the_errors_on_the_page(client, hack, admin_user):
     assert "Choose a rubric file" in page
 
 
-def test_only_admins_and_supervisors_with_the_rubric_switch(client, setup, make_person):
-    from hackathon.models import Supervisor
-
+def test_only_admins_and_organisers_with_the_rubric_switch(client, setup, organiser, make_person):
     event = setup["event"]
-    person = make_person(full_name="Sup Example")
-    sup, _ = services.add_supervisor(event, person)
-    client.force_login(person)
+    row, _ = give_job(event, organiser, "organiser")
+    client.force_login(organiser)
     for name in ("hackathon_rubric_import", "hackathon_rubric_download"):
         assert client.get(reverse(name, args=[event.slug])).status_code == 403
     assert preview(client, event, sample()).status_code == 403
-    Supervisor.objects.filter(pk=sup.pk).update(can_manage_fields=True)
+    change_job(row, switches={"manage_fields": True})
     assert client.get(reverse("hackathon_rubric_download", args=[event.slug])).status_code == 200
     assert "Download this rubric as a file" in client.get(reverse("hackathon_rubric_settings", args=[event.slug])).content.decode()
     volunteer = make_person(full_name="Vol Example")
-    services.add_volunteer(event, volunteer)
+    give_job(event, volunteer, "volunteer")
     client.force_login(volunteer)
     assert client.get(reverse("hackathon_rubric_download", args=[event.slug])).status_code == 403
 

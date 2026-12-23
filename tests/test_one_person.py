@@ -1,13 +1,12 @@
 """Whichever page or sheet someone is added from, the person who is already here is used: never a second account."""
 
 import pytest
-from django.contrib.auth.models import Group
 from django.urls import reverse
 
 from access.services import give_job
 from events.models import Event
 from hackathon import services
-from hackathon.models import Supervisor, Team, TeamMember, Volunteer
+from hackathon.models import Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -21,13 +20,6 @@ STUDENTS = {
     "signed up with the KL email": {"email": KL_EMAIL, "kl_email": KL_EMAIL, "student_id": ID, "contact_email": GMAIL},
 }
 FACULTY = {"full_name": "Dr. Kavya", "kind": "faculty", "email": "kavya@gmail.com", "kl_email": "kavya@kluniversity.in", "employee_id": "KLF100"}
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin One", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 @pytest.fixture
@@ -49,8 +41,8 @@ def team_sheet(client, hack, kl_id, email):
 
 
 def volunteer_sheet(client, hack, kl_id, email):
-    report = services.import_helpers(hack, xlsx([["Name", "Role", "KL ID", "Email"], ["As Typed", "Volunteer", kl_id, email]]))
-    assert report.problems == [] and report.updated == 1
+    report = services.import_people(hack, xlsx([["Name", "Role", "KL ID", "Email"], ["As Typed", "Volunteer", kl_id, email]]))
+    assert report.problems == [] and report.created == 1
 
 
 def team_sign_up(client, hack, kl_id, email):
@@ -60,7 +52,7 @@ def team_sign_up(client, hack, kl_id, email):
 
 
 def as_admin(client):
-    client.force_login(Person.objects.get(full_name="Admin One"))
+    client.force_login(Person.objects.get(full_name="Admin Example"))
 
 
 def add_student_form(client, hack, kl_id, email):
@@ -70,11 +62,11 @@ def add_student_form(client, hack, kl_id, email):
     assert "Asha Rao was already on the portal, so that account was added here." in page
 
 
-def helper_form(client, hack, kl_id, email):
+def new_volunteer_form(client, hack, kl_id, email):
     as_admin(client)
-    data = {"p-name": "As Typed", "p-role": "volunteer", "p-student_id": kl_id, "p-email": email, "v-is_active": "on"}
-    page = client.post(reverse("hackathon_manage_volunteer_add", args=[hack.slug]), data, follow=True).content.decode()
-    assert "already on the portal: the role was added to their account" in page
+    data = {"job": "volunteer", "kind": "student", "name": "As Typed", "id_number": kl_id, "email": email}
+    page = client.post(reverse("event_people_add", args=[hack.slug]), data, follow=True).content.decode()
+    assert "Asha Rao is now a volunteer here." in page
 
 
 WAYS = [
@@ -83,7 +75,7 @@ WAYS = [
     (volunteer_sheet, ID, ""), (volunteer_sheet, ID, GMAIL),
     (team_sign_up, ID, ""), (team_sign_up, "", GMAIL), (team_sign_up, ID, GMAIL), (team_sign_up, "", KL_EMAIL),
     (add_student_form, ID, ""), (add_student_form, "", GMAIL), (add_student_form, ID, GMAIL), (add_student_form, "", KL_EMAIL),
-    (helper_form, ID, ""), (helper_form, ID, GMAIL),
+    (new_volunteer_form, ID, ""), (new_volunteer_form, ID, GMAIL),
 ]
 
 
@@ -97,7 +89,7 @@ def test_a_student_already_here_is_used_again(client, hack, admin_user, make_per
     assert Person.objects.count() == before
     asha.refresh_from_db()
     assert (asha.full_name, asha.email, asha.student_id) == ("Asha Rao", STUDENTS[here]["email"], ID)
-    assert Registration.objects.filter(event=hack, person=asha).exists() or Volunteer.objects.filter(event=hack, person=asha).exists()
+    assert Registration.objects.filter(event=hack, person=asha).exists() or hack.jobs.volunteers().filter(person=asha).exists()
 
 
 def test_what_one_student_types_about_another_changes_nothing(client, hack, make_person):
@@ -134,12 +126,14 @@ def test_the_team_form_never_names_the_people_behind_an_id_or_email(client, hack
 
 @pytest.mark.parametrize(("employee_id", "email"), [
     ("KLF100", ""), ("klf100", "kavya@gmail.com"), ("", "kavya@gmail.com"), ("", "kavya@kluniversity.in"), ("KLF100", "kavya@kluniversity.in")])
-def test_a_faculty_member_already_here_is_used_again_by_the_staff_sheet(hack, make_person, employee_id, email):
+def test_a_faculty_member_already_here_is_used_again_by_a_sheet(hack, make_person, employee_id, email):
     kavya = make_person(**FACULTY)
     before = Person.objects.count()
-    for role, rows in (("faculty", hack.jobs.judges()), ("supervisor", hack.supervisors), ("volunteer", hack.volunteers)):
-        report = services.import_staff(hack, xlsx([["Name", "Employee ID", "Email"], ["As Typed", employee_id, email]]), role)
-        assert report.problems == [] and rows.get().person == kavya
+    report = services.import_faculty(hack, xlsx([["Name", "Employee ID", "Email"], ["As Typed", employee_id, email]]))
+    assert report.problems == [] and hack.jobs.judges().get().person == kavya
+    if employee_id:  # the sheet of organisers and volunteers always needs one
+        report = services.import_people(hack, xlsx([["Name", "Role", "Employee ID", "Email"], ["As Typed", "Organiser", employee_id, email]]))
+        assert report.problems == [] and hack.jobs.organisers().get().person == kavya
     assert Person.objects.count() == before
 
 
@@ -222,14 +216,14 @@ def test_someone_new_is_added_with_everything_typed(client, hack, admin_user):
     assert "Give their email or their KL ID." in nothing
 
 
-def test_the_helper_search_finds_people_by_any_email_or_id(client, hack, admin_user, make_person):
+def test_the_people_page_finds_people_by_any_email_or_id(client, hack, admin_user, make_person):
     make_person(full_name="Asha Rao", **STUDENTS["added from a sheet"])
     make_person(**FACULTY)
     client.force_login(admin_user)
-    url = reverse("hackathon_manage_volunteer_add", args=[hack.slug])
+    url = reverse("event_people", args=[hack.slug])
     for text, name in ((ID, "Asha Rao"), (GMAIL, "Asha Rao"), (KL_EMAIL, "Asha Rao"), ("rao", "Asha Rao"),
                        ("kavya@kluniversity.in", "Dr. Kavya"), ("klf100", "Dr. Kavya")):
-        assert [p.full_name for p, _, _ in client.get(url, {"q": text}).context["found"]] == [name]
+        assert [person.full_name for person, _ in client.get(url, {"q": text}).context["found"]] == [name]
 
 
 def test_an_old_clash_does_not_stop_other_changes_to_someone(client, admin_user, make_person):

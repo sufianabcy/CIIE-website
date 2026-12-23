@@ -7,7 +7,7 @@
     <div>
       <span class="eyebrow">{{ user.display_name }}</span>
       <h1 class="heading-3">Your hackathons</h1>
-      <p>Where you judge, supervise or volunteer.</p>
+      <p>Where you judge, organise or volunteer.</p>
     </div>
   </header>
   {% if open_sessions %}
@@ -21,10 +21,10 @@
     {% endfor %}
   </ul>
   {% endif %}
-  {% if roles %}
+  {% if judging %}
   <h2 class="heading-6 mb-3">Judging</h2>
   <ul class="reg-list mb-5">
-    {% for r in roles %}
+    {% for r in judging %}
     <li><a class="reg-row mark-row" href="{% url 'hackathon_judge_event' r.event.slug %}">
       <span><span class="r-title">{{ r.event.title }}</span><br><span class="caption-2 text-secondary">{{ r.event.starts_at|date:"D j M Y" }}</span></span>
       {% include "ui/icon.html" with name="arrow-right" %}
@@ -32,10 +32,10 @@
     {% endfor %}
   </ul>
   {% endif %}
-  {% if overseen %}
-  <h2 class="heading-6 mb-3" id="supervising">Supervising</h2>
+  {% if organising %}
+  <h2 class="heading-6 mb-3" id="organising">Organising</h2>
   <ul class="reg-list mb-5">
-    {% for e in overseen %}
+    {% for e in organising %}
     <li><a class="reg-row mark-row" href="{% url 'hackathon_dashboard' e.slug %}">
       <span><span class="r-title">{{ e.title }}</span><br><span class="caption-2 text-secondary">{{ e.starts_at|date:"D j M Y" }}</span></span>
       {% include "ui/icon.html" with name="arrow-right" %}
@@ -65,11 +65,11 @@
     {% endfor %}
   </ul>
   {% endif %}
-  {% if not roles and not overseen and not volunteering %}
+  {% if not judging and not organising and not volunteering %}
   <div class="empty-state">
     <div class="empty-icon">{% include "ui/icon.html" with name="gavel" %}</div>
     <h2 class="heading-5">Nothing assigned to you yet</h2>
-    <p>The organisers add faculty, supervisors and volunteers to each hackathon. Check back soon.</p>
+    <p>The organisers add faculty and volunteers to each hackathon. Check back soon.</p>
     {% if not user.is_faculty %}<a class="btn btn-primary" href="{% url 'faculty_register' %}">Register as faculty</a>{% endif %}
   </div>
   {% endif %}

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load hackathon_nav %}
 {% block title %}Teams · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -14,7 +15,7 @@
     {% if add_url %}<a class="btn btn-primary" href="{{ add_url }}">{% include "ui/icon.html" with name="plus" %}Add a team</a>{% endif %}
   </div>
 </header>
-{% include "hackathon/_manage_nav.html" %}
+{% hackathon_nav section %}
 
 <section class="panel mb-4" aria-labelledby="student-teams">
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">

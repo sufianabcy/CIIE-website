@@ -1,16 +1,7 @@
-import pytest
-from django.contrib.auth.models import Group
 
 from events.models import Event
 from people.models import Person
 from tests.test_team_import import upload, xlsx
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin One", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 SHEET = [

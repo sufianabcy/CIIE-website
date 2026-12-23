@@ -1,6 +1,6 @@
 """The Excel import steps: upload, match columns to fields, check every row, import the valid rows.
 
-Works the same for students, faculty, supervisors and allocations. The fields come from the
+Works the same for students, faculty, organisers, volunteers and allocations. The fields come from the
 hackathon's field definitions (hackathon.fields), so custom fields can be matched too.
 """
 
@@ -12,6 +12,8 @@ from io import BytesIO
 from django.db import transaction
 from openpyxl.utils import get_column_letter
 
+from access.models import EventJob
+from access.parts import PARTS
 from people.finder import clean_id, find
 from people.models import normalise_email
 
@@ -19,10 +21,8 @@ from . import services
 from .fields import clean_value, ensure_fields
 
 KINDS = {"students": "Students (one row per student)", "teams": "Teams (one row per team, with its members)",
-         "faculty": "Faculty (judges)", "helpers": "Supervisors and volunteers (one row per person, with a Role column)",
+         "faculty": "Faculty (judges)", "people": "Organisers and volunteers (one row per person, with a Role column)",
          "allocations": "Allocations", "rooms": "Rooms"}
-# Older separate kinds, still accepted by direct links (the Supervisors & volunteers tab uses "helpers").
-OLD_KINDS = {"supervisors": "Supervisors", "volunteers": "Volunteers"}
 # Where "+ New field" adds a custom field, by import type.
 NEW_FIELD_FOR = {"students": "student", "faculty": "faculty"}
 
@@ -88,33 +88,16 @@ def targets(event, kind, user=None) -> list[Target]:
     elif kind == "rooms":
         for key, label in (("name", "Room number (like L502)"), ("capacity", "Max capacity (teams)")):
             out.append(Target(key, label, key == "name", services.ROOM_COLUMNS[key]))
-    elif kind == "helpers":
-        from .access import PERMISSIONS, VOLUNTEER_PERMISSIONS
-
-        for key, label, required in (("name", "Name", True), ("role", "Role (Supervisor or Volunteer)", True),
+    elif kind == "people":
+        for key, label, required in (("name", "Name", True), ("role", "Role (Organiser or Volunteer)", True),
                                      ("employee_id", "Employee ID (makes a Faculty person if new)", False),
                                      ("student_id", "KL ID (makes a Student if new)", False), ("email", "Email", False),
                                      ("phone", "Phone", False), ("rooms", "Rooms, for volunteers (like L502, L503)", False)):
-            out.append(Target(key, label, required, services.HELPER_COLUMNS[key]))
-        for key, aliases in services._switch_columns().items():
-            out.append(Target(key, f"Supervisor permission: {PERMISSIONS[key][0]} (Yes/No)", False, aliases))
-        for key, aliases in services._volunteer_switch_columns().items():
-            out.append(Target(key, f"Volunteer permission: {VOLUNTEER_PERMISSIONS[key][0]} (Yes/No)", False, aliases))
-    elif kind == "volunteers":
-        from .access import VOLUNTEER_PERMISSIONS
-
-        for key, label in (("name", "Name"), ("email", "Email"), ("student_id", "KL ID"), ("employee_id", "Employee ID"), ("phone", "Phone")):
-            out.append(Target(key, label, key == "name", services.STAFF_COLUMNS.get(key, [])))
-        for key, aliases in services._volunteer_switch_columns().items():
-            out.append(Target(key, f"Permission: {VOLUNTEER_PERMISSIONS[key][0]} (Yes/No)", False, aliases))
-    elif kind == "supervisors":
-        for key, label in (("name", "Name"), ("email", "Email"), ("employee_id", "Employee ID"), ("student_id", "KL ID"),
-                           ("branch", "Department"), ("phone", "Phone"), ("kind", "Type (Faculty or Student)")):
-            out.append(Target(key, label, key == "name", services.STAFF_COLUMNS.get(key, [])))
-        for key, aliases in services._switch_columns().items():
-            from .access import PERMISSIONS
-
-            out.append(Target(key, f"Permission: {PERMISSIONS[key][0]} (Yes/No)", False, aliases))
+            out.append(Target(key, label, required, services.JOB_COLUMNS[key]))
+        for key, headers in services.switch_columns().items():
+            who = " and ".join(f"{EventJob.Job(job).label.lower()}s" for job, parts in PARTS.items() if key in parts)
+            label = next(parts[key].label for parts in PARTS.values() if key in parts)
+            out.append(Target(key, f"{label} (Yes/No, for {who})", False, headers))
     else:
         for key, label in (("round", "Round"), ("faculty", "Faculty (email, employee ID, login ID or name)"),
                            ("team", "Team"), ("member", "Or a team member (email or KL ID)"), ("room", "Or a whole room")):
@@ -328,7 +311,7 @@ def sheet_checks(headers, rows, mapping, targets_, kind, team_mode_chosen=""):
             errors.append(f"\"{t.label}\" is required, but no column is matched to it.")
     if kind == "teams" and not any(mapping.get(f"m1_{p}") is not None or mapping.get(f"m2_{p}") is not None for p in ("email", "student_id")):
         errors.append("Use at least one column as a member's email or KL ID, so the members can be found or added.")
-    if kind == "helpers" and mapping.get("employee_id") is None and mapping.get("student_id") is None:
+    if kind == "people" and mapping.get("employee_id") is None and mapping.get("student_id") is None:
         errors.append("Match an Employee ID or a KL ID column: people are matched by employee ID, then KL ID, then email.")
     if kind == "allocations" and all(mapping.get(k) is None for k in ("room", "team", "member")):
         errors.append("Match a Team, a team member or a Room column.")
@@ -392,7 +375,7 @@ def row_checks(event, kind, headers, rows, mapping, targets_, want_new=False, op
                     problems[line].append(f"Row {line}, {where}: \"{raw}\" is also in row {seen[part][value][0]}.")
                 else:
                     seen[part][value] = (line, key)
-        if kind in ("students", "faculty", "supervisors", "volunteers"):
+        if kind in ("students", "faculty"):
             data = {k: (row[i] if i is not None and i < len(row) else "") for k, i in mapping.items()}
             match = find(email=data.get("email"), student_id=data.get("student_id"), employee_id=data.get("employee_id"),
                          id_first=kind == "students")
@@ -448,13 +431,9 @@ def _import(event, kind, content_or_rows, mapping, only_rows, user, options=None
         return services.import_students(event, upload, by=user, columns=columns, only_rows=only_rows,
                                         team_mode=team_mode(mapping, options))
     if kind == "faculty":
-        return services.import_staff(event, upload, "faculty", columns=columns, only_rows=only_rows)
-    if kind == "supervisors":
-        return services.import_staff(event, upload, "supervisor", columns=columns, only_rows=only_rows)
-    if kind == "volunteers":
-        return services.import_staff(event, upload, "volunteer", columns=columns, only_rows=only_rows)
-    if kind == "helpers":
-        return services.import_helpers(event, upload, columns=columns, only_rows=only_rows)
+        return services.import_faculty(event, upload, by=user, columns=columns, only_rows=only_rows)
+    if kind == "people":
+        return services.import_people(event, upload, by=user, columns=columns, only_rows=only_rows)
     if kind == "rooms":
         return services.import_rooms(event, upload, columns=columns, only_rows=only_rows)
     if kind == "teams":

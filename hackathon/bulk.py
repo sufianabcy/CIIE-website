@@ -21,9 +21,9 @@ from .services import TeamError, _team_is_used, find_team, size_limits
 REPLACE_KINDS = ("students", "teams", "faculty")
 
 
-def replace_permission(kind) -> str:
-    """The switch that removing old rows needs (admins have every switch)."""
-    return "can_add_faculty" if kind == "faculty" else "can_edit_teams"
+def replace_right(kind) -> str:
+    """What someone must be allowed to do here before they may remove the old rows."""
+    return "add_judges" if kind == "faculty" else "edit_teams"
 
 
 # --- Replace on import ----------------------------------------------------------------------------
@@ -264,8 +264,8 @@ def clear_counts(event) -> dict:
 @transaction.atomic
 def clear_students_and_teams(event) -> dict:
     """Delete every team and every student of this hackathon, with their marks, judging allocations, attendance,
-    check-ins and results. Faculty, supervisors, volunteers, rooms, rounds and the rubric stay. A student's account
-    is deleted only when nothing else uses it (no other event, no staff or faculty role)."""
+    check-ins and results. Everyone with a job here, the rooms, the rounds and the rubric stay. A student's account is
+    deleted only when nothing else uses it (no other event, no job anywhere, not an admin)."""
     from checkin.models import CheckIn, ScanLog
     from django.contrib.auth import get_user_model
     from registrations.models import Registration as Reg
@@ -288,7 +288,7 @@ def clear_students_and_teams(event) -> dict:
     accounts = 0
     for person in get_user_model().objects.filter(pk__in=person_ids):
         if (person.is_staff or person.is_superuser or person.kind != "student" or person.registrations.exists()
-                or person.jobs.exists() or person.supervisor_roles.exists() or person.volunteer_roles.exists()):
+                or person.jobs.exists()):
             continue
         try:
             with transaction.atomic():

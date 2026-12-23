@@ -2,7 +2,6 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from django.contrib.auth.models import Group
 from django.urls import reverse
 from django.utils import timezone
 
@@ -13,13 +12,6 @@ from people.models import Person
 from registrations.models import Registration
 from registrations.services import RegistrationError, register
 from tests.test_team_import import choose, upload, xlsx
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin One", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 def test_closed_registration_refuses_students_but_not_organisers(client, make_event, make_person, admin_user):

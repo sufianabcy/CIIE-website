@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load hackathon_nav %}
 {% block title %}Import rubric · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -7,7 +8,7 @@
   <div><span class="eyebrow">{{ event.title }}</span><h1 class="heading-3">Import rubric from a file</h1>
     <p>Choose a rubric file (.json). You'll see what it holds before anything is saved. Rounds are matched by their order; round times stay as they are.</p></div>
 </header>
-{% include "hackathon/_manage_nav.html" %}
+{% hackathon_nav section %}
 
 {% if problems %}
 <div class="alert alert-danger" role="alert"><strong>This file can't be imported:</strong><ul class="mb-0">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>

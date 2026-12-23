@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load hackathon_nav %}
 {% block title %}{{ title }} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -6,7 +7,7 @@
 <header class="tool-head">
   <div><span class="eyebrow">{{ event.title }}</span><h1 class="heading-3">{{ title }}</h1></div>
 </header>
-{% include "hackathon/_manage_nav.html" %}
+{% hackathon_nav section %}
 <div class="row g-4">
   <div class="col-lg-7">
     <form method="post" class="form-card">{% csrf_token %}

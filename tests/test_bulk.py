@@ -11,12 +11,13 @@ from django.db.models import F
 from django.urls import reverse
 
 from access.models import EventJob
+from access.services import give_job
 from hackathon import services
-from hackathon.models import Assignment, Room, Round, Supervisor, Team, TeamMember
+from hackathon.models import Assignment, Room, Round, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
-from tests.test_hackathon import admin_user, hack, make_faculty, setup, xlsx  # noqa: F401
+from tests.test_hackathon import hack, make_faculty, setup, xlsx  # noqa: F401
 
 
 def student(event, sid, name, team=None):
@@ -106,12 +107,10 @@ def test_replace_teams_makes_them_again_and_keeps_judged_ones(client, setup, adm
     assert [m.registration.person.full_name for m in Team.objects.get(event=event, name="Gamma").members.all()] == ["Gamma New"]
 
 
-def test_replace_needs_the_switch_to_remove(client, setup, make_person):
+def test_replace_needs_the_switch_to_remove(client, setup, organiser):
     event = setup["event"]
-    person = make_person(full_name="Sup Example")
-    sup, _ = services.add_supervisor(event, person)
-    Supervisor.objects.filter(pk=sup.pk).update(can_import=True, can_edit_teams=False)
-    client.force_login(person)
+    give_job(event, organiser, "organiser", switches={"import": True, "edit_teams": False})
+    client.force_login(organiser)
     url = start(client, event, "students", [["Name", "KL ID"], ["New Student", "2500070021"]])
     assert 'name="old_list"' not in client.get(url).content.decode()
     client.post(url, {"action": "import", "old_list": "replace", "confirm_replace": "1"})
@@ -179,12 +178,10 @@ def test_faculty_remove_and_email(client, setup, admin_user, django_capture_on_c
     assert not a.is_active and not EventJob.objects.filter(pk=b.pk).exists()  # A has allocations: switched off
 
 
-def test_ticked_actions_need_their_switches(client, setup, make_person):
+def test_ticked_actions_need_their_switches(client, setup, organiser):
     event = setup["event"]
-    person = make_person(full_name="Sup Example")
-    sup, _ = services.add_supervisor(event, person)
-    Supervisor.objects.filter(pk=sup.pk).update(can_edit_teams=False, can_add_faculty=False, can_make_logins=False)
-    client.force_login(person)
+    give_job(event, organiser, "organiser", switches={"edit_teams": False, "add_judges": False, "make_logins": False})
+    client.force_login(organiser)
     for page in ("hackathon_manage_students", "hackathon_manage_teams", "hackathon_manage_faculty"):
         assert 'data-testid="bulk-bar"' not in client.get(reverse(page, args=[event.slug])).content.decode()
     alpha = setup["teams"]["Alpha"]
@@ -237,12 +234,10 @@ def test_a_jury_panel_for_one_round_and_the_one_room_rule(client, setup, admin_u
     assert list(Assignment.objects.filter(round=round2).values_list("faculty__person__full_name", flat=True)) == ["Dr. B"]
 
 
-def test_jury_panels_need_the_allocations_switch(client, setup, make_person):
+def test_jury_panels_need_the_allocations_switch(client, setup, organiser):
     event = setup["event"]
-    person = make_person(full_name="Sup Example")
-    sup, _ = services.add_supervisor(event, person)
-    Supervisor.objects.filter(pk=sup.pk).update(can_edit_allocations=False)
-    client.force_login(person)
+    give_job(event, organiser, "organiser", switches={"edit_allocations": False})
+    client.force_login(organiser)
     assert 'data-testid="allocate-teams"' not in client.get(reverse("hackathon_manage_allocations", args=[event.slug])).content.decode()
     assert panel(client, event, [setup["faculty"][0]], [setup["teams"]["Alpha"]]).status_code == 403
     assert not Assignment.objects.exists()

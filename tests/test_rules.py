@@ -92,42 +92,42 @@ def test_last_seat_race_has_one_winner(make_event, make_person):
     assert Registration.objects.filter(event=event).count() == 1
 
 
-def test_one_active_checkin_per_registration(event, make_person, coordinator):
+def test_one_active_checkin_per_registration(event, make_person, organiser):
     registration, _ = register(event=event, person=make_person())
-    CheckIn.objects.create(registration=registration, event=event, method="scan", checked_in_by=coordinator)
+    CheckIn.objects.create(registration=registration, event=event, method="scan", checked_in_by=organiser)
     with pytest.raises(IntegrityError), transaction.atomic():
-        CheckIn.objects.create(registration=registration, event=event, method="search", checked_in_by=coordinator)
+        CheckIn.objects.create(registration=registration, event=event, method="search", checked_in_by=organiser)
 
 
-def test_checkin_rows_are_never_edited_or_deleted(event, make_person, coordinator):
+def test_checkin_rows_are_never_edited_or_deleted(event, make_person, organiser):
     registration, _ = register(event=event, person=make_person())
-    checkin = CheckIn.objects.create(registration=registration, event=event, method="scan", checked_in_by=coordinator)
+    checkin = CheckIn.objects.create(registration=registration, event=event, method="scan", checked_in_by=organiser)
     with pytest.raises(Exception), transaction.atomic():
         CheckIn.objects.filter(pk=checkin.pk).update(method="walk_in")
     with pytest.raises(Exception), transaction.atomic():
         CheckIn.objects.filter(pk=checkin.pk).delete()
 
 
-def test_scan_log_is_append_only(event, coordinator):
-    log = ScanLog.objects.create(event=event, raw_input="x", outcome="not_found", scanned_by=coordinator)
+def test_scan_log_is_append_only(event, organiser):
+    log = ScanLog.objects.create(event=event, raw_input="x", outcome="not_found", scanned_by=organiser)
     with pytest.raises(Exception), transaction.atomic():
         ScanLog.objects.filter(pk=log.pk).update(raw_input="y")
 
 
-def test_result_checker_must_differ_from_drafter(event, make_person, coordinator):
+def test_result_checker_must_differ_from_drafter(event, make_person, organiser):
     registration, _ = register(event=event, person=make_person())
-    result = Result.objects.create(event=event, registration=registration, position="Winner", drafted_by=coordinator)
+    result = Result.objects.create(event=event, registration=registration, position="Winner", drafted_by=organiser)
     result.status = Result.Status.CHECKED
-    result.checked_by = coordinator
+    result.checked_by = organiser
     with pytest.raises(IntegrityError), transaction.atomic():
         result.save()
 
 
-def test_result_cannot_be_published_unchecked(event, make_person, coordinator):
+def test_result_cannot_be_published_unchecked(event, make_person, organiser):
     registration, _ = register(event=event, person=make_person())
     with pytest.raises(IntegrityError), transaction.atomic():
         Result.objects.create(
-            event=event, registration=registration, position="Winner", drafted_by=coordinator, status="published"
+            event=event, registration=registration, position="Winner", drafted_by=organiser, status="published"
         )
 
 

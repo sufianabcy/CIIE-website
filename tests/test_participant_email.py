@@ -2,13 +2,12 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from access.services import give_job
+from access.services import change_job, give_job
 from events.models import Event
 from hackathon import services
 from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
@@ -19,13 +18,6 @@ from registrations.models import Registration
 from registrations.notify import notify_added
 from registrations.services import register
 from tests.test_team_import import choose, upload, xlsx
-
-
-@pytest.fixture
-def admin_user(make_person):
-    person = make_person(full_name="Admin One", is_staff=True)
-    person.groups.add(Group.objects.get(name="Admin"))
-    return person
 
 
 @pytest.fixture
@@ -115,15 +107,14 @@ def test_import_emails_people_new_to_the_event_only_when_ticked(client, hack, ad
 # --- Sign-in invites -------------------------------------------------------------------------
 
 
-def test_invites_preview_permissions_and_no_double_send(client, hack, admin_user, make_person):
+def test_invites_preview_permissions_and_no_double_send(client, hack, admin_user, organiser, make_person):
     for i in range(3):
         register(event=hack, person=make_person(email=f"s{i}@example.com"))
     url = reverse("hackathon_invites", args=[hack.slug])
-    sup = services.add_supervisor(hack, Person.objects.create_user(email="sup@example.com", full_name="Sup"))[0]
-    client.force_login(sup.person)
+    row, _ = give_job(hack, organiser, "organiser")
+    client.force_login(organiser)
     assert client.get(url).status_code == 403
-    sup.can_email_participants = True
-    sup.save()
+    change_job(row, switches={"email_people": True})
     page = client.get(url).content.decode()
     assert "3 students without a team." in page and "No faculty allocated yet." in page and "3 never invited" in page
     assert client.post(url, {"action": "send_new"}).status_code == 302

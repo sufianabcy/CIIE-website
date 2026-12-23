@@ -1,12 +1,17 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from access.models import EventJob
+from access.parts import RUN_EVENT
+from access.rules import can
+from access.selectors import event_for
+from access.services import give_job
 from events.models import Event
 from registrations.models import Registration
 
@@ -15,11 +20,9 @@ from .forms import UndoForm, WalkInForm
 from .models import CheckIn, ScanLog
 
 
-def _door_event(request, slug) -> Event:
-    event = get_object_or_404(Event.objects.exclude(kind=Event.Kind.HACKATHON), slug=slug)
-    if not event.door_open_for(request.user):
-        raise PermissionDenied("You are not on this event's door team.")
-    return event
+def _door_event(request, slug, action="take_attendance") -> Event:
+    """An event with a door, for someone who may do this there. Hackathons have none."""
+    return event_for(request.user, slug, action, kind=Event.Kind.NORMAL)
 
 
 def _gate(request) -> str:
@@ -38,7 +41,7 @@ def door(request, slug):
     return render(
         request,
         "checkin/door.html",
-        {"event": event, "gate": request.session.get("door_gate", ""), "is_coordinator": event.coordinated_by(request.user)},
+        {"event": event, "gate": request.session.get("door_gate", ""), "is_organiser": can(request.user, RUN_EVENT, event)},
     )
 
 
@@ -126,22 +129,24 @@ def counts_for(event: Event) -> dict:
 
 @login_required
 def counts(request, slug):
-    event = get_object_or_404(Event.objects.exclude(kind=Event.Kind.HACKATHON), slug=slug)
-    if not event.coordinated_by(request.user):
-        raise PermissionDenied
+    event = _door_event(request, slug, RUN_EVENT)
     template = "checkin/_counts_panel.html" if request.headers.get("HX-Request") else "checkin/counts.html"
     return render(request, template, {"event": event, "c": counts_for(event)})
 
 
 @login_required
-def join_door_team(request, slug, token):
-    event = get_object_or_404(Event.objects.exclude(kind=Event.Kind.HACKATHON), slug=slug, door_token=token)
-    if event.ends_at < timezone.now():
-        messages.error(request, "This event is over, so its door-team link no longer works.")
+def join(request, slug, token):
+    """The link that organisers share: whoever opens it can volunteer at the event."""
+    event = get_object_or_404(Event, slug=slug, door_token=token, kind=Event.Kind.NORMAL)
+    if event.is_over:
+        messages.error(request, "This event is over, so its link for volunteers no longer works.")
+        return redirect("event_list")
+    if event.jobs.volunteers().filter(person=request.user, is_active=False).exists():
+        messages.error(request, "An organiser has switched you off as a volunteer for this event. Ask them first.")
         return redirect("event_list")
     if request.method == "POST":
-        event.door_team.add(request.user)
-        messages.success(request, f"You're on the door team for {event.title}. Your own name is stamped on every check-in.")
+        give_job(event, request.user, EventJob.Job.VOLUNTEER, by=request.user)
+        messages.success(request, f"You're a volunteer for {event.title}. Your own name is stamped on everyone you check in.")
         return redirect("door", slug=event.slug)
     return render(request, "checkin/join.html", {"event": event})
 
@@ -149,9 +154,7 @@ def join_door_team(request, slug, token):
 @login_required
 def door_list(request, slug):
     """A printable list per gate, for when the network fails."""
-    event = get_object_or_404(Event.objects.exclude(kind=Event.Kind.HACKATHON), slug=slug)
-    if not event.coordinated_by(request.user):
-        raise PermissionDenied
+    event = _door_event(request, slug, RUN_EVENT)
     registrations = (
         event.registrations.filter(status=Registration.Status.CONFIRMED)
         .select_related("person")
