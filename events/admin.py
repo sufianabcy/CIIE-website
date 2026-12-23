@@ -142,11 +142,11 @@ class EventAdmin(admin.ModelAdmin):
     def seats_display(self, obj):
         return f"{obj.seats_taken} / {obj.seats}" if obj.seats is not None else f"{obj.seats_taken} / no limit"
 
-    @admin.display(description="People")
+    @admin.display(description="Who does what")
     def people(self, obj):
         names = {job: ", ".join(row.person.display_name for row in obj.jobs.active().filter(job=job).select_related("person"))
                  for job in (EventJob.Job.ORGANISER, EventJob.Job.VOLUNTEER)}
-        return format_html('Organisers: {}<br>Volunteers: {}<br><a href="{}">Add or change people</a>',
+        return format_html('Organisers: {}<br>Volunteers: {}<br><a href="{}">Change who does what</a>',
                            names[EventJob.Job.ORGANISER] or "nobody yet", names[EventJob.Job.VOLUNTEER] or "nobody yet",
                            reverse("event_people", args=[obj.slug]))
 
@@ -157,7 +157,7 @@ class EventAdmin(admin.ModelAdmin):
         links = [
             ("Event page", reverse("event_detail", args=[obj.slug])),
             *([] if obj.is_hackathon else [("Door", reverse("door", args=[obj.slug])), ("Counts", reverse("door_counts", args=[obj.slug]))]),
-            ("People", reverse("event_people", args=[obj.slug])),
+            ("Who does what", reverse("event_people", args=[obj.slug])),
             ("Report", reverse("event_report", args=[obj.slug])),
         ]
         if obj.is_hackathon:

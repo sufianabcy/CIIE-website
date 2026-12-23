@@ -27,7 +27,7 @@ from .day_views import RandomForm
 from .exports import TEMPLATES, credentials_file, template_file
 from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
 from .models import Assignment, Room, Round, RoundOutcome, Team, TeamMember
-from .selectors import hackathon_for, rounds_to_judge
+from .selectors import hackathon_for, rounds_to_judge, teams_to_mentor
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -110,7 +110,7 @@ def _pending_requests(user, event) -> int:
 UPLOADS = {
     "students": ("Students", "student(s)"),
     "faculty": ("Faculty", "faculty"),
-    "people": ("Organisers and volunteers", "person(s)"),
+    "people": ("Who does what", "person(s)"),
     "allocations": ("Allocations", "allocation(s)"),
     "rooms": ("Rooms", "room(s)"),
     "teams": ("Teams", "team(s)"),
@@ -518,6 +518,21 @@ def mark(request, pk):
             "saved_bands": {c.pk: rubric.band_for(round_.event, scores.get(c.pk), c.max_marks) for c in criteria},
         },
     )
+
+
+# --- Mentors ----------------------------------------------------------------------
+
+
+@never_cache
+@login_required
+def mentor_event(request, slug):
+    """The teams that someone mentors, and when the rounds are. Nothing on this page comes from the marks."""
+    job = get_object_or_404(request.user.jobs.mentors().active().select_related("event"), event__slug=slug)
+    teams = teams_to_mentor(job, "members__registration__person")
+    return render(request, "hackathon/mentor_event.html", {
+        "event": job.event, "rounds": job.event.rounds.all(),
+        "teams": [(team, [member.registration.person for member in team.members.all()]) for team in teams],
+    })
 
 
 # --- Students ---------------------------------------------------------------------

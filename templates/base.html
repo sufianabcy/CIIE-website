@@ -58,7 +58,7 @@
         <li><a href="{% url 'home' %}#how">How it works</a></li>
         <li><a href="{% url 'home' %}#faq">FAQ</a></li>
         {% if user.is_authenticated %}
-          <li><a href="{% url 'my_events' %}" {% if page == 'my_events' or page == 'pass' or page == 'my_hackathon' or page == 'hackathon_judge_event' or page == 'hackathon_mark' or page == 'hackathon_volunteer_today' or page == 'attendance_take' %}aria-current="page"{% endif %}>My events</a></li>
+          <li><a href="{% url 'my_events' %}" {% if page == 'my_events' or page == 'pass' or page == 'my_hackathon' or page == 'hackathon_judge_event' or page == 'hackathon_mark' or page == 'hackathon_volunteer_today' or page == 'hackathon_mentor_event' or page == 'attendance_take' %}aria-current="page"{% endif %}>My events</a></li>
           {% if work.runs_events %}
             <li><a href="{% url 'manage' %}" {% if page == 'manage' or page == 'event_report' or page == 'event_people' or page == 'hackathon_dashboard' %}aria-current="page"{% endif %} data-testid="menu-run-events">Run events</a></li>
           {% endif %}

@@ -2,7 +2,7 @@
 fields. Everything for a hackathon is edited here, not in the Django admin.
 
 Every organiser of the hackathon can open the lists; each change needs the matching switch (access/parts.py). The
-organisers and volunteers themselves are on the event's People page (access/views.py).
+organisers, volunteers and mentors themselves are on the page Who does what (access/views.py).
 """
 
 from django import forms
@@ -281,8 +281,9 @@ class TeamForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.instance.event = event
         self.fields["room"].queryset = Room.objects.filter(event=event)
-        self.fields["mentor"].queryset = Person.objects.filter(jobs__in=event.jobs.judges())
-        self.fields["mentor"].help_text = "They can never be allocated to judge this team."
+        self.fields["mentor"].queryset = Person.objects.filter(pk__in=event.jobs.faculty().values("person")).order_by("full_name")
+        self.fields["mentor"].help_text = ("This gives them the mentor's job, and they can never be allocated to judge this team. "
+                                           "Someone who isn't in the list is added under Who does what first.")
 
     def clean_name(self):
         name = " ".join(self.cleaned_data["name"].split())
@@ -415,6 +416,7 @@ def team_edit(request, slug, pk=None):
         try:
             with transaction.atomic():
                 new.save()
+                services.set_mentor(new, new.mentor, new.mentor_name, by=request.user)
         except IntegrityError:
             form.add_error("name", "Another team already has this name or number.")
             return _form(request, event, "teams", f"Edit {team.name}" if team else "Add a team", [form], back=_url(event, "teams"))
@@ -575,7 +577,7 @@ def faculty(request, slug):
 LOGINS_FOR = {
     "faculty": ("Faculty", "faculty member(s)", "faculty", "hackathon_manage_faculty"),
     "students": ("Students", "student(s)", "student", "hackathon_manage_students"),
-    "people": ("Organisers and volunteers", "organiser(s) and volunteer(s)", "staff", "event_people"),
+    "people": ("Who does what", "organiser(s), volunteer(s) and mentor(s)", "staff", "event_people"),
 }
 
 
@@ -592,7 +594,7 @@ def login_people(user, event, who):
         people = [f.person for f in event.jobs.judges().active().select_related("person")
                   .order_by("person__full_name")]
     elif who == "people":
-        jobs = event.jobs.active().filter(job__in=(EventJob.Job.ORGANISER, EventJob.Job.VOLUNTEER))
+        jobs = event.jobs.active().exclude(job=EventJob.Job.JUDGE)
         people = list(Person.objects.filter(pk__in=jobs.values("person")).order_by("full_name"))
     else:
         people = [r.person for r in _student_regs(event)]

@@ -21,7 +21,7 @@ from . import services
 from .fields import clean_value, ensure_fields
 
 KINDS = {"students": "Students (one row per student)", "teams": "Teams (one row per team, with its members)",
-         "faculty": "Faculty (judges)", "people": "Organisers and volunteers (one row per person, with a Role column)",
+         "faculty": "Faculty (judges)", "people": "Organisers, volunteers and mentors (one row per person, with a Role column)",
          "allocations": "Allocations", "rooms": "Rooms"}
 # Where "+ New field" adds a custom field, by import type.
 NEW_FIELD_FOR = {"students": "student", "faculty": "faculty"}
@@ -89,7 +89,7 @@ def targets(event, kind, user=None) -> list[Target]:
         for key, label in (("name", "Room number (like L502)"), ("capacity", "Max capacity (teams)")):
             out.append(Target(key, label, key == "name", services.ROOM_COLUMNS[key]))
     elif kind == "people":
-        for key, label, required in (("name", "Name", True), ("role", "Role (Organiser or Volunteer)", True),
+        for key, label, required in (("name", "Name", True), ("role", "Role (Organiser, Volunteer or Mentor)", True),
                                      ("employee_id", "Employee ID (makes a Faculty person if new)", False),
                                      ("student_id", "KL ID (makes a Student if new)", False), ("email", "Email", False),
                                      ("phone", "Phone", False), ("rooms", "Rooms, for volunteers (like L502, L503)", False)):

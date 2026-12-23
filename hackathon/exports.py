@@ -290,7 +290,7 @@ TEMPLATES = {
                   "Campus", "Face-based attendance for labs.", "R&D 101", "faculty@kluniversity.in"]),
     "faculty": ("Faculty", ["Name", "Email", "Employee ID", "Department", "Phone"],
                 ["Dr. A. Example", "a.example@kluniversity.in", "KLF1234", "CSE", "9000000000"]),
-    "people": ("Organisers and volunteers", ["Name", "Role", "Employee ID", "KL ID", "Email", "Phone", "Rooms", "Change marks", "Take attendance"],
+    "people": ("Who does what", ["Name", "Role", "Employee ID", "KL ID", "Email", "Phone", "Rooms", "Change marks", "Take attendance"],
                ["A. Volunteer", "Volunteer", "", "2300012345", "2300012345@kluniversity.in", "9000000000", "L502, L503", "", "Yes"]),
     "allocations": ("Allocations", ["Round", "Faculty email", "Team", "Member email or KL ID"],
                     ["Round 1", "a.example@kluniversity.in", "Team Rocket", ""]),

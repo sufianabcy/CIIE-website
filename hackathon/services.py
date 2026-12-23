@@ -212,11 +212,11 @@ def import_faculty(event, upload, by=None, columns=None, only_rows=None) -> Impo
 
 
 def issue_credentials(event, expires_at, which="new", *, by):
-    """Temporary passwords for this event's faculty and, when an admin asks, its organisers and volunteers.
+    """Temporary passwords for this event's judges and mentors and, when an admin asks, its organisers and volunteers.
 
     Returns [(person, jobs, password)]. People whose password only they may change are left out.
     """
-    names = {EventJob.Job.JUDGE: "Faculty"}
+    names = {EventJob.Job.JUDGE: "Faculty", EventJob.Job.MENTOR: "Mentor"}
     if is_admin(by):
         names |= {EventJob.Job.ORGANISER: "Organiser", EventJob.Job.VOLUNTEER: "Volunteer"}
     jobs = list(event.jobs.active().filter(job__in=names).select_related("person"))
@@ -237,14 +237,36 @@ def issue_credentials(event, expires_at, which="new", *, by):
 # --- Students and teams -------------------------------------------------------
 
 
-def _find_faculty(event, text) -> EventJob | None:
-    """This event's faculty member with this email, employee ID, login ID or name."""
+def _find_faculty(jobs, text) -> EventJob | None:
+    """The one of these jobs whose person this text names: their email, employee ID, login ID or name."""
     text = (text or "").strip()
     if not text:
         return None
-    faculty = event.jobs.judges().select_related("person")
+    jobs = jobs.select_related("person")
     person = find_typed(text)
-    return (faculty.filter(person=person).first() if person else None) or faculty.filter(person__full_name__iexact=text).first()
+    return (jobs.filter(person=person).first() if person else None) or jobs.filter(person__full_name__iexact=text).first()
+
+
+@transaction.atomic
+def set_mentor(team, person, name="", *, by=None) -> None:
+    """Who mentors this team from now on: this person, who gets the mentor's job here with it. Without a person, only this
+    name, which may be empty. Whoever mentored the team before keeps the job."""
+    team.mentor, team.mentor_name = person, "" if person else name
+    team.save(update_fields=["mentor", "mentor_name"])
+    if person:
+        give_job(team.event, person, EventJob.Job.MENTOR, by=by)
+
+
+@transaction.atomic
+def claim_teams(job) -> list[Team]:
+    """A new mentor gets the teams that already named them: a list of students can come before the list of mentors, and
+    then a team's mentor is only a name, an email or an employee ID that was in the sheet."""
+    person = job.person
+    called = {_key(text) for text in (person.full_name, person.email, person.contact_email, person.employee_id)} - {""}
+    teams = [team for team in job.event.teams.filter(mentor=None).exclude(mentor_name="") if _key(team.mentor_name) in called]
+    for team in teams:
+        set_mentor(team, person)
+    return teams
 
 
 def get_room(event, name) -> Room | None:
@@ -568,16 +590,13 @@ def import_students(event, upload, by=None, columns=None, only_rows=None, team_m
                     setattr(team, name, values[name])
                     changed.append(name)
             if data.get("mentor"):
-                mentor = _find_faculty(event, data["mentor"])
+                mentor = _find_faculty(event.jobs.faculty(), data["mentor"])
                 if mentor and team.mentor_id != mentor.person_id:
-                    team.mentor = mentor.person
-                    team.mentor_name = ""
-                    changed += ["mentor", "mentor_name"]
-                    if team.assignments.filter(faculty=mentor).exists():
+                    set_mentor(team, mentor.person, by=by)
+                    if team.assignments.filter(faculty__person=mentor.person).exists():
                         report.warnings.append(f"Row {line}: {mentor} now mentors {team.name} but is also allocated to judge it. Remove that allocation.")
                 elif not mentor and team.mentor_name != data["mentor"] and not team.mentor_id:
-                    team.mentor_name = data["mentor"]
-                    changed.append("mentor_name")
+                    set_mentor(team, None, data["mentor"])
             if changed:
                 team.save(update_fields=changed)
             if data.get("room"):
@@ -794,7 +813,7 @@ def import_allocations(event, upload, columns=None, only_rows=None) -> ImportRep
         if not round_:
             report.problems.append(f"Row {line}: no round matches \"{data.get('round', '')}\". Add the rounds first.")
             continue
-        faculty = _find_faculty(event, data.get("faculty"))
+        faculty = _find_faculty(event.jobs.judges(), data.get("faculty"))
         if not faculty:
             report.problems.append(f"Row {line}: no faculty member of this event matches \"{data.get('faculty', '')}\".")
             continue
@@ -1141,13 +1160,10 @@ def import_teams(event, upload, by=None, columns=None, only_rows=None) -> Import
         with transaction.atomic():
             if data.get("room"):
                 team.room = get_room(event, data["room"])
+                team.save()
             if data.get("mentor"):
-                mentor = _find_faculty(event, data["mentor"])
-                if mentor:
-                    team.mentor = mentor.person
-                else:
-                    team.mentor_name = data["mentor"]
-            team.save()
+                mentor = _find_faculty(event.jobs.faculty(), data["mentor"])
+                set_mentor(team, mentor.person if mentor else None, data["mentor"], by=by)
             failed = None
             for n, member in slots:
                 found = person_from_row(member)
@@ -1454,7 +1470,7 @@ def move_one_person_teams(event) -> tuple[int, list]:
     return len(move), kept
 
 
-# --- Volunteers' rooms, and organisers and volunteers from Excel ---------------------------------------
+# --- Volunteers' rooms, and who does what from Excel -----------------------------------------------------
 
 
 class RoomsRefused(Exception):
@@ -1488,7 +1504,7 @@ def rooms_from_text(event, text) -> tuple[list, list[str]]:
 
 
 JOB_COLUMNS = {
-    "name": PERSON_COLUMNS["name"] + ["organiser", "organiser name", "volunteer", "volunteer name"],
+    "name": PERSON_COLUMNS["name"] + ["organiser", "organiser name", "volunteer", "volunteer name", "mentor", "mentor name"],
     "role": ["role", "job", "type", "organiser or volunteer", "as"],
     "employee_id": PERSON_COLUMNS["employee_id"],
     "student_id": PERSON_COLUMNS["student_id"],
@@ -1497,7 +1513,8 @@ JOB_COLUMNS = {
     "rooms": ["rooms", "room", "room numbers", "rooms to look after", "assigned rooms"],
 }
 # The first letters of what a sheet may call each job. Supervisors and coordinators are organisers.
-JOB_WORDS = {"org": EventJob.Job.ORGANISER, "sup": EventJob.Job.ORGANISER, "coo": EventJob.Job.ORGANISER, "vol": EventJob.Job.VOLUNTEER}
+JOB_WORDS = {"org": EventJob.Job.ORGANISER, "sup": EventJob.Job.ORGANISER, "coo": EventJob.Job.ORGANISER,
+             "vol": EventJob.Job.VOLUNTEER, "men": EventJob.Job.MENTOR}
 YES_WORDS, NO_WORDS = {"yes", "y", "true", "1", "on", "allow", "allowed"}, {"no", "n", "false", "0", "off", "deny"}
 
 
@@ -1514,7 +1531,7 @@ def switch_columns() -> dict[str, list[str]]:
 def _switches(data, job) -> tuple[dict[str, bool], list[str]]:
     """The Yes and No columns of this row that mean something for this job, and the cells that say something else."""
     switches, unread = {}, []
-    for name, part in PARTS[job].items():
+    for name, part in PARTS.get(job, {}).items():
         word = _key(data.get(name))
         if word in YES_WORDS | NO_WORDS:
             switches[name] = word in YES_WORDS
@@ -1525,8 +1542,8 @@ def _switches(data, job) -> tuple[dict[str, bool], list[str]]:
 
 @transaction.atomic
 def import_people(event, upload, by=None, columns=None, only_rows=None) -> ImportReport:
-    """Organisers and volunteers, one row per person: Name, Role, an employee ID or a KL ID, and optional Email, Phone and
-    (volunteers) Rooms such as "L502, L503". Switches can be columns too (Yes/No)."""
+    """Who does what, one row per person: Name, Role (organiser, volunteer or mentor), an employee ID or a KL ID, and
+    optional Email, Phone and (volunteers) Rooms such as "L502, L503". Switches can be columns too (Yes/No)."""
     report = ImportReport()
     headers, rows = read_rows(upload)
     columns = columns if columns is not None else match_columns(headers, {**JOB_COLUMNS, **switch_columns()})
@@ -1540,10 +1557,14 @@ def import_people(event, upload, by=None, columns=None, only_rows=None) -> Impor
         data, _ = _row_data(headers, row, columns)
         job = JOB_WORDS.get(_key(data.get("role"))[:3])
         if not job:
-            report.problems.append(f"Row {line}: the role \"{data.get('role') or ''}\" isn't Organiser or Volunteer.")
+            report.problems.append(f"Row {line}: the role \"{data.get('role') or ''}\" isn't Organiser, Volunteer or Mentor.")
             continue
-        if bool(clean_id(data.get("employee_id"))) == bool(clean_id(data.get("student_id"))):
+        employee_id = clean_id(data.get("employee_id"))
+        if bool(employee_id) == bool(clean_id(data.get("student_id"))):
             report.problems.append(f"Row {line}: needs an employee ID or a KL ID, and only one of them.")
+            continue
+        if job in EventJob.FOR_FACULTY and not employee_id:
+            report.problems.append(f"Row {line}: a mentor is a faculty member, so this row needs an employee ID.")
             continue
         rooms, unknown = rooms_from_text(event, data.get("rooms")) if job == EventJob.Job.VOLUNTEER else ([], [])
         if unknown:
@@ -1559,6 +1580,8 @@ def import_people(event, upload, by=None, columns=None, only_rows=None) -> Impor
                 given, created = give_job(event, found.person, job, switches=switches, by=by)
                 if rooms:
                     set_volunteer_rooms(given, rooms)
+                if job == EventJob.Job.MENTOR:
+                    claim_teams(given)
         except RoomsRefused as exc:
             report.problems.append(f"Row {line}: {exc}")
             continue

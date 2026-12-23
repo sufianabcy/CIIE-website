@@ -1,0 +1,2 @@
+{% comment %}Whether a round is on, for people who don't mark in it.{% endcomment %}
+{% if round.state == 'open' %}<span class="tag tag-green">On now</span>{% elif round.state == 'upcoming' %}<span class="tag tag-blue">Upcoming</span>{% elif round.opens_at %}<span class="tag">Done</span>{% endif %}

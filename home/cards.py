@@ -11,11 +11,13 @@ from access.models import EventJob
 from access.selectors import events_where
 from events.models import Event
 from events.selectors import with_counts
-from hackathon.selectors import JudgedRound, open_sessions, rounds_to_judge
+from hackathon.selectors import JudgedRound, open_sessions, rounds_to_judge, teams_to_mentor
 
 EVENTS_SHOWN = 3  # of the ones someone runs; the others are on Run events
 CLASSROOMS_SHOWN = 3  # with an attendance link that works now; when there are more, one card opens the list of them
+TEAMS_NAMED = 3  # when a mentor has more, the card only says how many
 SOON = timedelta(hours=2)
+NO_TEAMS = "The organisers still have to give you teams."
 
 
 @dataclass
@@ -45,6 +47,8 @@ def cards_for(person) -> list[Card]:
             cards += _give_marks(job)
         elif job.job == EventJob.Job.VOLUNTEER:
             cards += _look_after_rooms(job) if job.event.is_hackathon else _tick_names(job)
+        elif job.job == EventJob.Job.MENTOR:
+            cards += _mentor_teams(job)
     return sorted(cards, key=lambda card: (not card.now, card.event.starts_at))
 
 
@@ -55,7 +59,7 @@ def _give_marks(job) -> list[Card]:
     event, rounds = job.event, rounds_to_judge(job)
     card = Card("Give marks", event, "star-four", reverse("hackathon_judge_event", args=[event.slug]), "See my teams", _when(event.starts_at))
     if not rounds:
-        card.note = "The organisers still have to give you teams."
+        card.note = NO_TEAMS
         return [] if event.is_over else [card]
     shown = _round_to_show(rounds)
     card.note = " · ".join([shown.round.name, *shown.rooms])
@@ -104,6 +108,18 @@ def _tick_names(job) -> list[Card]:
     event = with_counts(Event.objects).get(pk=job.event_id)
     return [Card("Tick names", event, "clipboard", reverse("door", args=[event.slug]), "Tick names", _when(event.starts_at), note=event.venue,
                  now=_is_on(event), done=event.checked_in, total=event.registered, counted="are here")]
+
+
+# --- Mentors ----------------------------------------------------------------------------------------
+
+
+def _mentor_teams(job) -> list[Card]:
+    event, teams = job.event, [team.name for team in teams_to_mentor(job)]
+    if event.is_over and not teams:
+        return []
+    note = ", ".join(teams) if len(teams) <= TEAMS_NAMED else f"{len(teams)} teams"
+    return [Card("Mentor my teams", event, "users", reverse("hackathon_mentor_event", args=[event.slug]), "Open my teams",
+                 _when(event.starts_at), note=note or NO_TEAMS, over=event.is_over)]
 
 
 # --- Organisers and admins --------------------------------------------------------------------------

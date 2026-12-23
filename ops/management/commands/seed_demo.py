@@ -160,8 +160,8 @@ class Command(BaseCommand):
         for name, title, description, room, mentor, members in plan:
             team = Team.objects.filter(event=event, name=name).first() or Team.objects.create(event=event, name=name)
             team.project_title, team.project_description = title, description  # rooms come from the room assignment below
-            team.mentor = mentor.person if mentor else None
             team.save()
+            services.set_mentor(team, mentor.person if mentor else None)
             for registration in members:
                 if not TeamMember.objects.filter(registration=registration).exists():
                     TeamMember.objects.create(team=team, registration=registration)

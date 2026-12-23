@@ -3,7 +3,7 @@
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-narrow">
-  <a class="back-link" href="{% url 'event_people' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Organisers and volunteers</a>
+  <a class="back-link" href="{% url 'event_people' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Who does what</a>
   <header class="tool-head tool-head-tight">
     <div>
       <span class="eyebrow">{{ event.title }} · {{ row.get_job_display }}</span>

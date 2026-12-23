@@ -26,6 +26,10 @@ class EventJobQuerySet(models.QuerySet):
     def mentors(self):
         return self.filter(job=EventJob.Job.MENTOR)
 
+    def faculty(self):
+        """The judges and the mentors."""
+        return self.filter(job__in=EventJob.FOR_FACULTY)
+
     def active(self):
         return self.filter(is_active=True)
 
@@ -48,6 +52,8 @@ class EventJob(models.Model):
         VOLUNTEER = "volunteer", "Volunteer"
         JUDGE = "judge", "Judge"
         MENTOR = "mentor", "Mentor"
+
+    FOR_FACULTY = (Job.JUDGE, Job.MENTOR)  # jobs that only faculty members have
 
     event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="jobs")
     person = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="jobs")

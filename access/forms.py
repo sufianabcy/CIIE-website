@@ -1,4 +1,4 @@
-"""Forms of an event's People page."""
+"""Forms of the page Who does what."""
 
 from django import forms
 
@@ -34,6 +34,11 @@ class NewPersonForm(forms.Form):
     def job(self) -> str:
         return self.cleaned_data.get("job") or self.jobs[0]
 
+    def clean(self):
+        if self.job in EventJob.FOR_FACULTY and self.cleaned_data.get("kind") == "student":
+            self.add_error("kind", f"A {self.job} is a faculty member.")
+        return self.cleaned_data
+
     def person(self) -> dict:
         """What people.finder.find_or_create() asks for."""
         data = self.cleaned_data
@@ -56,7 +61,7 @@ class JobForm(forms.Form):
         shown = row.parts if parts is None else parts
         for name, part in self.parts.items():
             self.fields[name] = forms.BooleanField(label=part.label, help_text=part.help, initial=name in shown, required=False)
-        if switches:
+        if self.parts:
             self.fields["is_active"] = forms.BooleanField(
                 label="Active", help_text="Off: they keep the job but can't do anything with it.", initial=row.is_active, required=False)
 

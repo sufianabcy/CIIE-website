@@ -30,7 +30,7 @@ def give_job(event, person, job: str, *, switches=None, extra=None, by=None) -> 
     An organiser or a volunteer who was switched off is switched on again. A judge stays off: they were taken off the
     list on purpose while their marks stayed, and an uploaded list must not bring them back.
     """
-    if job in (Job.JUDGE, Job.MENTOR):
+    if job in EventJob.FOR_FACULTY:
         make_faculty(person)
     row, created = EventJob.objects.get_or_create(
         event=event, person=person, job=job,
@@ -53,5 +53,5 @@ def change_job(row: EventJob, *, switches=None, is_active=None) -> EventJob:
 
 
 def remove_job(row: EventJob) -> None:
-    """Take the job away. What they did with it (marks, attendance) must be moved or cleared first, where there is any."""
+    """Take the job away. What they do with it (marks, attendance, the teams they mentor) must be moved or cleared first."""
     row.delete()

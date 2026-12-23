@@ -79,7 +79,7 @@
           {% if event.is_hackathon %}<a href="{% url 'hackathon_dashboard' event.slug %}">{% include "ui/icon.html" with name="gavel" %}Hackathon</a>
           {% else %}{% if can.take_attendance %}<a href="{% url 'door' event.slug %}">{% include "ui/icon.html" with name="scan" %}Door</a>{% endif %}
           <a href="{% url 'door_counts' event.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>{% endif %}
-          <a href="{% url 'event_people' event.slug %}">{% include "ui/icon.html" with name="users" %}People</a>
+          <a href="{% url 'event_people' event.slug %}">{% include "ui/icon.html" with name="users" %}Who does what</a>
           {% if can.edit_event %}<a href="{% url 'event_report' event.slug %}">{% include "ui/icon.html" with name="clipboard" %}Report</a>
           <a href="{% url 'admin:events_event_change' event.pk %}">{% include "ui/icon.html" with name="gear" %}Edit</a>{% endif %}
         </div>

@@ -96,7 +96,7 @@ def _context(person, password, expires_at, event, role):
 def send_login_details(person: Person, *, event=None, role="student") -> bool:
     """Give this person a new temporary password and email it with their login. False if not sent.
 
-    role: "student", "faculty" (judges) or "staff" (organisers and volunteers), for the line on what they find inside.
+    role: "student", "faculty" (judges) or "staff" (organisers, volunteers and mentors), for the line on what they find inside.
     Not sent when they have no email or were sent one moments ago (a double-click).
     """
     with transaction.atomic():

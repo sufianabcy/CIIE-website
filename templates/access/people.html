@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load hackathon_nav %}
-{% block title %}Organisers and volunteers · {{ event.title }}{% endblock %}
+{% block title %}Who does what · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-mid">
@@ -8,8 +8,8 @@
 <header class="tool-head">
   <div>
     <span class="eyebrow">{{ event.title }}</span>
-    <h1 class="heading-3">Organisers and volunteers</h1>
-    <p>Organisers run the event. Volunteers mark who came{% if event.is_hackathon %}, and never see marks. The judges are on the Faculty page{% endif %}.</p>
+    <h1 class="heading-3">Who does what</h1>
+    <p>Organisers run the event. Volunteers mark who came{% if event.is_hackathon %} and never see marks. Mentors help their teams and never judge them. The judges are on the <a href="{% url 'hackathon_manage_faculty' event.slug %}">Faculty</a> page{% endif %}.</p>
   </div>
   {% if can.is_admin and event.is_hackathon %}
   <div class="tool-actions">
@@ -61,20 +61,22 @@
 {% for job, rows, may_give, may_change in lists %}
 <section class="mb-5" aria-labelledby="{{ job.value }}s">
   <h2 class="heading-5 mb-3" id="{{ job.value }}s">{{ job.label }}s ({{ rows|length }})</h2>
+  {% if job.value == "mentor" and can.edit_teams %}<p class="text-secondary">Which teams someone mentors is chosen on each team's own page, under <a href="{% url 'hackathon_manage_teams' event.slug %}">Teams</a>.</p>{% endif %}
   {% if rows %}
   <ul class="reg-list">
-    {% for row, login in rows %}{% with person=row.person %}
+    {% for row in rows %}{% with person=row.person %}
     <li class="reg-row" data-testid="{{ job.value }}">
       <div class="person">
         {% include "access/_person.html" with off=row.is_active|yesno:",1" %}
-        {% if job.value == "volunteer" and event.is_hackathon %}<div class="caption-2">{% for room in row.rooms.all %}{% if forloop.first %}Rooms: {% endif %}{{ room.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-danger">No rooms yet</span>{% endfor %}</div>{% endif %}
-        {% if job.value == "organiser" or event.is_hackathon %}{% with can_do=row.labels %}<details class="caption-2 text-secondary"><summary>{% if can_do %}Can do {{ can_do|length }} thing{{ can_do|length|pluralize }}{% if job.value == "organiser" and event.is_hackathon %}, {% if "see_marks" in row.parts %}<strong>sees the marks</strong>{% else %}doesn't see marks{% endif %}{% endif %}{% else %}Can only look{% endif %}</summary>{{ can_do|join:" · " }}</details>{% endwith %}{% endif %}
-        {% if login %}<div class="caption-2 text-secondary">Login details: {{ login.label }}</div>{% endif %}
+        {% if job.value == "mentor" %}<div class="caption-2">{% for team in row.teams %}{% if forloop.first %}Teams: {% endif %}{{ team.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-danger">No teams yet</span>{% endfor %}</div>
+        {% elif job.value == "volunteer" and event.is_hackathon %}<div class="caption-2">{% for room in row.rooms.all %}{% if forloop.first %}Rooms: {% endif %}{{ room.name }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-danger">No rooms yet</span>{% endfor %}</div>{% endif %}
+        {% if job.value == "organiser" or job.value == "volunteer" and event.is_hackathon %}{% with can_do=row.labels %}<details class="caption-2 text-secondary"><summary>{% if can_do %}Can do {{ can_do|length }} thing{{ can_do|length|pluralize }}{% if job.value == "organiser" and event.is_hackathon %}, {% if "see_marks" in row.parts %}<strong>sees the marks</strong>{% else %}doesn't see marks{% endif %}{% endif %}{% else %}Can only look{% endif %}</summary>{{ can_do|join:" · " }}</details>{% endwith %}{% endif %}
+        {% if row.login %}<div class="caption-2 text-secondary">Login details: {{ row.login.label }}</div>{% endif %}
       </div>
       {% if may_give %}
       <div class="person-actions">
-        {% if login and person.email and person.pk != user.pk %}
-        <form method="post" action="{% url 'hackathon_login_details' event.slug 'people' %}"{% if login.done %} onsubmit="return confirm('{{ person.display_name|escapejs }} already has login details. Email a new temporary password? The one they have now stops working.');"{% endif %}>{% csrf_token %}<input type="hidden" name="person" value="{{ person.pk }}"><button class="btn btn-quiet btn-sm" type="submit">{% include "ui/icon.html" with name="mail" %}{% if login.done or login.times_sent %}Email again{% else %}Email login{% endif %}</button></form>
+        {% if row.login and person.email and person.pk != user.pk %}
+        <form method="post" action="{% url 'hackathon_login_details' event.slug 'people' %}"{% if row.login.done %} onsubmit="return confirm('{{ person.display_name|escapejs }} already has login details. Email a new temporary password? The one they have now stops working.');"{% endif %}>{% csrf_token %}<input type="hidden" name="person" value="{{ person.pk }}"><button class="btn btn-quiet btn-sm" type="submit">{% include "ui/icon.html" with name="mail" %}{% if row.login.done or row.login.times_sent %}Email again{% else %}Email login{% endif %}</button></form>
         {% endif %}
         {% if may_change %}<a class="btn btn-quiet btn-sm" href="{% url 'event_job' event.slug row.pk %}">{% if can.is_admin %}Change{% else %}Rooms{% endif %}</a>{% endif %}
         <form method="post" action="{% url 'event_job_remove' event.slug row.pk %}" onsubmit="return confirm('Remove {{ person.display_name|escapejs }} as {{ job.label|lower }}?');">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Remove</button></form>

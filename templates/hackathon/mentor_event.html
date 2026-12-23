@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Teams you mentor · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>
+  <header class="tool-head">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">Teams you mentor</h1>
+      <p>Who is in each team, where they sit and when the rounds are. You never judge these teams, and their marks aren't shown here.</p>
+    </div>
+  </header>
+
+  {% if teams %}
+  <div class="row g-4 mb-5">
+    {% for team, members in teams %}
+    <div class="col-lg-6">
+      <section class="panel h-100" data-testid="mentored-team">
+        <h2 class="panel-title">{% include "ui/icon.html" with name="users" %}{% if team.number and not team.has_number_name %}{{ team.number }}. {% endif %}{{ team.name }}</h2>
+        {% include "hackathon/_team_details.html" %}
+      </section>
+    </div>
+    {% endfor %}
+  </div>
+  <h2 class="heading-5 mb-3">Rounds</h2>
+  <ul class="reg-list">
+    {% for round in rounds %}
+    <li class="reg-row">
+      <div><span class="r-title">{{ round.name }}</span><div class="meta"><span>{% include "hackathon/_round_time.html" %}</span></div></div>
+      {% include "hackathon/_round_state.html" %}
+    </li>
+    {% empty %}
+    <li class="text-secondary">The organisers haven't set the rounds yet.</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
+    <h2 class="heading-5">No teams yet</h2>
+    <p>The organisers still have to give you teams. They show up here as soon as that is done.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

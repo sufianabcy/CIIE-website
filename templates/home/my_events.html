@@ -82,7 +82,7 @@
   <div class="empty-state mb-5">
     <div class="empty-icon">{% include "ui/icon.html" with name="calendar" %}</div>
     <h2>No events yet</h2>
-    <p>{% if user.is_faculty %}When the organisers make you a judge at an event, or you register for one, it shows up here.{% else %}When you register for an event, or the organisers add you to one, it shows up here.{% endif %}</p>
+    <p>{% if user.is_faculty %}When the organisers make you a judge or a mentor at an event, or you register for one, it shows up here.{% else %}When you register for an event, or the organisers add you to one, it shows up here.{% endif %}</p>
     <a class="btn btn-primary btn-arrow" href="{% url 'event_list' %}">Find an event {% include "ui/icon.html" with name="arrow-right" %}</a>
     {% if not user.is_faculty %}<p class="caption-2 mt-3 mb-0">Faculty member? <a href="{% url 'faculty_register' %}">Register as faculty</a></p>{% endif %}
   </div>

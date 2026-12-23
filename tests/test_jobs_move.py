@@ -151,6 +151,19 @@ def test_volunteers_keep_their_rooms_and_the_door_team_its_door(old):
     assert may_do(dana, hack) == set()  # hackathons have no door
 
 
+def test_whoever_mentors_a_team_has_the_mentors_job(old):
+    hack, was_a_hackathon = old.hackathon(), old.event("Workshop")
+    asha, bala = old.person("Dr. Asha", kind="faculty"), old.person("Dr. Bala", kind="faculty")
+    old.table("hackathon.EventFaculty").create(event=hack, person=asha)
+    for event, name, mentor in ((hack, "Alpha", asha), (hack, "Beta", asha), (hack, "Gamma", None), (was_a_hackathon, "Delta", bala)):
+        old.table("hackathon.Team").create(event=event, name=name, mentor=mentor, mentor_name="" if mentor else "Prof. Outside")
+
+    old.move()
+
+    assert set(EventJob.objects.values_list("event_id", "person_id", "job", "is_active")) == {
+        (hack.pk, asha.pk, "judge", True), (hack.pk, asha.pk, "mentor", True), (was_a_hackathon.pk, bala.pk, "mentor", False)}
+
+
 def test_only_admins_stay_staff_and_everyone_in_the_faculty_group_is_faculty(old):
     groups = {name: Group.objects.get_or_create(name=name)[0].pk for name in ("Admin", "Coordinator", "Faculty")}
     root, admin, coordinator = old.person(is_staff=True, is_superuser=True), old.person(is_staff=True), old.person(is_staff=True)

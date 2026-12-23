@@ -26,7 +26,7 @@
     <div class="mb-3"><label class="form-label" for="{{ form.names.id_for_label }}">{{ form.names.label }}</label>{{ form.names }}<div class="form-text">{{ form.names.help_text }}</div>{% for e in form.names.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
     <fieldset class="mb-3"><legend class="form-label">{{ form.rooms.label }}</legend>
       <div class="d-flex flex-wrap gap-3">{% for cb in form.rooms %}<label class="mark-check">{{ cb.tag }}<span>{{ cb.choice_label }}</span></label>{% empty %}<span class="text-secondary">No classrooms yet.</span>{% endfor %}</div>
-      <div class="form-text">{{ form.rooms.help_text }} You can change them later on the Organisers &amp; volunteers page.</div></fieldset>
+      <div class="form-text">{{ form.rooms.help_text }} You can change them later under Who does what.</div></fieldset>
     <div class="mb-3"><label class="form-label" for="{{ form.days.id_for_label }}">{{ form.days.label }}</label>{{ form.days }}</div>
     <button class="btn btn-primary" type="submit">Make the accounts</button>
   </form>

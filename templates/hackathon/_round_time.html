@@ -1,0 +1,2 @@
+{% comment %}When a round is, with the day it ends on when that is another day.{% endcomment %}
+{% include "ui/icon.html" with name="clock" %}{% if round.opens_at %}{{ round.opens_at|date:"D j M, g:i A" }}{% if round.closes_at %} – {% if round.opens_at|date:"Ymd" != round.closes_at|date:"Ymd" %}{{ round.closes_at|date:"D j M, " }}{% endif %}{{ round.closes_at|date:"g:i A" }}{% endif %}{% else %}Time to be announced{% endif %}

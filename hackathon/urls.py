@@ -62,6 +62,7 @@ urlpatterns = [
     path("manage/<slug:slug>/hackathon/attendance/<int:pk>/undo/", day_views.attendance_undo, name="hackathon_attendance_undo"),
     path("manage/<slug:slug>/hackathon/attendance/excel/", day_views.attendance_export, name="hackathon_attendance_export"),
     path("volunteer/<slug:slug>/", day_views.volunteer_today, name="hackathon_volunteer_today"),
+    path("mentor/<slug:slug>/", views.mentor_event, name="hackathon_mentor_event"),
     path("manage/<slug:slug>/invites/", views.invites, name="hackathon_invites"),
     path("manage/<slug:slug>/hackathon/rubric/", manage_views.rubric_settings, name="hackathon_rubric_settings"),
     path("manage/<slug:slug>/hackathon/attendance/", attendance.sessions_page, name="hackathon_manage_attendance"),

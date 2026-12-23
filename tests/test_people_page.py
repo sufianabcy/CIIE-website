@@ -1,5 +1,5 @@
-"""An event's People page: who organises it and who volunteers, the same page for every kind of event. All names, IDs and
-emails here are made up."""
+"""Who does what at an event: the page that gives people their jobs, the same for every kind of event. Mentors have their
+own tests. All names, IDs and emails here are made up."""
 
 import re
 from datetime import timedelta
@@ -67,7 +67,7 @@ def hack(make_event, make_person):
 
 
 class Page:
-    """The People page of an event, as the person who is signed in uses it."""
+    """The page Who does what of an event, as the person who is signed in uses it."""
 
     def __init__(self, client, event):
         self.client, self.event = client, event
@@ -120,7 +120,7 @@ def test_it_lists_who_organises_and_who_volunteers(client, page, hack, admin_use
     assert ">Off</span>" in away and "No rooms yet" in away
     assert "Dr. Judge 1" not in html  # judges are on the Faculty page
     overview = client.get(reverse("hackathon_dashboard", args=[event.slug])).content.decode()
-    assert f'href="{page(event).url()}">Organisers &amp; volunteers</a>' in overview
+    assert f'href="{page(event).url()}">Who does what</a>' in overview
     for old in ("helpers/", "supervisors/", "volunteers/add/"):
         assert client.get(f"/manage/{event.slug}/hackathon/{old}")["Location"] == page(event).url()
 
@@ -406,7 +406,7 @@ def test_organisers_and_volunteers_from_excel(client, hack, admin_user, make_per
     known = make_person(email="2300000601@kluniversity.in", full_name="Known Student", student_id="2300000601")
     client.force_login(admin_user)
     start = client.get(reverse("hackathon_import_start", args=[event.slug]) + "?kind=people").content.decode()
-    assert "Organisers and volunteers" in start
+    assert "Organisers, volunteers and mentors" in start
     response = client.post(reverse("hackathon_upload", args=[event.slug, "people"]), {"file": xlsx([
         ["Name", "Role", "Employee ID", "KL ID", "Email", "Rooms", "Change marks"],
         ["Dr. New Org", "Supervisor", "EMP401", "", "neworg@example.com", "", "Yes"],  # what older sheets call an organiser
@@ -417,7 +417,7 @@ def test_organisers_and_volunteers_from_excel(client, hack, admin_user, make_per
         ["Both Ids", "Organiser", "EMP403", "2300000603", "", "", ""],
     ])})
     check = client.post(response["Location"], {"action": "check"}).content.decode()
-    assert "Row 4: no room Z999 in this hackathon." in check and "Row 5: the role &quot;Judge&quot; isn&#x27;t Organiser or Volunteer." in check
+    assert "Row 4: no room Z999 in this hackathon." in check and "Row 5: the role &quot;Judge&quot; isn&#x27;t Organiser, Volunteer or Mentor." in check
     for line in (6, 7):
         assert f"Row {line}: needs an employee ID or a KL ID, and only one of them." in check
     assert not event.jobs.organisers().exists()

@@ -543,7 +543,7 @@ def test_seed_demo_builds_the_demo_hackathon_and_can_run_twice(db):
     event = Event.objects.get(slug="demo-hackathon")
     assert event.is_hackathon
     assert (event.rooms.count(), event.teams.count(), event.rounds.count(), event.jobs.judges().count(), event.jobs.organisers().count(),
-            event.jobs.volunteers().count()) == (3, 9, 2, 4, 2, 1)
+            event.jobs.volunteers().count(), event.jobs.mentors().count()) == (3, 9, 2, 4, 2, 1, 1)
     for room in event.rooms.all():
         assert room.capacity and room.teams.count() <= room.capacity
     assert not Assignment.objects.filter(team__name="Team Pulse", faculty__person__employee_id="KLF102").exists()

@@ -1,4 +1,4 @@
-"""An event's People page, the same for every kind of event: who organises it, who volunteers, and what each may do."""
+"""Who does what at an event: one page, the same for every kind of event, to see it and to give people their jobs."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -7,11 +7,12 @@ from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils.text import capfirst
+from django.utils.text import capfirst, get_text_list
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from hackathon.services import RoomsRefused, set_volunteer_rooms
+from hackathon.selectors import mentored_teams, teams_to_mentor
+from hackathon.services import RoomsRefused, claim_teams, set_volunteer_rooms
 from people.finder import find_or_create, search
 from people.logins import login_states
 from people.models import Person
@@ -24,11 +25,19 @@ from .selectors import event_for
 from .services import change_job, give_job, remove_job
 
 Job = EventJob.Job
-GIVEN_HERE = (Job.ORGANISER, Job.VOLUNTEER)
 
 
-def _jobs_they_give(rights) -> list:
-    return [job for job in GIVEN_HERE if rights.can_give(job)]
+def _jobs_listed(event) -> list:
+    """The jobs on this event's page. Teams have mentors at a hackathon; the judges have a page of their own there."""
+    return [Job.ORGANISER, Job.VOLUNTEER] + ([Job.MENTOR] if event.is_hackathon else [])
+
+
+def _jobs_they_give(rights, event) -> list:
+    return [job for job in _jobs_listed(event) if rights.can_give(job)]
+
+
+def _may_have(person, job) -> bool:
+    return person.is_faculty or job not in EventJob.FOR_FACULTY
 
 
 @never_cache
@@ -36,16 +45,17 @@ def _jobs_they_give(rights) -> list:
 def people(request, slug):
     event = event_for(request.user, slug)
     rights = Rights(request.user, event)
-    gives = _jobs_they_give(rights)
-    rows = list(event.jobs.filter(job__in=GIVEN_HERE).select_related("person").prefetch_related("rooms"))
+    gives = _jobs_they_give(rights, event)
+    rows = list(event.jobs.filter(job__in=_jobs_listed(event)).select_related("person").prefetch_related("rooms"))
     query = " ".join(request.GET.get("q", "").split())
     here = {(row.person_id, row.job) for row in rows}
-    found = [(person, [(job, (person.pk, job) in here) for job in gives]) for person in search(query)] if gives else []
+    found = [(person, [(job, (person.pk, job) in here) for job in gives if _may_have(person, job)]) for person in search(query)] if gives else []
     # At a hackathon an admin can email people a temporary password, and sees who has one.
     logins = login_states(row.person for row in rows) if rights.is_admin and event.is_hackathon else {}
-    lists = [(job, [(row, logins.get(row.person_id)) for row in rows if row.job == job], job in gives,
-              rights.is_admin or (job == Job.VOLUNTEER and event.is_hackathon))  # what JobForm has something for
-             for job in GIVEN_HERE]
+    mentored = mentored_teams(event) if event.is_hackathon else {}
+    for row in rows:
+        row.login, row.teams = logins.get(row.person_id), mentored.get(row.person_id, [])
+    lists = [(job, [row for row in rows if row.job == job], job in gives, _can_be_changed(job, rights, event)) for job in _jobs_listed(event)]
     return render(request, "access/people.html", {
         "event": event, "can": rights, "lists": lists, "gives": gives, "query": query, "found": found,
         "join_url": request.build_absolute_uri(reverse("door_join", args=[slug, event.door_token]))
@@ -53,11 +63,26 @@ def people(request, slug):
     })
 
 
+def _can_be_changed(job, rights, event) -> bool:
+    """Whether the page of someone with this job (see job() and JobForm) has anything for this person to change."""
+    return job != Job.MENTOR and (rights.is_admin or (job == Job.VOLUNTEER and event.is_hackathon))
+
+
+def _the_job(row) -> str:
+    return f"{'an' if row.job == Job.ORGANISER else 'a'} {row.get_job_display().lower()}"
+
+
+def _names(teams) -> str:
+    return get_text_list([team.name for team in teams], "and")
+
+
 def _after_giving(request, row, new):
     """Where to go when someone has a job: on to their rooms or switches, where there is something to choose."""
-    messages.success(request, f"{row.person.display_name} {'is now' if new else 'already was'} {'an' if row.job == Job.ORGANISER else 'a'} "
-                              f"{row.get_job_display().lower()} here.")
-    if row.job == Job.ORGANISER or row.event.is_hackathon:
+    messages.success(request, f"{row.person.display_name} {'is now' if new else 'already was'} {_the_job(row)} here.")
+    if row.job == Job.MENTOR:
+        if teams := claim_teams(row):
+            messages.info(request, f"The teams that already named them are theirs now: {_names(teams)}.")
+    elif row.job == Job.ORGANISER or row.event.is_hackathon:
         return redirect("event_job", row.event.slug, row.pk)
     return redirect("event_people", row.event.slug)
 
@@ -67,10 +92,13 @@ def _after_giving(request, row, new):
 def give(request, slug):
     """Someone found by the search gets a job, on the account they have."""
     event = event_for(request.user, slug)
-    if request.POST.get("job") not in _jobs_they_give(Rights(request.user, event)):
+    given = request.POST.get("job")
+    if given not in _jobs_they_give(Rights(request.user, event), event):
         raise PermissionDenied
     person = get_object_or_404(Person, pk=request.POST.get("person"), is_active=True)
-    return _after_giving(request, *give_job(event, person, request.POST["job"], by=request.user))
+    if not _may_have(person, given):
+        raise PermissionDenied
+    return _after_giving(request, *give_job(event, person, given, by=request.user))
 
 
 @never_cache
@@ -78,12 +106,13 @@ def give(request, slug):
 def add(request, slug):
     """Someone who isn't on the portal yet gets an account and a job. When they are here after all, their account gets it."""
     event = event_for(request.user, slug)
-    gives = _jobs_they_give(Rights(request.user, event))
+    gives = _jobs_they_give(Rights(request.user, event), event)
     if not gives:
         raise PermissionDenied
     searched = request.GET.get("q", "")
     box = "email" if "@" in searched else "id_number" if any(c.isdigit() for c in searched) else "name"
-    form = NewPersonForm(request.POST or None, jobs=gives, initial={box: searched, "job": Job.VOLUNTEER})
+    form = NewPersonForm(request.POST or None, jobs=gives, initial={box: searched, "job": Job.VOLUNTEER,
+                                                                    "kind": "faculty" if gives == [Job.MENTOR] else "student"})
     if request.method == "POST" and form.is_valid():
         found = find_or_create(**form.person())
         if not found.problem:
@@ -96,7 +125,7 @@ def _job_here(request, slug, pk):
     """(their row, my rights) for a job at this event that I may change."""
     event = event_for(request.user, slug)
     rights = Rights(request.user, event)
-    row = get_object_or_404(event.jobs.filter(job__in=GIVEN_HERE).select_related("person"), pk=pk)
+    row = get_object_or_404(event.jobs.filter(job__in=_jobs_listed(event)).select_related("person"), pk=pk)
     if not rights.can_give(row.job):
         raise PermissionDenied
     return row, rights
@@ -134,7 +163,10 @@ def job(request, slug, pk):
 @require_POST
 def remove(request, slug, pk):
     row, _ = _job_here(request, slug, pk)
-    remove_job(row)
-    messages.success(request, f"{row.person.display_name} is no longer {'an' if row.job == Job.ORGANISER else 'a'} "
-                              f"{row.get_job_display().lower()} here.")
+    teams = teams_to_mentor(row) if row.job == Job.MENTOR else []
+    if teams:
+        messages.error(request, f"{row.person.display_name} still mentors {_names(teams)}. Choose another mentor on each team's page first.")
+    else:
+        remove_job(row)
+        messages.success(request, f"{row.person.display_name} is no longer {_the_job(row)} here.")
     return redirect("event_people", slug)

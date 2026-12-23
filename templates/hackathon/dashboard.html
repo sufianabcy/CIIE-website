@@ -100,9 +100,9 @@
   {% if is_admin %}
   <form method="post" action="{% url 'hackathon_upload' event.slug 'people' %}" enctype="multipart/form-data" class="file-row mb-2">{% csrf_token %}
     {{ upload_form.file }}
-    <button class="btn btn-quiet" type="submit">Upload organisers and volunteers Excel</button>
+    <button class="btn btn-quiet" type="submit">Upload organisers, volunteers and mentors Excel</button>
   </form>
-  <p class="caption-2 text-secondary">One row per person: <strong>Name</strong>, <strong>Role</strong> (Organiser or Volunteer), an <strong>Employee ID</strong> or a <strong>KL ID</strong>, and optional Email, Phone and, for volunteers, <strong>Rooms</strong> (like L502, L503). Yes/No columns named after a switch (for example <strong>Change marks</strong>) set it. People already on the portal get the job on their own account. <a href="{% url 'hackathon_template' event.slug 'people' %}">Sample file</a>. To add one by hand, or change what one can do, use <a href="{% url 'event_people' event.slug %}">Organisers &amp; volunteers</a>.</p>
+  <p class="caption-2 text-secondary">One row per person: <strong>Name</strong>, <strong>Role</strong> (Organiser, Volunteer or Mentor), an <strong>Employee ID</strong> or a <strong>KL ID</strong>, and optional Email, Phone and, for volunteers, <strong>Rooms</strong> (like L502, L503). Yes/No columns named after a switch (for example <strong>Change marks</strong>) set it. People already on the portal get the job on their own account. <a href="{% url 'hackathon_template' event.slug 'people' %}">Sample file</a>. To add one by hand, or change what one can do, use <a href="{% url 'event_people' event.slug %}">Who does what</a>.</p>
   {% endif %}
   {% if faculty or organisers %}
   <div class="table-responsive"><table class="table table-sm align-middle mb-0">

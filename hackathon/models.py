@@ -1,6 +1,6 @@
 """Hackathons: rooms, teams, rounds, rubrics, allocations and marks.
 
-Who organises, helps and judges is in access.EventJob; "faculty" here is the job row of a judge. Students are
+Who organises, helps, judges and mentors is in access.EventJob; "faculty" here is the job row of a judge. Students are
 registrations, grouped into teams; a student who isn't in a team yet is listed under "Not in a team" (never put in a
 made-up team).
 """
@@ -314,7 +314,7 @@ def volunteer_conflict(person_id, team) -> str:
         return ""
     if team.room.volunteers.active().filter(person=person_id).exists():
         return (f"They volunteer in {team.room.name}, where they take attendance for {team.name}, "
-                "so they can't judge it. Change their rooms on the Organisers & volunteers tab first.")
+                "so they can't judge it. Change their rooms under Who does what first.")
     return ""
 
 

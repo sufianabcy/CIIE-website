@@ -1,4 +1,5 @@
-"""Looking things up at a hackathon: which one a page is about, whose rooms and classrooms, and what a judge has to mark."""
+"""Looking things up at a hackathon: which one a page is about, whose rooms and classrooms, what a judge has to mark and
+which teams a mentor has."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -12,7 +13,7 @@ from access.selectors import event_for
 from events.models import Event
 
 from . import rubric
-from .models import Assignment, AttendanceSession, Round
+from .models import Assignment, AttendanceSession, Round, Team, team_number_order
 
 
 def hackathon_for(request, slug, action=RUN_EVENT) -> Event:
@@ -92,3 +93,20 @@ def rounds_to_judge(job: EventJob, *also) -> list[JudgedRound]:
         if teams:
             out.append(JudgedRound(round_, teams))
     return out
+
+
+# --- Mentors ----------------------------------------------------------------------------------------
+
+
+def mentored_teams(event) -> dict[int, list[Team]]:
+    """{person: the teams they mentor}, for the mentors of this hackathon who have an account."""
+    teams = defaultdict(list)
+    for team in sorted(event.teams.exclude(mentor=None), key=team_number_order):
+        teams[team.mentor_id].append(team)
+    return dict(teams)
+
+
+def teams_to_mentor(job: EventJob, *also) -> list[Team]:
+    """The teams of this mentor. also: what else to fetch with each team."""
+    teams = job.event.teams.filter(mentor=job.person_id).select_related("room").prefetch_related(*also)
+    return sorted(teams, key=team_number_order)
