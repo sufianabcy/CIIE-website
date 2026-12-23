@@ -18,7 +18,8 @@ from django.db.models import Count, F, Q
 from django.utils import timezone
 from openpyxl import load_workbook
 
-from people.models import Person, is_kl_email, normalise_email
+from people.finder import Found, clean_id, find, find_or_create, find_typed
+from people.models import Person, normalise_email
 from people.staff import issue_temp_password
 from registrations.models import Registration
 from registrations.services import RegistrationError, register
@@ -150,112 +151,17 @@ class ImportReport:
 # --- People -------------------------------------------------------------------
 
 
-def kl_email_for(student_id) -> str:
-    """A KL ID's university email (the sign-in address), e.g. 2300012345 -> 2300012345@kluniversity.in."""
-    return normalise_email(settings.KL_STUDENT_EMAIL_FORMAT.format(id=(student_id or "").strip())) or ""
+def person_from_row(data, id_first=False) -> Found:
+    """The person in an import row, found or added. Blanks are filled in; nothing they already have is overwritten.
 
-
-def _find_by_student_id(student_id):
-    """The student with this KL ID (ignoring case), or the account with its KL email."""
-    if not student_id:
-        return None
-    person = Person.objects.filter(student_id__iexact=student_id).first()
-    if person is None:
-        kl = kl_email_for(student_id)
-        person = Person.objects.filter(Q(email__iexact=kl) | Q(kl_email__iexact=kl)).first() if kl else None
-    return person
-
-
-def _find_person(email="", student_id="", employee_id="", login_id="", id_first=False):
-    """(person or None, problem or "") by email, KL ID (and its KL email), then employee ID; flags rows that point at two people.
-
-    id_first (student imports): the KL ID is the key. A student found by it is that student, whatever the email says.
+    id_first: the KL ID is the key (student imports).
     """
-    if id_first and student_id:
-        person = _find_by_student_id(student_id)
-        if person is not None:
-            return person, ""
-        if email:
-            other = Person.objects.filter(Q(email__iexact=email) | Q(kl_email__iexact=email) | Q(contact_email__iexact=email)).first()
-            if other and other.student_id and other.student_id.lower() != student_id.lower():
-                return None, f"the email {email} belongs to {other.display_name}, whose KL ID is {other.student_id}"
-            return other, ""
-        return None, ""
-    found = []
-    if email:
-        found.append(Person.objects.filter(Q(email__iexact=email) | Q(kl_email__iexact=email) | Q(contact_email__iexact=email)).first())
-    if student_id:
-        found.append(Person.objects.filter(student_id__iexact=student_id).first())
-        kl = kl_email_for(student_id)
-        if kl and kl != email:
-            found.append(Person.objects.filter(Q(email__iexact=kl) | Q(kl_email__iexact=kl)).first())
-    if employee_id:
-        found.append(Person.objects.filter(employee_id__iexact=employee_id).first())
-    if login_id:
-        found.append(Person.objects.filter(login_id__iexact=login_id).first())
-    people = {p.pk: p for p in found if p}
-    if len(people) > 1:
-        names = " and ".join(p.display_name for p in people.values())
-        return None, f"the email and IDs belong to different people ({names})"
-    return (next(iter(people.values())) if people else None), ""
-
-
-def _upsert_person(data, id_first=False) -> tuple[Person | None, bool, str]:
-    """Find or create the person in an import row. Fills blanks only; never overwrites what someone typed.
-
-    id_first: the KL ID is the key (student imports); an email that already belongs to someone else is not used.
-    """
-    email = normalise_email(data.get("email")) or ""
-    student_id = clean_student_id(data.get("student_id"))
-    employee_id = (data.get("employee_id") or "").strip()
-    if not (email or student_id or employee_id):
-        return None, False, "needs an email, KL ID or employee ID"
-    person, problem = _find_person(email, student_id, employee_id, id_first=id_first)
-    if problem:
-        return None, False, problem
-    if id_first and email:
-        owner = Person.objects.filter(Q(email__iexact=email) | Q(kl_email__iexact=email)).first()
-        if owner is not None and (person is None or owner.pk != person.pk):
-            email = ""  # someone else signs in with it: keep the student matched by KL ID, without that address
-    values = {
-        "full_name": " ".join((data.get("name") or "").split()),
-        "phone": data.get("phone") or "",
-        "branch": data.get("branch") or "",
-        "year_of_study": data.get("year") or "",
-        "institution": data.get("institution") or "",
-        "student_id": student_id,
-        "employee_id": employee_id,
-        "designation": " ".join((data.get("designation") or "").split()),
-    }
-    if values["phone"]:
-        values["phone"] = re.sub(r"\D", "", values["phone"]) or values["phone"]  # digits only
-    created = person is None
-    if created:
-        if not values["full_name"]:
-            return None, False, "no name"
-        if student_id and not employee_id:
-            # Students sign in with their KL email, made from the ID; another address is kept as a contact email.
-            kl = kl_email_for(student_id)
-            person = Person(email=kl, kl_email=kl, kind=Person.Kind.STUDENT, source=Person.Source.IMPORT,
-                            profile_completed_at=timezone.now(), contact_email=email if email and email != kl else "")
-        else:
-            person = Person(email=email or None, source=Person.Source.IMPORT, profile_completed_at=timezone.now())
-            if email and is_kl_email(email):
-                person.kl_email = email
-        person.set_unusable_password()
-    elif email and not person.email:
-        person.email = email
-    elif email and email not in (person.email, person.kl_email) and not person.contact_email:
-        person.contact_email = email
-    for name, value in values.items():
-        if value and not getattr(person, name):
-            setattr(person, name, value)
-    try:
-        person.full_clean(exclude=["password", "kl_email"], validate_unique=True)
-    except ValidationError as exc:
-        return None, False, "; ".join(m for msgs in exc.message_dict.values() for m in msgs)
-    person.save()
-    return person, created, ""
+    return find_or_create(
+        name=data.get("name"), student_id=data.get("student_id"), employee_id=data.get("employee_id"),
+        email=data.get("email"), phone=data.get("phone"), id_first=id_first, branch=data.get("branch") or "",
+        year_of_study=data.get("year") or "", institution=data.get("institution") or "",
+        designation=" ".join((data.get("designation") or "").split()),
+    )
 
 
 def save_custom_values(event, person, data, applies_to):
@@ -364,10 +270,11 @@ def import_staff(event, upload, role: str, columns=None, only_rows=None) -> Impo
             continue
         data, extra = _row_data(headers, row, columns)
         with transaction.atomic():
-            person, _, problem = _upsert_person(data)
-            if problem:
-                report.problems.append(f"Row {line}: {problem}.")
+            found = person_from_row(data)
+            if found.problem:
+                report.problems.append(f"Row {line}: {found.problem}.")
                 continue
+            person = found.person
             save_custom_values(event, person, data, "faculty" if role == "faculty" else None)
             if role == "faculty":
                 _, created = add_faculty(event, person, extra)
@@ -433,18 +340,13 @@ def issue_credentials(event, expires_at, which="new", faculty_only=False):
 
 
 def _find_faculty(event, text) -> EventFaculty | None:
+    """This event's faculty member with this email, employee ID, login ID or name."""
     text = (text or "").strip()
     if not text:
         return None
-    qs = EventFaculty.objects.filter(event=event).select_related("person")
-    if "@" in text:
-        email = normalise_email(text)
-        return qs.filter(Q(person__email__iexact=email) | Q(person__kl_email__iexact=email)).first()
-    return (
-        qs.filter(person__employee_id__iexact=text).first()
-        or qs.filter(person__login_id__iexact=text).first()
-        or qs.filter(person__full_name__iexact=text).first()
-    )
+    faculty = EventFaculty.objects.filter(event=event).select_related("person")
+    person = find_typed(text)
+    return (faculty.filter(person=person).first() if person else None) or faculty.filter(person__full_name__iexact=text).first()
 
 
 def get_room(event, name) -> Room | None:
@@ -481,14 +383,6 @@ def set_team_room(team, room) -> list[str]:
     team.room = room
     team.save(update_fields=["room"])
     return warnings
-
-
-def clean_student_id(raw) -> str:
-    """A KL ID as the key: trimmed, and "2300031234.0" (an Excel number cell read as text) becomes "2300031234"."""
-    value = str(raw if raw is not None else "").strip()
-    if re.fullmatch(r"\d+\.0+", value):
-        value = value.split(".", 1)[0]
-    return value
 
 
 def find_team(event, name) -> Team | None:
@@ -584,7 +478,7 @@ def plan_teams(rows, mode) -> TeamPlan:
         group = plan.groups.setdefault(key, TeamGroup(key=key, number=number, name=name if mode == "name" else ""))
         group.lines.append(line)
         plan.row_key[line] = key
-        people[key] |= {v.lower() for v in (" ".join(str(data.get("name") or "").split()), clean_student_id(data.get("student_id"))) if v}
+        people[key] |= {v.lower() for v in (" ".join(str(data.get("name") or "").split()), clean_id(data.get("student_id"))) if v}
         if mode == "number_named" and name:
             names[key].setdefault(name.lower(), (name, line))
         for fname, _ in TEAM_VALUE_FIELDS:
@@ -692,7 +586,7 @@ def import_students(event, upload, by=None, columns=None, only_rows=None, team_m
         if only_rows is not None and line not in only_rows:
             continue
         data, extra = _row_data(headers, row, columns)
-        data["student_id"] = clean_student_id(data.get("student_id"))
+        data["student_id"] = clean_id(data.get("student_id"))
         if not data["student_id"]:
             report.problems.append(f"Row {line}: no KL ID.")
             continue
@@ -716,10 +610,11 @@ def import_students(event, upload, by=None, columns=None, only_rows=None, team_m
                 if problem:
                     report.problems.append(f"Row {line}: {problem}")
                     continue
-            person, _, problem = _upsert_person(data, id_first=True)
-            if problem:
-                report.problems.append(f"Row {line}: {problem}.")
+            found = person_from_row(data, id_first=True)
+            if found.problem:
+                report.problems.append(f"Row {line}: {found.problem}.")
                 continue
+            person = found.person
             save_custom_values(event, person, data, "student")
             registration = Registration.objects.filter(event=event, person=person).first()
             if registration and registration.is_confirmed:
@@ -941,12 +836,9 @@ def _find_round(event, text):
 
 
 def find_member_registration(event, text):
-    text = (text or "").strip()
-    qs = Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
-    if "@" in text:
-        email = normalise_email(text)
-        return qs.filter(Q(person__email__iexact=email) | Q(person__kl_email__iexact=email)).first()
-    return qs.filter(person__student_id__iexact=text).first() if text else None
+    """The confirmed registration of the student with this email or KL ID."""
+    person = find_typed(text)
+    return Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED, person=person).first() if person else None
 
 
 @transaction.atomic
@@ -1298,7 +1190,7 @@ def member_slots(data, max_size):
     slots = []
     for n in range(1, max_size + 1):
         values = {part: (data.get(f"m{n}_{part}") or "").strip() for part in MEMBER_PARTS}
-        values["student_id"] = clean_student_id(values["student_id"])
+        values["student_id"] = clean_id(values["student_id"])
         if any(values.values()):
             slots.append((n, values))
     return slots
@@ -1353,11 +1245,11 @@ def import_teams(event, upload, by=None, columns=None, only_rows=None) -> Import
             team.save()
             failed = None
             for n, member in slots:
-                person, _, why = _upsert_person({"name": member["name"], "email": member["email"],
-                                                 "student_id": member["student_id"], "phone": member["phone"]})
-                if why:
-                    failed = f"Row {line}, member {n}: {why}."
+                found = person_from_row(member)
+                if found.problem:
+                    failed = f"Row {line}, member {n}: {found.problem}."
                     break
+                person = found.person
                 registration = Registration.objects.filter(event=event, person=person).first()
                 if not (registration and registration.is_confirmed):
                     try:
@@ -1396,25 +1288,28 @@ def team_row_problem(event, line, name, slots, seen_teams, seen_people) -> str:
                 return f"Row {line}, member {n}: {m[key]} is also in {seen_people[value]}."
             if value:
                 seen_people[value] = f"row {line}"
-        person, clash = _find_person(normalise_email(m["email"]) or "", m["student_id"])
-        if clash:
-            return f"Row {line}, member {n}: {clash}."
-        if person:
-            taken = TeamMember.objects.filter(team__event=event, registration__person=person).select_related("team").first()
+        match = find(email=m["email"], student_id=m["student_id"])
+        if match.problem:
+            return f"Row {line}, member {n}: {match.problem}."
+        if match.person:
+            taken = TeamMember.objects.filter(team__event=event, registration__person=match.person).select_related("team").first()
             if taken:
-                return f"Row {line}, member {n}: {person.display_name} is already in team {taken.team.name}."
+                return f"Row {line}, member {n}: {match.person.display_name} is already in team {taken.team.name}."
     return ""
 
 
 @transaction.atomic
 def register_team(event, leader, team_name, members):
-    """The leader registers, the teammates are found (or added as students) and registered, and the team is made."""
+    """The leader registers, the teammates are found (or added as students) and registered, and the team is made.
+
+    What the leader types about a teammate who is already here never changes that teammate's details."""
     lead_reg, created = register(event=event, person=leader)
     regs = [(lead_reg, created, True)]
     for m in members:
-        person, _, why = _upsert_person({"name": m["name"], "email": m["email"], "student_id": m["student_id"]})
-        if why:
-            raise RegistrationError(f"{m['email'] or m['student_id']}: {why}")
+        found = find_or_create(name=m["name"], email=m["email"], student_id=m["student_id"], fill=False)
+        if found.problem:
+            raise RegistrationError(f"{m['email'] or m['student_id']}: {found.public_problem}")
+        person = found.person
         registration = Registration.objects.filter(event=event, person=person).first()
         new = not (registration and registration.is_confirmed)
         if new:
@@ -1516,14 +1411,11 @@ def add_to_team(event, registrations, team=None, new_name="") -> Team:
 
 def _registrations_by_ids(event, ids):
     """[(KL ID as typed, registration or None)] for teammates named by KL ID at this hackathon."""
+    confirmed = Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED).select_related("person")
     out = []
-    for raw in ids:
-        sid = clean_student_id(raw)
-        if not sid:
-            continue
-        reg = (Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED, person__student_id__iexact=sid)
-               .select_related("person").first())
-        out.append((sid, reg))
+    for sid in filter(None, map(clean_id, ids)):
+        person = find(student_id=sid).person
+        out.append((sid, confirmed.filter(person=person).first() if person else None))
     return out
 
 
@@ -1680,72 +1572,18 @@ def helper_role(text) -> str:
     return ""
 
 
-def _clean_id(value) -> str:
-    value = str(value if value is not None else "").strip()
-    return value.split(".", 1)[0] if re.fullmatch(r"\d+\.0+", value) else value
-
-
-def match_helper(employee_id="", student_id="", email="") -> Person | None:
-    """The person these details belong to: by employee ID, then KL ID (or its KL email), then email."""
-    if employee_id:
-        person = Person.objects.filter(employee_id__iexact=employee_id).first()
-        if person:
-            return person
-    if student_id:
-        person = Person.objects.filter(student_id__iexact=student_id).first()
-        kl = kl_email_for(student_id)
-        person = person or (Person.objects.filter(Q(email__iexact=kl) | Q(kl_email__iexact=kl)).first() if kl else None)
-        if person:
-            return person
-    if email:
-        return Person.objects.filter(Q(email__iexact=email) | Q(kl_email__iexact=email) | Q(contact_email__iexact=email)).first()
-    return None
-
-
 def find_or_make_helper(name, employee_id="", student_id="", email="", phone="") -> tuple[Person, bool]:
     """The existing person (a faculty member or student anywhere on the portal) or a new one: an employee ID makes a
-    Faculty person, a KL ID a Student. Fills blanks on an existing person; never makes a second account."""
-    name = " ".join(str(name or "").split())
-    employee_id, student_id = _clean_id(employee_id), _clean_id(student_id)
-    email = normalise_email(email) or ""
-    phone = re.sub(r"\D", "", str(phone or "")) or str(phone or "").strip()
-    if not (employee_id or student_id):
-        raise HelperError("needs an employee ID or a KL ID")
-    person = match_helper(employee_id, student_id, email)
-    created = person is None
-    if created:
-        if not name:
-            raise HelperError("no name")
-        if employee_id:
-            owner = Person.objects.filter(Q(email__iexact=email) | Q(kl_email__iexact=email)).first() if email else None
-            person = Person(email=(email or None) if owner is None else None, full_name=name, kind=Person.Kind.FACULTY,
-                            source=Person.Source.IMPORT, profile_completed_at=timezone.now())
-            if email and is_kl_email(email) and owner is None:
-                person.kl_email = email
-        else:
-            kl = kl_email_for(student_id)
-            person = Person(email=kl, kl_email=kl, full_name=name, kind=Person.Kind.STUDENT, source=Person.Source.IMPORT,
-                            profile_completed_at=timezone.now(), contact_email=email if email and email != kl else "")
-        person.set_unusable_password()
-    else:
-        if employee_id and person.employee_id and person.employee_id.lower() != employee_id.lower():
-            raise HelperError(f"{person.display_name} already has employee ID {person.employee_id}")
-        if student_id and person.student_id and person.student_id.lower() != student_id.lower():
-            raise HelperError(f"{person.display_name} already has KL ID {person.student_id}")
-        if email and not person.email:
-            if not Person.objects.filter(Q(email__iexact=email) | Q(kl_email__iexact=email)).exclude(pk=person.pk).exists():
-                person.email = email
-    for attr, value in (("full_name", name), ("employee_id", employee_id), ("student_id", student_id), ("phone", phone)):
-        if value and not getattr(person, attr):
-            setattr(person, attr, value)
-    if employee_id and student_id:
+    Faculty person, a KL ID a Student."""
+    has_employee_id, has_kl_id = bool(clean_id(employee_id)), bool(clean_id(student_id))
+    if has_employee_id and has_kl_id:
         raise HelperError("give an employee ID or a KL ID, not both")
-    try:
-        person.full_clean(exclude=["password", "kl_email"], validate_unique=True)
-    except ValidationError as exc:
-        raise HelperError("; ".join(m for msgs in exc.message_dict.values() for m in msgs)) from None
-    person.save()
-    return person, created
+    if not (has_employee_id or has_kl_id):
+        raise HelperError("needs an employee ID or a KL ID")
+    found = find_or_create(name=name, employee_id=employee_id, student_id=student_id, email=email, phone=phone)
+    if found.problem:
+        raise HelperError(found.problem)
+    return found.person, found.created
 
 
 def rooms_from_text(event, text) -> tuple[list, list[str]]:

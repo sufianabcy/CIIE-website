@@ -19,6 +19,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.utils.text import slugify
 
+from people.finder import clean_id
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
 from registrations.models import Registration
@@ -191,7 +192,7 @@ def student_edit(request, slug, pk=None):
             with transaction.atomic():
                 if person is None:
                     email = details.cleaned_data.get("f_email")
-                    kl_id = services.clean_student_id(details.cleaned_data.get("f_student_id"))
+                    kl_id = clean_id(details.cleaned_data.get("f_student_id"))
                     by_id = Person.objects.filter(student_id__iexact=kl_id).first() if kl_id else None
                     by_email = Person.objects.filter(Q(email__iexact=email) | Q(kl_email__iexact=email)).first() if email else None
                     if by_id and by_email and by_id != by_email:
@@ -904,10 +905,8 @@ def _find_people(query, limit=20):
     """People already on the portal, by KL ID, employee ID, email or login ID (exact), or by name (contains)."""
     from people.models import Person
 
-    from .services import clean_student_id
-
     q = query.strip()
-    exact = Person.objects.filter(Q(student_id__iexact=clean_student_id(q)) | Q(employee_id__iexact=q) | Q(email__iexact=q)
+    exact = Person.objects.filter(Q(student_id__iexact=clean_id(q)) | Q(employee_id__iexact=q) | Q(email__iexact=q)
                                   | Q(login_id__iexact=q), is_active=True)
     people = list(exact[:limit])
     if len(q) >= 3 and len(people) < limit:

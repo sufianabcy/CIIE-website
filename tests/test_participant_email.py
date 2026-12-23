@@ -36,22 +36,23 @@ def hack(make_event):
 
 
 def test_students_are_found_or_created_by_kl_id(make_person):
-    person, created, problem = services._upsert_person({"name": "New One", "student_id": "2300012345"})
-    assert created and not problem
+    new = services.person_from_row({"name": "New One", "student_id": "2300012345"})
+    person = new.person
+    assert new.created and not new.problem
     assert (person.email, person.kl_email, person.kind, person.student_id) == ("2300012345@kluniversity.in", "2300012345@kluniversity.in", "student", "2300012345")
     # A profile with that KL email but no ID gets the ID attached.
     has_email = make_person(email="2300099999@kluniversity.in", full_name="Had Email")
-    found, created, _ = services._upsert_person({"name": "Had Email", "student_id": "2300099999", "email": "personal@example.com"})
-    assert found == has_email and not created
-    found.refresh_from_db()
-    assert found.student_id == "2300099999" and found.contact_email == "personal@example.com" and found.email == "2300099999@kluniversity.in"
+    found = services.person_from_row({"name": "Had Email", "student_id": "2300099999", "email": "personal@example.com"})
+    assert found.person == has_email and not found.created
+    has_email.refresh_from_db()
+    assert (has_email.student_id, has_email.contact_email, has_email.email) == ("2300099999", "personal@example.com", "2300099999@kluniversity.in")
 
 
 def test_an_id_and_an_email_of_two_people_is_a_clash(make_person):
     make_person(email="2300011111@kluniversity.in", full_name="Owner Of Email")
     make_person(email="x@example.com", student_id="2300022222", full_name="Owner Of Id")
-    person, _, problem = services._upsert_person({"name": "Mixed", "student_id": "2300022222", "email": "2300011111@kluniversity.in"})
-    assert person is None and "belong to different people" in problem
+    found = services.person_from_row({"name": "Mixed", "student_id": "2300022222", "email": "2300011111@kluniversity.in"})
+    assert found.person is None and "belong to different people" in found.problem
 
 
 def test_portal_add_by_kl_id_alone(client, hack, admin_user):

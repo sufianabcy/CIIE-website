@@ -170,7 +170,7 @@ class DetailsForm(forms.Form):
         cleaned = super().clean()
         if self.applies_to == "student" and self.person is None and not cleaned.get("f_email"):
             # A student added by KL ID signs in with their KL email.
-            from .services import kl_email_for
+            from people.finder import kl_email_for
 
             if cleaned.get("f_student_id"):
                 cleaned["f_email"] = kl_email_for(cleaned["f_student_id"])

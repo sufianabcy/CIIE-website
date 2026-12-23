@@ -12,6 +12,7 @@ from io import BytesIO
 from django.db import transaction
 from openpyxl.utils import get_column_letter
 
+from people.finder import clean_id, find
 from people.models import normalise_email
 
 from . import services
@@ -189,7 +190,7 @@ def no_team_rows(headers, rows, mapping, line_numbers, mode="name"):
         if i < len(row) and row[i]:
             continue
         label = next((row[j] for j in who if j is not None and j < len(row) and row[j]), "")
-        student_id = services.clean_student_id(row[sid]) if sid is not None and sid < len(row) else ""
+        student_id = clean_id(row[sid]) if sid is not None and sid < len(row) else ""
         out.append((n, label, student_id))
     return out
 
@@ -361,7 +362,7 @@ def row_checks(event, kind, headers, rows, mapping, targets_, want_new=False, op
         i = mapping["student_id"]
         lines_by_id = defaultdict(list)
         for line, row in enumerate(rows, start=2):
-            value = services.clean_student_id(row[i] if i < len(row) else "")
+            value = clean_id(row[i] if i < len(row) else "")
             if value:
                 lines_by_id[value.lower()].append((line, value))
         for found in lines_by_id.values():
@@ -386,17 +387,17 @@ def row_checks(event, kind, headers, rows, mapping, targets_, want_new=False, op
             if part == "student_id" and kind == "students":
                 continue  # checked above, for every row of a repeated ID
             if part in ("email", "student_id", "employee_id") and raw and kind not in ("allocations", "rooms"):
-                value = normalise_email(raw) if part == "email" else raw.strip().lower()
+                value = normalise_email(raw) if part == "email" else clean_id(raw).lower()
                 if value in seen[part] and seen[part][value] != (line, key):
                     problems[line].append(f"Row {line}, {where}: \"{raw}\" is also in row {seen[part][value][0]}.")
                 else:
                     seen[part][value] = (line, key)
         if kind in ("students", "faculty", "supervisors", "volunteers"):
             data = {k: (row[i] if i is not None and i < len(row) else "") for k, i in mapping.items()}
-            _, clash = services._find_person(normalise_email(data.get("email")) or "", services.clean_student_id(data.get("student_id")),
-                                             (data.get("employee_id") or "").strip(), id_first=kind == "students")
-            if clash:
-                problems[line].append(f"Row {line}: {clash}.")
+            match = find(email=data.get("email"), student_id=data.get("student_id"), employee_id=data.get("employee_id"),
+                         id_first=kind == "students")
+            if match.problem:
+                problems[line].append(f"Row {line}: {match.problem}.")
     # What the import itself would refuse (unknown round, a mentor judging their team, ...), tried and rolled back.
     report = _dry_run(event, kind, mapping, rows, headers, skip=set(problems), options=options)
     for message in report.problems:

@@ -1,4 +1,5 @@
 from django import forms
+from django.utils.text import capfirst
 
 from .models import STAR_SCALE, EventFaculty, Room, Round, marks_for_rating
 
@@ -215,10 +216,10 @@ class TeamRegistrationForm(forms.Form):
         return [(n, self[f"m{n}_name"], self[f"m{n}_email"], self[f"m{n}_student_id"]) for n in self.slots]
 
     def clean(self):
+        from people.finder import clean_id, find
         from people.models import normalise_email
 
         from .models import Team, TeamMember
-        from .services import _find_person
 
         cleaned = super().clean()
         name = " ".join((cleaned.get("team_name") or "").split())
@@ -228,7 +229,7 @@ class TeamRegistrationForm(forms.Form):
         members, seen = [], {normalise_email(self.leader.email), (self.leader.student_id or "").lower()} - {None, ""}
         for n in self.slots:
             m = {"name": (cleaned.get(f"m{n}_name") or "").strip(), "email": normalise_email(cleaned.get(f"m{n}_email")) or "",
-                 "student_id": (cleaned.get(f"m{n}_student_id") or "").strip()}
+                 "student_id": clean_id(cleaned.get(f"m{n}_student_id"))}
             if not any(m.values()):
                 continue
             if not (m["email"] or m["student_id"]):
@@ -240,12 +241,12 @@ class TeamRegistrationForm(forms.Form):
                     self.add_error(f"m{n}_{key}", "This person is already in the team (or is you).")
                 if value:
                     seen.add(value)
-            person, clash = _find_person(m["email"], m["student_id"])
-            if clash:
-                self.add_error(f"m{n}_email", f"These details are {clash}.")
-            elif person and TeamMember.objects.filter(team__event=self.event, registration__person=person).exists():
-                self.add_error(f"m{n}_email", f"{person.display_name} is already in a team for this hackathon.")
-            elif not person and not m["name"]:
+            match = find(email=m["email"], student_id=m["student_id"])
+            if match.problem:
+                self.add_error(f"m{n}_email", f"{capfirst(match.public_problem)}. Check their email and KL ID.")
+            elif match.person and TeamMember.objects.filter(team__event=self.event, registration__person=match.person).exists():
+                self.add_error(f"m{n}_email", "This person is already in a team for this hackathon.")
+            elif not match.person and not m["name"]:
                 self.add_error(f"m{n}_name", "Give their name: they don't have an account yet.")
             members.append(m)
         size = len(members) + 1

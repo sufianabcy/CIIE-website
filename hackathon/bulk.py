@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 
+from people.finder import find
 from registrations.models import Registration
 from registrations.services import RegistrationError, cancel
 
@@ -13,7 +14,7 @@ from .models import (
     Assignment, Attendance, AttendanceRequest, EventFaculty, PersonDetails, Room, RoundOutcome, SessionMark, Team,
     TeamMember, clean_team_name,
 )
-from .services import TeamError, _team_is_used, clean_student_id, find_team, size_limits
+from .services import TeamError, _team_is_used, find_team, size_limits
 
 REPLACE_KINDS = ("students", "teams", "faculty")
 
@@ -26,18 +27,18 @@ def replace_permission(kind) -> str:
 # --- Replace on import ----------------------------------------------------------------------------
 
 
-def sheet_keys(kind, headers, rows, mapping) -> dict:
-    """Who or what the sheet holds, to tell what is missing from it: KL IDs, employee IDs and emails, or team names."""
-    def column(key):
-        i = mapping.get(key)
-        return [row[i] for row in rows if i is not None and i < len(row) and row[i]]
+def sheet_keys(kind, headers, rows, mapping) -> set:
+    """What the sheet says about who is in it, to tell who is missing from it: {("student_id", "2300012345"), ...}."""
+    if kind == "teams":
+        return set()  # every current team is replaced, whatever the sheet holds
+    columns = [(key, mapping.get(key)) for key in ("student_id", "employee_id", "email")]
+    return {(key, row[i]) for row in rows for key, i in columns if i is not None and i < len(row) and row[i]}
 
-    if kind == "students":
-        return {"student_ids": {clean_student_id(v).lower() for v in column("student_id")}}
-    if kind == "faculty":
-        return {"employee_ids": {str(v).strip().lower() for v in column("employee_id")},
-                "emails": {str(v).strip().lower() for v in column("email")}}
-    return {"teams": {clean_team_name(v).lower() for v in column("team")}}
+
+def _people_in_sheet(keys) -> set[int]:
+    """Everyone the sheet names, by any ID or email in a row, found the way the import finds them."""
+    matches = (find(**{key: value}) for key, value in keys)
+    return {match.person.pk for match in matches if match.person}
 
 
 @dataclass
@@ -61,11 +62,12 @@ def replace_plan(event, kind, keys) -> ReplacePlan:
     """What "Replace the old list" removes: students or faculty not in the sheet, or (teams import) every current team,
     as the sheet makes them again. Kept: anything with allocations, marks, attendance or a round decision."""
     plan = ReplacePlan()
+    in_sheet = _people_in_sheet(keys)
     if kind == "students":
         regs = (Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
                 .select_related("person", "team_membership__team").order_by("person__full_name"))
         for reg in regs:
-            if (reg.person.student_id or "").lower() in keys["student_ids"]:
+            if reg.person_id in in_sheet:
                 continue
             team = reg.team_membership.team if hasattr(reg, "team_membership") else None
             if team is not None and _team_is_used(team):
@@ -78,8 +80,7 @@ def replace_plan(event, kind, keys) -> ReplacePlan:
                 plan.remove.append(reg)
     elif kind == "faculty":
         for role in EventFaculty.objects.filter(event=event).select_related("person").order_by("person__full_name"):
-            p = role.person
-            if (p.employee_id or "").lower() in keys["employee_ids"] or (p.email or "").lower() in keys["emails"]:
+            if role.person_id in in_sheet:
                 continue
             if role.assignments.exists() or role.attendance.exists():
                 plan.keep.append((role, "they have allocations or attendance"))

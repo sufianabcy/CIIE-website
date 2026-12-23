@@ -94,7 +94,6 @@ def test_kl_id_is_trimmed_drops_dot_zero_and_matches_ignoring_case(hack, make_pe
     report = services.import_students(hack, xlsx([["Name", "KL ID"], ["Mixed Case", "  2300ab01 "], ["Number Cell", "2300000202.0"]]))
     assert report.problems == [] and Person.objects.count() == people
     assert set(Registration.objects.filter(event=hack).values_list("person", flat=True)) == {existing.pk, numeric.pk}
-    assert services.clean_student_id(" 2300000303.0 ") == "2300000303" and services.clean_student_id("23.5") == "23.5"
 
 
 def test_duplicate_kl_ids_in_the_file_are_errors_listed_by_row(client, hack, admin_user):
