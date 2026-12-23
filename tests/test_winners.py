@@ -1,6 +1,5 @@
 """The winners of an event: one person chooses them, someone else looks at them once more, and then everyone sees them."""
 
-import re
 from datetime import timedelta
 from io import BytesIO
 
@@ -17,6 +16,7 @@ from registrations.services import register
 from results.models import Result
 from results.selectors import entrants, prizes
 from results.services import SameEyes, choose, hide, show
+from tests.reading import words
 
 pytestmark = pytest.mark.django_db
 Job, Status = EventJob.Job, Result.Status
@@ -61,10 +61,6 @@ def everyone_in(team) -> list:
 
 def page(event, name="") -> str:
     return reverse(f"event_winners{name and '_' + name}", args=[event.slug])
-
-
-def words(html) -> str:
-    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
 
 
 def filled_in(client, event) -> list[tuple[str, str]]:

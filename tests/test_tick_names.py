@@ -1,6 +1,5 @@
 """The list of names of an event without passes: whoever comes gets a tick, from a volunteer or an organiser."""
 
-import re
 from io import BytesIO
 
 import pytest
@@ -16,6 +15,7 @@ from hackathon.models import Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import cancel, register
+from tests.reading import words
 
 pytestmark = pytest.mark.django_db
 Method = CheckIn.Method
@@ -65,10 +65,6 @@ def page_of(client, event) -> str:
 
 def tick(client, place, here="1", **extra):
     return client.post(reverse("door_tick", args=[place.event.slug, place.pk]), {"here": here}, **extra)
-
-
-def words(html) -> str:
-    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
 
 
 # --- The page ---------------------------------------------------------------------------------------

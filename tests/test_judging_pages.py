@@ -1,7 +1,6 @@
 """Judging at an ideathon or a pitching day: the rounds, each with a mark sheet, and which judge marks which team. (A hackathon
 has pages of its own for this, see test_rubric.py, test_bulk.py and test_faculty_flow.py.)"""
 
-import re
 from datetime import timedelta
 from decimal import Decimal
 
@@ -17,6 +16,7 @@ from hackathon import judging, rubric
 from hackathon.models import Assignment, Criterion, Round, Team, TeamMember
 from hackathon.services import hide_marks, save_ratings, show_marks
 from registrations.services import register
+from tests.reading import words
 
 pytestmark = pytest.mark.django_db
 Job = EventJob.Job
@@ -72,10 +72,6 @@ def page_of(client, name, event, *args) -> str:
     answer = client.get(address(name, event, *args))
     assert answer.status_code == 200, (name, answer.status_code)
     return answer.content.decode()
-
-
-def words(html) -> str:
-    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
 
 
 def sheet(*lines, old=(), **boxes) -> dict:

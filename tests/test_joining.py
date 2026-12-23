@@ -2,8 +2,10 @@
 organiser's page or the desk at the door."""
 
 from datetime import timedelta
+from importlib import import_module
 
 import pytest
+from django.apps import apps
 from django.urls import reverse
 from django.utils import timezone
 
@@ -19,6 +21,7 @@ from registrations.services import RegistrationError, add_person, cancel, cancel
 from results.models import Result
 from teams.services import TeamError, join, membership_of, new_team
 from teams.signup import register_team
+from tests.reading import main_words
 from tests.signing_up import new_team as boxes
 from tests.test_team_import import xlsx
 
@@ -162,12 +165,16 @@ def test_where_everybody_comes_alone_each_one_names_their_team(client, make_even
     assert names(Team.objects.get(name="Solo Act")) == ["Asha Rao"]
 
 
-def test_once_teams_are_locked_people_sign_up_on_their_own(client, ideathon, make_person):
-    ideathon.students_form_teams = False
-    ideathon.save()
+@pytest.mark.parametrize(("kind", "what_next"), [
+    ("ideathon", "You can cancel until they put you in a team."),
+    ("hackathon", "Your team shows on My events once they put you in one."),
+])
+def test_once_teams_are_locked_people_sign_up_on_their_own(client, make_event, make_person, kind, what_next):
+    event = make_event(kind=kind, kl_only=False, students_form_teams=False)
     client.force_login(make_person())
-    url = reverse("register", args=[ideathon.slug])
-    assert "The organisers have locked teams. You sign up on your own, and they put you in a team." in client.get(url).content.decode()
+    url = reverse("register", args=[event.slug])
+    page = main_words(client.get(url))
+    assert "The organisers have locked teams. You sign up on your own, and they put you in a team." in page and what_next in page
     client.post(url, boxes("Rockets"))
     assert Registration.objects.get().is_confirmed and not Team.objects.exists()
 
@@ -320,6 +327,17 @@ def test_cancelling_many_says_who_stayed(ideathon, admin_user, team_at):
     check_in(places["Ravi Kumar"], by=admin_user, method="manual")
     assert cancel_all(places.values(), by=admin_user) == (2, ["Ravi Kumar was already marked as here, so they keep their place."])
     assert names(team) == ["Ravi Kumar"]
+
+
+def test_the_teams_of_the_version_before_lose_whoever_gave_their_place_back(ideathon, team_at):
+    """It left them in their team, also as its leader."""
+    places, rockets = team_at(ideathon, "Rockets", "Asha Rao", "Ravi Kumar", "Neha Joshi")
+    alone, solo = team_at(ideathon, "Solo Act", "Kiran Das")
+    gone = [places["Asha Rao"].pk, alone["Kiran Das"].pk]
+    Registration.objects.filter(pk__in=gone).update(status=Registration.Status.CANCELLED)
+    import_module("hackathon.migrations.0024_no_place_no_team").take_out(apps, None)
+    assert names(rockets) == ["Neha Joshi", "Ravi Kumar"] and leader(rockets) == "Ravi Kumar"
+    assert names(solo) == [] and Team.objects.filter(pk=solo.pk).exists()
 
 
 def test_a_cancelled_place_that_was_still_in_a_team_is_put_right(ideathon, admin_user, team_at):

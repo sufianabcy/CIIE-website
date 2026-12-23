@@ -1,8 +1,6 @@
 """The pages where organisers look after who takes part: the list, one person, adding someone, the ticked people, and what
 everybody answered at sign-up."""
 
-import re
-
 import pytest
 from django.urls import reverse
 from django.utils import timezone
@@ -16,6 +14,7 @@ from people.models import Person
 from registrations.models import Registration
 from registrations.services import add_person, register
 from teams.services import join, new_team
+from tests.reading import main_words
 
 pytestmark = pytest.mark.django_db
 
@@ -63,12 +62,6 @@ def said(answer) -> list[str]:
     return [str(message) for message in answer.context["messages"]]
 
 
-def words(answer) -> str:
-    """What the page says between its menu and its footer, without the code."""
-    page = re.search(r"<main.*?</main>", answer.content.decode(), re.S)[0]
-    return " ".join(re.sub(r"<[^>]+>", " ", page).split())
-
-
 def teams_of(event) -> dict:
     return {team.name: sorted(team.members.values_list("registration__person__full_name", flat=True)) for team in event.teams.order_by("name")}
 
@@ -80,7 +73,7 @@ def test_everyone_with_their_team(ask, ideathon, place):
     place(ideathon, "Asha Rao", "Rockets", student_id="2300011111")
     place(ideathon, "Ravi Kumar", "Rockets", institution="VIT-AP")
     place(ideathon, "meera iyer")
-    page = words(ask("participants", ideathon))
+    page = main_words(ask("participants", ideathon))
     assert "People (3)" in page and "2300011111 · Rockets, leader" in page and "VIT-AP · Rockets" in page
     assert page.index("Asha Rao") < page.index("meera iyer") < page.index("Ravi Kumar")  # by name, whatever the capitals
     assert "Everyone 3 Not in a team 1" in page and "Answers missing" not in page
@@ -93,22 +86,22 @@ def test_a_session_has_no_teams_on_its_pages(ask, session, place):
     asha = place(session, "Asha Rao")
     for page in (ask("participants", session), ask("participant", session, asha.pk), ask("participant_add", session),
                  ask("participants_ticked", session, data={"ids": asha.pk, "do": "remove"})):
-        assert page.status_code == 200 and "team" not in words(page).lower()
+        assert page.status_code == 200 and "team" not in main_words(page).lower()
     assert ask("participants_ticked", session, data={"ids": asha.pk, "do": "team"}).status_code == 404
 
 
 def test_nobody_yet(ask, ideathon):
-    assert "Nobody has a place yet People can sign up on the event's page. You can add them here too." in words(ask("participants", ideathon))
+    assert "Nobody has a place yet People can sign up on the event's page. You can add them here too." in main_words(ask("participants", ideathon))
     ideathon.registration_enabled = False
     ideathon.save()
-    assert "Nobody can sign up right now. You can add people here." in words(ask("participants", ideathon))
+    assert "Nobody can sign up right now. You can add people here." in main_words(ask("participants", ideathon))
 
 
 def test_an_organiser_who_may_not_change_people_only_looks(ask, ideathon, organiser, place):
     asha = place(ideathon, "Asha Rao")
     change_job(ideathon.jobs.get(person=organiser), switches={"edit_teams": False})
     page = ask("participants", ideathon)
-    assert "Asha Rao" in words(page) and "Add someone" not in words(page)
+    assert "Asha Rao" in main_words(page) and "Add someone" not in main_words(page)
     assert 'name="ids"' not in page.content.decode() and reverse("participant", args=[ideathon.slug, asha.pk]) not in page.content.decode()
     for name, args in (("participant_add", []), ("participant_new", []), ("participant", [asha.pk]), ("participant_details", [asha.pk])):
         assert ask(name, ideathon, *args).status_code == 403
@@ -142,14 +135,14 @@ def test_a_hackathon_keeps_its_own_pages(ask, client, make_event, organiser, pla
 
 def test_someone_on_the_website_gets_a_place(ask, ideathon, organiser, make_person, django_capture_on_commit_callbacks):
     asha = make_person(full_name="Asha Rao", student_id="2300011111", email="asha@example.com")
-    assert "Asha Rao" in words(ask("participant_add", ideathon, q="2300011111"))
+    assert "Asha Rao" in main_words(ask("participant_add", ideathon, q="2300011111"))
     with django_capture_on_commit_callbacks(execute=True):
         page = ask("participant_add", ideathon, data={"person": asha.pk})
     added = ideathon.registrations.get()
     assert (added.person, added.source, added.created_by) == (asha, Registration.Source.IMPORT, organiser)
     assert page.redirect_chain[-1][0] == reverse("participant", args=[ideathon.slug, added.pk]) and said(page) == ["Asha Rao has a place now."]
     assert OutboxEmail.objects.get().to_email == "asha@example.com"
-    assert "Has a place" in words(ask("participant_add", ideathon, q="asha"))
+    assert "Has a place" in main_words(ask("participant_add", ideathon, q="asha"))
     assert said(ask("participant_add", ideathon, data={"person": asha.pk})) == ["Asha Rao has a place here already."]
 
 
@@ -178,10 +171,10 @@ def test_what_was_searched_is_filled_in_for_someone_new(ask, ideathon):
 
 def test_someone_new_needs_a_name_and_an_id_or_an_email(ask, ideathon, make_person):
     page = ask("participant_new", ideathon, data={"d-f_name": "Asha Rao"})
-    assert "Give their email or their KL ID." in words(page) and "(optional)" not in words(page).split("More about them")[0]
+    assert "Give their email or their KL ID." in main_words(page) and "(optional)" not in main_words(page).split("More about them")[0]
     make_person(full_name="Ravi Kumar", email="ravi@example.com", student_id="2300011112")
     page = ask("participant_new", ideathon, data={"d-f_name": "Asha Rao", "d-f_student_id": "2300011111", "d-f_email": "ravi@example.com"})
-    assert "whose KL ID is 2300011112" in words(page).replace("&#x27;", "'")
+    assert "whose KL ID is 2300011112" in main_words(page).replace("&#x27;", "'")
     page = ask("participant_new", ideathon, data={"d-f_name": "Asha Rao", "d-f_student_id": "2300011111", "d-f_phone": "12"})
     assert page.context["more_open"] and not ideathon.registrations.exists()
 
@@ -191,18 +184,18 @@ def test_someone_new_needs_a_name_and_an_id_or_an_email(ask, ideathon, make_pers
 
 def test_what_a_persons_page_says(ask, ideathon, organiser, place, make_person):
     asha, ravi = place(ideathon, "Asha Rao", "Rockets", student_id="2300011111", phone="9876543210"), place(ideathon, "Ravi Kumar", "Rockets")
-    page = words(ask("participant", ideathon, asha.pk))
+    page = main_words(ask("participant", ideathon, asha.pk))
     today = timezone.localdate().strftime("%-d %b %Y")
     assert f"Added by Organiser One on {today}." in page and "Rockets Leader With Ravi Kumar" in page and "Phone 9876543210" in page
     assert "Here since" not in page
     check_in(asha, by=organiser, method="manual")
-    assert "Here since" in words(ask("participant", ideathon, asha.pk))
+    assert "Here since" in main_words(ask("participant", ideathon, asha.pk))
     meera = register(event=ideathon, person=make_person(full_name="Meera Iyer"))[0]
-    assert f"Signed up on {today}." in words(ask("participant", ideathon, meera.pk))
+    assert f"Signed up on {today}." in main_words(ask("participant", ideathon, meera.pk))
     mate = add_person(ideathon, make_person(full_name="Kiran Das"), source=Registration.Source.ONLINE, by=meera.person).registration
-    assert f"Signed up by Meera Iyer, with their team, on {today}." in words(ask("participant", ideathon, mate.pk))
+    assert f"Signed up by Meera Iyer, with their team, on {today}." in main_words(ask("participant", ideathon, mate.pk))
     door = add_person(ideathon, make_person(full_name="Imran Khan"), source=Registration.Source.WALK_IN, by=organiser).registration
-    assert f"Came in at the door on {today}." in words(ask("participant", ideathon, door.pk))
+    assert f"Came in at the door on {today}." in main_words(ask("participant", ideathon, door.pk))
     assert ravi.is_in_a_team
 
 
@@ -215,7 +208,7 @@ def test_changing_their_details(ask, ideathon, place, make_person):
     assert (asha.person.full_name, asha.person.student_id, asha.person.email) == ("Asha K Rao", "2300011111", "asha@example.com")  # only an admin changes an email
     make_person(full_name="Ravi Kumar", student_id="2300011112")
     page = ask("participant_details", ideathon, asha.pk, data={**form, "d-f_student_id": "2300011112"})
-    assert "Someone already uses this KL ID: Ravi Kumar" in words(page)
+    assert "Someone already uses this KL ID: Ravi Kumar" in main_words(page)
 
 
 @pytest.mark.parametrize(("details", "job", "why"), [
@@ -230,7 +223,7 @@ def test_only_an_admin_changes_a_kl_id_that_opens_more_than_a_place(ask, client,
     if job:
         give_job(ideathon, asha.person, job)
     form = {"d-f_name": "Asha Rao", "d-f_student_id": "2300099999"}
-    assert why in words(ask("participant_details", ideathon, asha.pk))
+    assert why in main_words(ask("participant_details", ideathon, asha.pk))
     ask("participant_details", ideathon, asha.pk, data=form)
     asha.person.refresh_from_db()
     assert asha.person.student_id == "2300011111"
@@ -247,16 +240,16 @@ def test_the_ticked_people_get_a_team(ask, ideathon, place):
     asha, ravi, meera, kiran = place(ideathon, "Asha Rao", "Rockets"), place(ideathon, "Ravi Kumar"), place(ideathon, "Meera Iyer"), place(ideathon, "Kiran Das")
     rockets = ideathon.teams.get()
     page = ask("participants_ticked", ideathon, data={"ids": [ravi.pk, meera.pk], "do": "team"})
-    assert "A team for 2 people" in words(page) and "Meera Iyer and Ravi Kumar." in words(page) and "Rockets (1 person)" in words(page)
-    assert "Only take them out" not in words(page) and teams_of(ideathon) == {"Rockets": ["Asha Rao"]}  # it only asks
+    assert "A team for 2 people" in main_words(page) and "Meera Iyer and Ravi Kumar." in main_words(page) and "Rockets (1 person)" in main_words(page)
+    assert "Only take them out" not in main_words(page) and teams_of(ideathon) == {"Rockets": ["Asha Rao"]}  # it only asks
 
     sure = {"ids": [ravi.pk, meera.pk], "do": "team", "sure": 1}
-    assert "Choose a team, or type a name for a new one." in words(ask("participants_ticked", ideathon, data=sure))
-    assert "Another team already has the name" in words(ask("participants_ticked", ideathon, data={**sure, "new_name": "rockets"}))
+    assert "Choose a team, or type a name for a new one." in main_words(ask("participants_ticked", ideathon, data=sure))
+    assert "Another team already has the name" in main_words(ask("participants_ticked", ideathon, data={**sure, "new_name": "rockets"}))
     page = ask("participants_ticked", ideathon, data={**sure, "team": rockets.pk})
     assert said(page) == ["2 people are in Rockets now."] and page.redirect_chain[-1][0] == reverse("participants", args=[ideathon.slug])
     full = ask("participants_ticked", ideathon, data={"ids": kiran.pk, "do": "team", "sure": 1, "team": rockets.pk})
-    assert "Rockets has 3 members; teams here have at most 3, so 1 more won't fit." in words(full).replace("&#x27;", "'")
+    assert "Rockets has 3 members; teams here have at most 3, so 1 more won't fit." in main_words(full).replace("&#x27;", "'")
     assert said(ask("participants_ticked", ideathon, data={"ids": [asha.pk, kiran.pk], "do": "team", "sure": 1, "new_name": " Comets "})) == ["2 people are in Comets now."]
     assert teams_of(ideathon) == {"Comets": ["Asha Rao", "Kiran Das"], "Rockets": ["Meera Iyer", "Ravi Kumar"]}
 
@@ -265,7 +258,7 @@ def test_from_someones_page_and_back(ask, ideathon, place):
     asha = place(ideathon, "Asha Rao", "Rockets")
     page = ask("participants_ticked", ideathon, data={"ids": asha.pk, "do": "team", "from": "person"})
     their_page = reverse("participant", args=[ideathon.slug, asha.pk])
-    assert "A team for Asha Rao" in words(page) and their_page in page.content.decode()
+    assert "A team for Asha Rao" in main_words(page) and their_page in page.content.decode()
     page = ask("participants_ticked", ideathon, data={"ids": asha.pk, "do": "no_team", "from": "person", "sure": 1})
     assert page.redirect_chain[-1][0] == their_page
     assert said(page) == ["Asha Rao is not in a team any more.", "Nobody is in Rockets any more. You can delete it on the Teams page."]
@@ -275,7 +268,7 @@ def test_removing_people(ask, ideathon, organiser, place):
     asha, ravi, meera = place(ideathon, "Asha Rao", "Rockets"), place(ideathon, "Ravi Kumar", "Rockets"), place(ideathon, "Meera Iyer")
     check_in(meera, by=organiser, method="manual")
     page = ask("participants_ticked", ideathon, data={"ids": [asha.pk, ravi.pk, meera.pk], "do": "remove"})
-    assert "Remove 3 people?" in words(page) and "They lose their place and leave their team." in words(page)
+    assert "Remove 3 people?" in main_words(page) and "They lose their place and leave their team." in main_words(page)
     assert ideathon.registrations.filter(status="confirmed").count() == 3
     page = ask("participants_ticked", ideathon, data={"ids": [asha.pk, ravi.pk, meera.pk], "do": "remove", "sure": 1})
     assert said(page) == ["2 of 3 people left the event.", "Meera Iyer was already marked as here, so they keep their place.",
@@ -286,7 +279,7 @@ def test_removing_people(ask, ideathon, organiser, place):
 
 def test_many_ticked_people_are_not_all_named(ask, ideathon, place):
     ids = [place(ideathon, f"Student {n:02}").pk for n in range(1, 16)]
-    page = words(ask("participants_ticked", ideathon, data={"ids": ids, "do": "remove"}))
+    page = main_words(ask("participants_ticked", ideathon, data={"ids": ids, "do": "remove"}))
     assert "Student 12 and 3 more." in page and "Student 13" not in page
 
 
@@ -300,7 +293,7 @@ def test_an_admin_can_remove_everyone(client, ideathon, admin_user, place):
     place(ideathon, "Asha Rao", "Rockets"), place(ideathon, "Dr. Sita", kind="faculty")
     client.force_login(admin_user)
     url = reverse("hackathon_manage_students_clear", args=[ideathon.slug])
-    assert "Remove everyone and all teams" in words(client.get(url)) and "2 people" in words(client.get(url))
+    assert "Remove everyone and all teams" in main_words(client.get(url)) and "2 people" in main_words(client.get(url))
     page = client.post(url, {"confirm": "remove all"}, follow=True)
     assert page.redirect_chain[-1][0] == reverse("participants", args=[ideathon.slug]) and said(page) == ["Everyone was removed, and every team."]
     assert not ideathon.registrations.exists() and not ideathon.teams.exists() and Person.objects.filter(full_name="Dr. Sita").exists()
@@ -339,26 +332,26 @@ def test_the_answers_question_by_question(ask, ideathon, answered):
         "food": [("Veg", 5, 71), ("Non-veg", 2, 29)], "classes": [("Drawing", 2, 29), ("Code", 7, 100)], "first": [("Yes", 6, 86), ("No", 1, 14)],
         "age": [("18", 4, 57), ("19", 3, 43)], "bother": [], "work": [],
     }
-    text = words(page)
+    text = main_words(page)
     assert "7 of 8 answered, and could pick more than one" in text and "An old question" not in text and "Show all 7" in text
     assert "Thing &lt;0&gt; Student 0" in text and "1 person still has to answer" in text
     html = page.content.decode()
     assert '<a href="https://example.com/mine" target="_blank" rel="noopener nofollow">' in html and 'href="javascript:' not in html
     who = ask("participants", ideathon, show="unanswered")
-    assert [somebody.person.full_name for somebody in who.context["people"]] == ["Fatima Sheikh"] and "Answers missing 1" in words(who)
-    theirs = words(ask("participant", ideathon, answered.pk))
+    assert [somebody.person.full_name for somebody in who.context["people"]] == ["Fatima Sheikh"] and "Answers missing 1" in main_words(who)
+    theirs = main_words(ask("participant", ideathon, answered.pk))
     assert "1 answer is missing. They can do it on My events." in theirs and "What do you eat? No answer" in theirs
 
 
 def test_the_answers_are_for_who_asks_or_downloads_them(ask, ideathon, organiser, answered):
     job = ideathon.jobs.get(person=organiser)
     change_job(job, switches={"edit_event": False})
-    assert ask("event_answers", ideathon).status_code == 200 and "Change the questions" not in words(ask("event_answers", ideathon))
+    assert ask("event_answers", ideathon).status_code == 200 and "Change the questions" not in main_words(ask("event_answers", ideathon))
     change_job(job, switches={"download": False})
     assert ask("event_answers", ideathon).status_code == 403
-    assert "What do you eat?" not in words(ask("participant", ideathon, answered.pk)) and "Answers missing" not in words(ask("participants", ideathon))
+    assert "What do you eat?" not in main_words(ask("participant", ideathon, answered.pk)) and "Answers missing" not in main_words(ask("participants", ideathon))
 
 
 def test_an_event_without_questions_has_no_such_page(ask, session, ideathon):
     assert ask("event_answers", session).status_code == 404
-    assert "This event asks nothing at sign-up besides a name and an ID." in words(ask("event_answers", ideathon))
+    assert "This event asks nothing at sign-up besides a name and an ID." in main_words(ask("event_answers", ideathon))
