@@ -352,7 +352,7 @@ hr { border-color: var(--line); opacity: 1; }
 .form-control.is-invalid, .was-validated .form-control:invalid { border-color: var(--red); background-image: none; padding-right: 16px; }
 .invalid-feedback, .field-error { display: block; color: var(--red-text); font-size: 14px; line-height: 20px; margin-top: var(--s-75); }
 .form-check-input { width: 20px; height: 20px; margin-top: 2px; border: 1px solid var(--line-strong); background-color: var(--surface); }
-.form-check-input:checked { background-color: var(--blue); border-color: var(--blue); }
+.form-check-input:checked, .form-check-input[type="checkbox"]:indeterminate { background-color: var(--blue); border-color: var(--blue); }
 .form-check { padding-left: 28px; margin-bottom: var(--s-75); }
 .form-check .form-check-input { margin-left: -28px; }
 .form-check-label { font-size: 16px; line-height: 24px; }

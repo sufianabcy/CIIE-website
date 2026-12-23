@@ -10,7 +10,7 @@ total: how many people have a place.{% endcomment %}
   <div>
     <span class="eyebrow">{{ event.title }}</span>
     <h1 class="heading-3">What they answered</h1>
-    <p>The questions at sign-up, and what {{ total }} {{ total|pluralize:"person,people" }} said.</p>
+    <p>The questions at sign-up, and what people said.</p>
   </div>
   <div class="tool-actions">
     {% if can.edit_event %}<a class="btn btn-quiet" href="{% url 'event_questions' event.slug %}">Change the questions</a>{% endif %}
