@@ -1052,7 +1052,7 @@ def _decision_email(req):
             f"Hello {req.full_name},\n\nAn admin approved your faculty registration on the {settings.CLUB_NAME} portal."
             + (f" You're on the faculty list for {req.event.title}." if req.event_id else "")
             + "\n\nSign in with your email and password as usual; the Judging page lists the teams allocated to you. "
-            "Forgot your password? Use \"Forgot password\" on the sign-in page.\n"
+            "Forgot your password? The sign-in page can email you a code to choose a new one.\n"
         )
     else:
         subject = "Your faculty registration"

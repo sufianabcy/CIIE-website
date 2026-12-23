@@ -63,6 +63,31 @@
       setTimeout(function () { btn.classList.add("is-loading"); btn.setAttribute("aria-busy", "true"); }, 0);
     }
   });
+  // The browser's Back button brings the page back as it was left: its buttons work again.
+  window.addEventListener("pageshow", function (e) {
+    if (e.persisted) document.querySelectorAll(".btn.is-loading").forEach(function (btn) {
+      btn.classList.remove("is-loading");
+      btn.removeAttribute("aria-busy");
+    });
+  });
+
+  // A password can be shown while it is typed.
+  document.querySelectorAll("[data-show-password]").forEach(function (btn) {
+    var box = document.getElementById(btn.getAttribute("data-show-password"));
+    btn.hidden = false;
+    btn.addEventListener("click", function () {
+      var show = box.type === "password";
+      box.type = show ? "text" : "password";
+      btn.textContent = show ? "Hide" : "Show";
+      btn.setAttribute("aria-label", show ? "Hide the password" : "Show the password");
+      box.focus();
+    });
+  });
+
+  // On a laptop, the first box of a short form is ready to type in. On a phone, the keys would cover half of the page.
+  var shortForm = finePointer && document.querySelector("[data-short-form]");
+  var firstBox = shortForm && (shortForm.querySelector("[aria-invalid=true]") || shortForm.querySelector("input:not([type=hidden]):not([hidden])"));
+  if (firstBox) firstBox.focus({ preventScroll: true });
 
   // Reveal sections once as they scroll into view.
   var revealEls = document.querySelectorAll("[data-reveal]");
@@ -294,6 +319,7 @@
         var value = (input.value || "").trim();
         if (input.required && !value) msg = "Please fill this in.";
         else if (input.type === "email" && value && !emailRe.test(value)) msg = "That email doesn't look right. Check for a missing @ or dot.";
+        else if (input.minLength > 0 && input.value.length < input.minLength) msg = "Use at least " + input.minLength + " characters.";
         var slot = form.querySelector('[data-error-for="' + input.id + '"]');
         input.classList.toggle("is-invalid", !!msg);
         input.setAttribute("aria-invalid", msg ? "true" : "false");

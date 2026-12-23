@@ -2,8 +2,8 @@
 
 Each email is an OutboxEmail of kind LOGIN tied to the person, so "has this person been sent their login?"
 is answered from the outbox: no extra table. The temporary password is never stored; the mailer blanks the
-email's body once it is sent. People change it at their first sign-in, and later reset it themselves with
-"Forgot password", so login details normally go to each person once.
+email's body once it is sent. People change it at their first sign-in, and get a code by themselves when they
+forget it, so login details normally go to each person once.
 """
 
 from dataclasses import dataclass
@@ -88,7 +88,7 @@ def _context(person, password, expires_at, event, role):
     return {
         "person": person, "login": person.email, "login_id": person.login_id, "password": password,
         "expires_at": expires_at, "event": event, "role": role, "signin_url": signin, "home_url": home,
-        "reset_url": settings.SITE_URL + reverse("account_reset_password"),
+        "code_url": settings.SITE_URL + reverse("signin_code"),
         "club_name": settings.CLUB_NAME, "contact_email": settings.CLUB_CONTACT_EMAIL,
     }
 

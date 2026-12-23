@@ -1,0 +1,40 @@
+/* The looks of the shared page parts: templates/ui/ and templates/layouts/. Loaded after portal.css, and uses its colours
+   and sizes, so that light and dark both work. */
+
+/* One box of a form: ui/field.html */
+.field { margin-bottom: var(--s-200); }
+.field-optional { font-weight: 400; color: var(--muted); }
+.password-box { position: relative; }
+.password-box .form-control { padding-right: 80px; }
+.password-box button { position: absolute; top: 0; right: 0; bottom: 0; padding: 0 var(--s-200); border: 0; border-radius: var(--r-xl); background: none; color: var(--link); font-size: 14px; font-weight: 600; }
+.password-box button:focus-visible { box-shadow: 0 0 0 4px var(--focus); outline: none; }
+
+/* One card in the middle of the page: layouts/card.html */
+.card-page { max-width: 480px; margin: 0 auto; }
+.card-page .form-card { border-radius: 32px; }
+.card-page h1 + p { color: var(--text-2); margin-bottom: var(--s-300); overflow-wrap: anywhere; }
+.card-links { display: flex; flex-wrap: wrap; gap: var(--s-75); margin-top: var(--s-200); }
+.card-links > * { flex: 1 1 auto; }
+.card-links .btn { width: 100%; }
+.card-note { margin: var(--s-200) auto 0; max-width: 480px; font-size: 14px; line-height: 20px; color: var(--muted); text-align: center; }
+
+/* The six numbers of an emailed code: ui/code_form.html */
+.code-form .form-control { font-family: var(--mono); font-size: 28px; line-height: 36px; letter-spacing: .3em; text-indent: .3em; text-align: center; }
+
+/* Two ways in, side by side or one under the other: people/signin.html */
+.doors-title { text-align: center; margin-bottom: var(--s-200); }
+.doors { display: grid; gap: var(--s-200); max-width: 960px; margin: 0 auto; }
+.door { position: relative; overflow: hidden; padding: var(--s-300); border: 1px solid var(--line); border-radius: 32px; background: var(--surface); }
+.door h2 { margin-bottom: var(--s-100); }
+.door .btn-lg { margin-top: var(--s-75); }
+.door-code { background: var(--surface-2); color: var(--text); }
+.door-code > p:not(.door-note) { color: var(--text-2); }
+.door-note { margin: var(--s-200) 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
+.doors-more { max-width: 480px; margin: 0 auto; display: grid; gap: var(--s-75); }
+.divider { display: flex; align-items: center; gap: var(--s-200); margin: var(--s-200) 0; font-size: 14px; color: var(--muted); }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+@media (min-width: 768px) {
+  .doors { grid-template-columns: 1fr 1fr; gap: var(--s-300); }
+  .doors-title { margin-bottom: var(--s-300); }
+  .door { padding: var(--s-400); }
+}

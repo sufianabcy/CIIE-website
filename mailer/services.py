@@ -205,7 +205,7 @@ def code_wait(pk) -> Wait | None:
 
 def give_up_on_old_codes() -> None:
     """An expired code is no use to anyone and would only use up the day's emails, so it is not sent any more."""
-    lifetime = timedelta(seconds=settings.ACCOUNT_PASSWORD_RESET_BY_CODE_TIMEOUT)
+    lifetime = timedelta(seconds=settings.ACCOUNT_LOGIN_BY_CODE_TIMEOUT)
     old = OutboxEmail.objects.filter(
         kind=OutboxEmail.Kind.CODE, status=OutboxEmail.Status.QUEUED, created_at__lt=timezone.now() - lifetime
     )

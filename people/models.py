@@ -56,7 +56,7 @@ class PersonManager(BaseUserManager):
         extra.setdefault("is_superuser", True)
         extra.setdefault("source", Person.Source.IMPORT)
         person = self.create_user(email, password, **extra)
-        # This row lets a "Forgot password" code verify the address and set the first password.
+        # Their first password comes after a code to this address.
         EmailAddress.objects.get_or_create(user=person, email=person.email, defaults={"primary": True})
         return person
 

@@ -79,7 +79,7 @@ class Command(BaseCommand):
         practice.coordinators.add(boss, coordinator)
         self.seed_hackathon(ten_am, now, [boss, coordinator])
         self.stdout.write(self.style.SUCCESS(
-            f"Demo ready. At /signin/ choose New registration with {boss.email} to set a password "
+            f"Demo ready. Get a code to {boss.email} at /signin/code/ to choose a password "
             "(the code appears in this terminal), then sign in with it."
         ))
 

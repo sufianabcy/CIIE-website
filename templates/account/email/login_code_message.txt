@@ -1,0 +1,8 @@
+{% autoescape off %}{{ code }} is your {{ current_site.name }} code.
+
+Type it in the page you have open. It works for 15 minutes. Then you choose a password.
+
+You didn't ask for it? Then do nothing: nobody can get in without this code.
+
+{{ current_site.name }}
+{{ current_site.domain }}{% endautoescape %}

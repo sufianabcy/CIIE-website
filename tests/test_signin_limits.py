@@ -20,7 +20,7 @@ def nothing_counted_yet():
     cache.clear()
 
 
-def visitor(n):
+def from_address(n):
     """Everyone reaches the site through the same proxy, which passes on their own address."""
     return {"REMOTE_ADDR": "172.18.0.5", "HTTP_X_FORWARDED_FOR": f"49.37.1.{n}"}
 
@@ -31,10 +31,10 @@ def test_wrong_passwords_of_one_visitor_never_stop_another(client, make_person, 
     person.set_password(PASSWORD)
     person.save()
     for _ in range(5):
-        client.post(reverse("signin"), {"login": "nobody@example.com", "password": "wrong"}, **visitor(1))
+        client.post(reverse("signin"), {"login": "nobody@example.com", "password": "wrong"}, **from_address(1))
     right = {"login": person.email, "password": PASSWORD}
-    assert "Too many wrong tries from this network" in client.post(reverse("signin"), right, **visitor(1)).content.decode()
-    assert client.post(reverse("signin"), right, **visitor(2)).status_code == 302
+    assert "Too many wrong tries from this network" in client.post(reverse("signin"), right, **from_address(1)).content.decode()
+    assert client.post(reverse("signin"), right, **from_address(2)).status_code == 302
 
 
 def test_wrong_passwords_are_forgotten_when_the_hour_is_over(client, db, monkeypatch):
@@ -48,20 +48,19 @@ def test_wrong_passwords_are_forgotten_when_the_hour_is_over(client, db, monkeyp
     assert refused == [False, True, False]
 
 
-def test_a_full_hall_can_register_at_once(db, django_capture_on_commit_callbacks):
+def test_a_full_hall_can_ask_for_codes_at_once(db, django_capture_on_commit_callbacks):
     """Forty people behind one campus address, in the same minute."""
     for n in range(40):
         with django_capture_on_commit_callbacks(execute=True):
-            response = Client().post(reverse("signin"), {"mode": "register", "email": f"new{n}@example.com"}, **visitor(1))
+            response = Client().post(reverse("signin_code"), {"email": f"new{n}@example.com"}, **from_address(1))
         assert response.status_code == 302, n
     assert OutboxEmail.objects.filter(kind="code").count() == 40
 
 
-def test_asking_for_codes_too_quickly_shows_a_friendly_page(client, make_person, django_capture_on_commit_callbacks):
-    make_person(email="me@example.com")
-    pages = []
-    for _ in range(6):
-        with django_capture_on_commit_callbacks(execute=True):
-            pages.append(client.post(reverse("account_reset_password"), {"email": "me@example.com"}))
-    assert [page.status_code for page in pages] == [302] * 5 + [429]
-    assert "Please wait a minute" in pages[-1].content.decode() and "check your Spam or Junk folder" in pages[-1].content.decode()
+def test_asking_for_codes_too_quickly(visitor):
+    """Five codes a minute for one email, and ten an hour."""
+    for _ in range(5):
+        assert visitor.ask_code("me@example.com").status_code == 302
+    page = visitor.ask_code("me@example.com").content.decode()
+    assert "That was a lot of codes. Wait a few minutes, then try again." in page and 'value="me@example.com"' in page
+    assert visitor.ask_code("someone.else@example.com").status_code == 302 and visitor.codes_sent == 6

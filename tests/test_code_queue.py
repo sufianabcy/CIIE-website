@@ -2,24 +2,13 @@
 
 from datetime import timedelta
 
-import pytest
 from django.core import mail
-from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
 from mailer.models import OutboxEmail
 from mailer.services import send_pending
-
-pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture(autouse=True)
-def nothing_counted_yet():
-    cache.clear()
-    yield
-    cache.clear()
 
 
 def emails(n, status, minutes_ago, kind="code"):
@@ -29,58 +18,51 @@ def emails(n, status, minutes_ago, kind="code"):
         created_at=when, sent_at=when if status == "sent" else None) for i in range(n))
 
 
-CODE_PAGE = "account_email_verification_sent"
+def code_page(visitor):
+    return visitor.browser.get(reverse("account_confirm_login_code")).content.decode()
 
 
-def register(client, on_commit, email="new@example.com"):
-    """Ask for a code, and return the page that waits for it."""
-    with on_commit(execute=True):
-        assert client.post(reverse("signin"), {"mode": "register", "email": email}).url == reverse(CODE_PAGE)
-    return client.get(reverse(CODE_PAGE)).content.decode()
-
-
-def test_a_code_that_goes_out_at_once(client, django_capture_on_commit_callbacks):
-    page = register(client, django_capture_on_commit_callbacks)
-    assert "We sent a code to" in page and "Send a new code" in page and "on its way" not in page
+def test_a_code_that_goes_out_at_once(visitor):
+    visitor.ask_code("new@example.com")
+    page = code_page(visitor)
+    assert "We sent six numbers to" in page and "Send a new code" in page and "on its way" not in page
     assert [m.to for m in mail.outbox] == [["new@example.com"]]
 
 
-def test_a_full_line_says_how_long_it_takes(client, settings, django_capture_on_commit_callbacks):
+def test_a_full_line_says_how_long_it_takes(visitor, settings):
     settings.MAIL_CODES_PER_MINUTE = 10
     emails(10, "sent", 0)
     emails(25, "queued", 2)
-    page = register(client, django_capture_on_commit_callbacks)
+    visitor.ask_code("new@example.com")
+    page = code_page(visitor)
     assert "Your code is on its way" in page and "about 3 minutes" in page and "new@example.com" in page
-    assert "Send a new code" not in page and "We sent a code" not in page  # asking again only makes the line longer
+    assert "Send a new code" not in page and "We sent" not in page  # asking again only makes the line longer
     assert not mail.outbox
     OutboxEmail.objects.filter(status="queued").exclude(to_email="new@example.com").delete()
     OutboxEmail.objects.filter(status="sent").delete()
     send_pending()
-    page = client.get(reverse(CODE_PAGE)).content.decode()
-    assert "We sent a code to" in page and "Send a new code" in page
+    page = code_page(visitor)
+    assert "We sent six numbers to" in page and "Send a new code" in page
 
 
-def test_the_days_emails_are_used_up(client, settings, make_person, django_capture_on_commit_callbacks):
+def test_the_days_emails_are_used_up(visitor, settings, make_person):
     settings.MAIL_DAILY_CAP = 5
     emails(5, "sent", 60)
-    page = register(client, django_capture_on_commit_callbacks)
-    assert "No more codes today" in page and 'name="code"' not in page and "We sent a code" not in page
-    client.logout()
-    make_person(email="old@example.com")
-    with django_capture_on_commit_callbacks(execute=True):
-        code_page = client.post(reverse("account_reset_password"), {"email": "old@example.com"}).url
-    page = client.get(code_page).content.decode()
-    assert "No more codes today" in page and 'name="code"' not in page
-    assert not mail.outbox
+    visitor.ask_code("new@example.com")
+    page = code_page(visitor)
+    assert "No more codes today" in page and 'name="code"' not in page and "We sent" not in page
+    # The same for a code for another email on your account.
+    visitor.browser.force_login(make_person())
+    visitor.post("account_email", action_add="", email="another@example.com")
+    page = visitor.browser.get(reverse("account_email_verification_sent")).content.decode()
+    assert "No more codes today" in page and 'name="code"' not in page and not mail.outbox
 
 
-def test_a_new_code_replaces_one_that_is_still_waiting(client, settings, django_capture_on_commit_callbacks):
+def test_a_new_code_replaces_one_that_is_still_waiting(visitor, settings):
     settings.MAIL_CODES_PER_MINUTE = 1
     emails(1, "sent", 0)
-    register(client, django_capture_on_commit_callbacks)
-    cache.clear()  # ten seconds later
-    with django_capture_on_commit_callbacks(execute=True):
-        client.post(reverse(CODE_PAGE), {"action": "resend"})
+    visitor.ask_code("new@example.com")
+    visitor.ask_code("new@example.com")
     mine = OutboxEmail.objects.filter(to_email="new@example.com").order_by("pk")
     assert [e.status for e in mine] == ["cancelled", "queued"] and "newer email" in mine[0].text_body
     settings.MAIL_CODES_PER_MINUTE = 50
@@ -88,24 +70,25 @@ def test_a_new_code_replaces_one_that_is_still_waiting(client, settings, django_
     assert len(mail.outbox) == 1
 
 
-def test_asking_for_someone_elses_address_leaves_their_code_in_the_line(settings, client, make_person, django_capture_on_commit_callbacks):
+def test_asking_for_someone_elses_address_leaves_their_code_in_the_line(settings, visitor, make_person):
     settings.MAIL_CODES_PER_MINUTE = 1
     emails(1, "sent", 0)
     make_person(email="me@example.com")
-    for browser in (client, Client()):
-        with django_capture_on_commit_callbacks(execute=True):
-            browser.post(reverse("account_reset_password"), {"email": "me@example.com"})
+    visitor.ask_code("me@example.com")
+    visitor.browser = Client()  # somebody else
+    visitor.ask_code("me@example.com")
     assert OutboxEmail.objects.filter(to_email="me@example.com", status="queued").count() == 2
 
 
-def test_a_code_that_failed_once_is_tried_again_soon(client, monkeypatch, django_capture_on_commit_callbacks):
+def test_a_code_that_failed_once_is_tried_again_soon(visitor, monkeypatch):
     from django.core.mail import EmailMultiAlternatives
 
     def down(self, fail_silently=False):
         raise ConnectionError("provider down")
 
     monkeypatch.setattr(EmailMultiAlternatives, "send", down)
-    page = register(client, django_capture_on_commit_callbacks)
+    visitor.ask_code("new@example.com")
+    page = code_page(visitor)
     assert "Your code is on its way" in page and "about 2 minutes" in page
 
 

@@ -222,7 +222,7 @@ def test_admin_makes_attendance_taker_accounts(client, hack, admin_user):
     client.logout()
     response = client.post(reverse("signin"), {"login": one.login_id, "password": password})
     assert response["Location"].startswith(reverse("password_change"))
-    response = client.post(reverse("password_change"), {"new_password1": PASSWORD, "new_password2": PASSWORD})
+    response = client.post(reverse("password_change"), {"password": PASSWORD})
     assert response["Location"] == reverse("staff_home")
     assert reverse("attendance_take", args=[session.token]) in client.get(reverse("staff_home")).content.decode()
     assert client.get(reverse("attendance_take", args=[session.token])).status_code == 200

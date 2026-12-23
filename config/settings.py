@@ -157,9 +157,8 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 
 # --- Sign-in (django-allauth) ----------------------------------------------
-# Everyone signs in with their email (or login ID) and a password. An emailed code is used only to
-# register (it proves the email is theirs) and to set a forgotten password; existing people never get
-# a code just to sign in.
+# Everyone signs in with an email or ID of theirs and a password. An emailed code is only for a new
+# account and for a forgotten password: it shows that the email is theirs, and then they choose a password.
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
@@ -171,29 +170,26 @@ LOGIN_URL = "signin"
 LOGIN_REDIRECT_URL = "my_registrations"
 ACCOUNT_LOGOUT_REDIRECT_URL = "event_list"
 ACCOUNT_LOGIN_METHODS = {"email"}
-ACCOUNT_SIGNUP_FIELDS = ["email*"]  # the password is chosen after the code, on the portal's own page
+ACCOUNT_SIGNUP_FIELDS = ["email*"]
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
-ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
-ACCOUNT_EMAIL_VERIFICATION_SUPPORTS_RESEND = True  # "Send a new code", twice at most
-ACCOUNT_LOGIN_BY_CODE_ENABLED = False  # existing accounts sign in with a password
-ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 15 * 60  # codes can be slow to arrive in a rush
-ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True  # "Forgot password": a code by email, then a new password
-ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT = ACCOUNT_PASSWORD_RESET_BY_CODE_TIMEOUT = 15 * 60
-ACCOUNT_PASSWORD_RESET_BY_CODE_MAX_ATTEMPTS = 5
-ACCOUNT_LOGIN_ON_PASSWORD_RESET = True
-ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True
+ACCOUNT_LOGIN_BY_CODE_ENABLED = True  # the second door of the sign-in page (people.views.CodeDoor)
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True  # another email for your account
+# Six numbers, which a phone's number keys type quickly. Few tries for each code, and few codes for each email, keep them safe.
+ACCOUNT_LOGIN_BY_CODE_FORMAT = ACCOUNT_EMAIL_VERIFICATION_BY_CODE_FORMAT = {"numeric": True, "length": 6, "dashed": False}
+ACCOUNT_LOGIN_BY_CODE_TIMEOUT = ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT = 15 * 60  # emails can be slow in a rush
+ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = ACCOUNT_EMAIL_VERIFICATION_BY_CODE_MAX_ATTEMPTS = 5
 ACCOUNT_SESSION_REMEMBER = True
 ACCOUNT_PREVENT_ENUMERATION = False
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "[KL-CIIE] "
 ACCOUNT_ADAPTER = "people.adapters.AccountAdapter"
-ACCOUNT_FORMS = {"reset_password": "people.forms.SendCodeForm", "add_email": "people.forms.AddEmailForm"}
+ACCOUNT_FORMS = {"add_email": "people.forms.AddEmailForm"}
 # Caddy stands in front of the site and passes on each visitor's own address. Without this, every visitor would seem to
 # come from Caddy's address, and the limits per address would count them all as one person.
 ALLAUTH_TRUSTED_PROXY_COUNT = 1
-# A whole campus can share one address, so these fit a full hall registering at once. Limits per email stay small.
-ACCOUNT_RATE_LIMITS = {"signup": "300/m/ip", "reset_password": "300/m/ip,5/m/key", "reset_password_from_key": "300/m/ip"}
+# A whole campus can share one address, so this fits a full hall asking for codes at once. The limits for each email stay small.
+ACCOUNT_RATE_LIMITS = {"request_login_code": "300/m/ip,5/m/key,10/h/key"}
 SOCIALACCOUNT_ADAPTER = "people.adapters.SocialAccountAdapter"
 SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = False

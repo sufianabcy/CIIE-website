@@ -7,7 +7,7 @@
   <div>
     <span class="eyebrow">{{ event.title }} · {% if who == "faculty" %}Faculty{% else %}Students{% endif %}</span>
     <h1 class="heading-3">Email login details</h1>
-    <p>Each person gets an email with their login (their email) and a new temporary password, valid for {{ days }} days. They choose their own password the first time they sign in, and can reset it themselves later with "Forgot password", so this normally goes to each person once.</p>
+    <p>Each person gets an email with their login (their email) and a new temporary password, valid for {{ days }} days. They choose their own password the first time they sign in. If they forget it, the sign-in page emails them a code, so this normally goes to each person once.</p>
   </div>
 </header>
 {% include "hackathon/_manage_nav.html" %}

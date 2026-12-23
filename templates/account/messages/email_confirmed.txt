@@ -1,1 +1,2 @@
-{{ email }} is confirmed.
+{% comment %}Only for another email on your account. At the sign-in page, the next page says enough.{% endcomment %}
+{% if user.is_authenticated %}{{ email }} is confirmed.{% endif %}

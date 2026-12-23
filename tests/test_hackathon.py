@@ -200,44 +200,43 @@ def test_temporary_password_must_be_changed_before_anything_else(client, hack):
     faculty = make_faculty(hack, "A")
     temp = issue_temp_password(faculty.person, timezone.now() + timedelta(days=1))
     faculty.person.refresh_from_db()
-    response = client.post(reverse("staff_signin"), {"login": faculty.person.login_id.lower(), "password": temp})
+    response = client.post(reverse("signin"), {"login": faculty.person.login_id.lower(), "password": temp})
     assert response["Location"] == reverse("password_change")
     assert client.get(reverse("staff_home"))["Location"] == reverse("password_change") + "?next=%2Ffaculty%2F"
     assert client.get(reverse("my_registrations"))["Location"].startswith(reverse("password_change"))
-    weak = client.post(reverse("password_change"), {"new_password1": "12345678", "new_password2": "12345678"})
-    assert weak.status_code == 200
-    client.post(reverse("password_change"), {"new_password1": GOOD_PASSWORD, "new_password2": GOOD_PASSWORD})
+    assert "You came in with a temporary password." in client.get(reverse("password_change")).content.decode()
+    client.post(reverse("password_change"), {"password": GOOD_PASSWORD})
     faculty.person.refresh_from_db()
     assert not faculty.person.must_change_password and faculty.person.temp_password_expires_at is None
     assert client.get(reverse("staff_home")).status_code == 200
 
     # The old temporary password no longer works; the new one does, by email too.
     client.logout()
-    assert b"don&#x27;t match" in client.post(reverse("staff_signin"), {"login": faculty.person.login_id, "password": temp}).content
-    assert client.post(reverse("staff_signin"), {"login": "A@kluniversity.in", "password": GOOD_PASSWORD})["Location"] == reverse("staff_home")
+    assert b"don&#x27;t match" in client.post(reverse("signin"), {"login": faculty.person.login_id, "password": temp}).content
+    assert client.post(reverse("signin"), {"login": "A@kluniversity.in", "password": GOOD_PASSWORD})["Location"] == reverse("staff_home")
 
     # Regenerating forces the change again.
     client.logout()
     temp2 = issue_temp_password(faculty.person, timezone.now() + timedelta(days=1))
-    assert client.post(reverse("staff_signin"), {"login": "a@kluniversity.in", "password": temp2})["Location"] == reverse("password_change")
+    assert client.post(reverse("signin"), {"login": "a@kluniversity.in", "password": temp2})["Location"] == reverse("password_change")
 
 
 def test_expired_temporary_password_and_lockout(client, hack):
     person = make_faculty(hack, "A").person
     temp = issue_temp_password(person, timezone.now() - timedelta(minutes=1))
-    assert b"expired" in client.post(reverse("staff_signin"), {"login": person.email, "password": temp}).content
+    assert b"expired" in client.post(reverse("signin"), {"login": person.email, "password": temp}).content
 
     temp = issue_temp_password(person, timezone.now() + timedelta(days=1))
     for _ in range(MAX_FAILED_SIGNINS):
-        client.post(reverse("staff_signin"), {"login": person.email, "password": "wrong"})
-    locked = client.post(reverse("staff_signin"), {"login": person.email, "password": temp})
+        client.post(reverse("signin"), {"login": person.email, "password": "wrong"})
+    locked = client.post(reverse("signin"), {"login": person.email, "password": temp})
     assert b"Too many wrong passwords" in locked.content
     assert "_auth_user_id" not in client.session
 
 
 def test_no_password_yet_means_no_password_sign_in(client, make_person):
     student = make_person()
-    response = client.post(reverse("staff_signin"), {"login": student.email, "password": "anything"})
+    response = client.post(reverse("signin"), {"login": student.email, "password": "anything"})
     assert b"don&#x27;t match" in response.content
 
 
@@ -725,9 +724,9 @@ def test_faculty_request_is_pending_with_no_access_until_approved(client, setup,
     assert client.get(reverse("hackathon_judge_event", args=[event.slug])).status_code == 200
     assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 403
     # They can set a password so the faculty sign-in works too.
-    client.post(reverse("password_change"), {"new_password1": GOOD_PASSWORD, "new_password2": GOOD_PASSWORD})
+    client.post(reverse("password_change"), {"password": GOOD_PASSWORD})
     client.logout()
-    assert client.post(reverse("staff_signin"), {"login": "new@kluniversity.in", "password": GOOD_PASSWORD})["Location"] == reverse("staff_home")
+    assert client.post(reverse("signin"), {"login": "new@kluniversity.in", "password": GOOD_PASSWORD})["Location"] == reverse("staff_home")
 
 
 def test_rejected_request_stays_a_student_and_gets_an_email(client, admin_user, make_person):

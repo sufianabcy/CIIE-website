@@ -9,7 +9,7 @@ Temporary password: {{ password }}
 When you sign in you'll choose your own password straight away. The temporary one works until {{ expires_at|date:"j M Y, g:i A" }}.
 {% if role == "faculty" %}Once signed in, the Judging page lists the teams allocated to you: {{ home_url }}{% elif role == "helper" %}Once signed in, your menu shows Supervising or Volunteering for this hackathon: {{ home_url }}{% elif event and event.is_hackathon %}Once signed in you can see your team, room, round timings and, once released, your marks: {{ home_url }}{% endif %}
 
-Forgot your password later, or this one expired? Use "Forgot password" on the sign-in page ({{ reset_url }}) and we'll email you a code to set a new one.
+Forgot your password later, or this one expired? Get a code at {{ code_url }}, then choose a new one.
 
 {{ club_name }}
 Questions: {{ contact_email }}

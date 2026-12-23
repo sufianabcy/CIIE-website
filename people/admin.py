@@ -172,7 +172,7 @@ class PersonAdmin(admin.ModelAdmin):
         if obj.kl_email and is_kl_email(obj.kl_email) and not obj.kl_verified_at:
             obj.kl_verified_at = timezone.now()  # an admin entering it counts as verified
         if not obj.pk:
-            obj.set_unusable_password()  # they set one with "New registration", or get emailed login details
+            obj.set_unusable_password()  # they choose one after an emailed code, or get login details
         super().save_model(request, obj, form, change)
 
     def save_related(self, request, form, formsets, change):

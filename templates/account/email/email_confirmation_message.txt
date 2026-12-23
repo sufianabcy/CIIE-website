@@ -1,0 +1,8 @@
+{% autoescape off %}{{ code }} is your {{ current_site.name }} code.
+
+Type it in the page you have open to add this email to your account. It works for 15 minutes.
+
+You didn't ask for it? Then do nothing: nothing changes without this code.
+
+{{ current_site.name }}
+{{ current_site.domain }}{% endautoescape %}

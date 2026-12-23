@@ -17,6 +17,11 @@ log = logging.getLogger(__name__)
 
 
 class AccountAdapter(DefaultAccountAdapter):
+    error_messages = DefaultAccountAdapter.error_messages | {
+        "incorrect_code": "That isn't the code. Look at the newest email from us.",
+        "too_many_login_attempts": "Too many wrong codes. Get a new one.",
+    }
+
     def send_mail(self, template_prefix, email, context):
         """Route allauth's mail (codes) through the outbox at top priority."""
         # allauth's own send_mail adds current_site; without it the emails read "Hello from !".
@@ -36,9 +41,6 @@ class AccountAdapter(DefaultAccountAdapter):
             kind="code",
             send_now=True,
         ).pk
-
-    def is_open_for_signup(self, request):
-        return SiteSettings.load().signin_email_code_enabled
 
     def get_login_redirect_url(self, request):
         # First sign-in goes through the profile step (certificate name etc.).

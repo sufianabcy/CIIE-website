@@ -79,7 +79,7 @@ def test_send_to_everyone_then_only_the_remaining(client, hack, admin_user, djan
     client.logout()
     response = client.post(reverse("signin"), {"login": "c@kluniversity.in", "password": passwords[0]})
     assert response["Location"].startswith(reverse("password_change"))
-    client.post(reverse("password_change"), {"new_password1": PASSWORD, "new_password2": PASSWORD})
+    client.post(reverse("password_change"), {"password": PASSWORD})
     c.refresh_from_db()
     assert login_states([c])[c.pk].code == "own_password"
 

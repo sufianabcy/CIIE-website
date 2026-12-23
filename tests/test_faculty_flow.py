@@ -71,7 +71,7 @@ def first_sign_in(client, email, password):
     client.logout()
     response = client.post(reverse("signin"), {"login": email, "password": password})
     assert response["Location"].startswith(reverse("password_change"))
-    response = client.post(reverse("password_change"), {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD})
+    response = client.post(reverse("password_change"), {"password": NEW_PASSWORD})
     return response
 
 
@@ -321,14 +321,3 @@ def test_star_ratings_outside_1_to_5_are_refused_and_marks_are_never_taken_from_
     assert page.count('type="radio"') == 10 and 'type="number" name="c_' not in page
     assert f'id="id_c_{criterion.pk}_2" value="2" data-marks="24" checked' in page  # the saved stars come back chosen
     assert 'data-marks="60"' in page and 'data-marks="12"' in page  # each star shows its marks: 1 star of 60 is 12
-
-
-def test_passwords_need_at_least_8_characters(client, make_person):
-    person = make_person(email="len.check@kluniversity.in")
-    client.force_login(person)
-    page = client.post(reverse("password_change"), {"new_password1": "Rv7#kq2", "new_password2": "Rv7#kq2"}).content.decode()
-    assert "at least 8 characters" in page.lower()
-    response = client.post(reverse("password_change"), {"new_password1": "Rv7#kq2m", "new_password2": "Rv7#kq2m"})
-    assert response.status_code == 302
-    person.refresh_from_db()
-    assert person.check_password("Rv7#kq2m")

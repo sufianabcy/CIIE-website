@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% comment %}One card in the middle of the page, for a step of signing in or another short form.{% endcomment %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="card-page" data-short-form>
+  <div class="form-card">{% block card %}{% endblock %}</div>
+  {% block below %}{% endblock %}
+</div>
+{% endblock %}

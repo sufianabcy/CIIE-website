@@ -1,93 +1,19 @@
 {% extends "base.html" %}
 {% load socialaccount %}
-{% block title %}{% if mode == "register" %}New registration{% else %}Sign in{% endif %}{% endblock %}
+{% block title %}Sign in{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<div class="auth-wrap">
-  <div class="auth-art" aria-hidden="true">
-    <span class="a-cube"></span><span class="a-ring"></span><span class="a-orb"></span>
-    {% if mode == "register" %}
-    <h2>New here? Three quick steps.</h2>
-    <p>Confirm your email with a code, choose a password, then tell us whether you're a student or faculty. After that you sign in with your email and password.</p>
-    {% else %}
-    <h2>Students, faculty and supervisors sign in here.</h2>
-    <p>Use your email and password. If the organisers emailed you login details, use the temporary password from that email; you'll choose your own straight away.</p>
-    {% endif %}
-  </div>
-  <div class="auth-card">
-    <nav class="auth-tabs" aria-label="Sign in or register">
-      <a href="{% url 'signin' %}{% if next %}?next={{ next|urlencode }}{% endif %}"{% if mode != "register" %} aria-current="page"{% endif %}>Sign in</a>
-      <a href="{% url 'signin' %}?mode=register{% if next %}&amp;next={{ next|urlencode }}{% endif %}"{% if mode == "register" %} aria-current="page"{% endif %}>New registration</a>
-    </nav>
-
-    {% if mode == "register" %}
-      <h1 class="heading-3 mb-2">New registration</h1>
-      <ol class="auth-steps" aria-label="Steps">
-        <li class="is-now"><span class="n">1</span>Email and code</li>
-        <li><span class="n">2</span>Password</li>
-        <li><span class="n">3</span>Student or faculty</li>
-      </ol>
-      {% if routes.email_code %}
-      <form method="post" action="{% url 'signin' %}" novalidate data-validate>
-        {% csrf_token %}
-        <input type="hidden" name="mode" value="register">
-        <input type="hidden" name="next" value="{{ next }}">
-        {% if register_form.listed %}
-        <div class="alert alert-info" role="status" data-testid="listed-notice">
-          <strong>You may already have an account</strong>
-          <p class="mb-0 mt-1">This email is saved for someone who signs in with a different one. If that is you, type the other one below. For KL students it is the KL email, like 2300012345@kluniversity.in. Your team, room and events are already there.</p>
-        </div>
-        {% endif %}
-        <div class="mb-3">
-          <label class="form-label" for="{{ register_form.email.id_for_label }}">{{ register_form.email.label }}</label>
-          {{ register_form.email }}
-          {% for e in register_form.email.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
-          <div class="field-error" data-error-for="{{ register_form.email.id_for_label }}" hidden></div>
-          <div class="form-text">KL students and faculty: use your KL email to be verified as KL in the same step.</div>
-        </div>
-        <button class="btn btn-primary btn-lg w-100" type="submit">{% include "ui/icon.html" with name="mail" %}Email me a code</button>
-        {% if register_form.listed %}<button class="btn btn-quiet w-100 mt-2" type="submit" name="new_account" value="1">That isn't me. Make a new account with this email</button>{% endif %}
-      </form>
-      <p class="small text-secondary mt-3 mb-0">Already registered? <a href="{% url 'signin' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in with your password</a>. If the organisers added you but you've never set a password, register here with your KL email: you'll get a code to set one.</p>
-      {% else %}
-      <div class="alert alert-warning mb-0">New registrations are paused for a few minutes. Please try again shortly.</div>
-      {% endif %}
-    {% else %}
-      <h1 class="heading-3 mb-2">Sign in</h1>
-      <p class="text-secondary mb-4">With your email or ID, and your password.</p>
-      <form method="post" action="{% url 'signin' %}" novalidate>
-        {% csrf_token %}
-        <input type="hidden" name="mode" value="signin">
-        <input type="hidden" name="next" value="{{ next }}">
-        <div class="mb-3"><label class="form-label" for="{{ signin_form.login.id_for_label }}">{{ signin_form.login.label }}</label>{{ signin_form.login }}{% for e in signin_form.login.errors %}<div class="field-error">{{ e }}</div>{% endfor %}<div class="form-text">{{ signin_form.login.help_text }}</div></div>
-        <div class="mb-2"><label class="form-label" for="{{ signin_form.password.id_for_label }}">{{ signin_form.password.label }}</label>{{ signin_form.password }}{% for e in signin_form.password.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
-        <p class="small mb-4"><a href="{% url 'account_reset_password' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Forgot password, or never set one?</a></p>
-        <button class="btn btn-primary btn-lg w-100" type="submit">{% include "ui/icon.html" with name="sign-in" %}Sign in</button>
-      </form>
-      <p class="small text-secondary mt-3 mb-0">New here? <a href="{% url 'signin' %}?mode=register{% if next %}&amp;next={{ next|urlencode }}{% endif %}">New registration</a></p>
-    {% endif %}
-
-    {% if routes.google or routes.microsoft %}
-      <div class="divider">or</div>
-      {% if routes.microsoft %}
-        <form method="post" action="{% provider_login_url 'microsoft' next=next %}" class="mb-2">{% csrf_token %}
-          <button class="btn btn-quiet btn-lg w-100" type="submit">Sign in with your KL Microsoft account</button>
-        </form>
-      {% endif %}
-      {% if routes.google %}
-        <form method="post" action="{% provider_login_url 'google' next=next %}">{% csrf_token %}
-          <button class="btn btn-quiet btn-lg w-100" type="submit">Continue with Google</button>
-        </form>
-      {% endif %}
-    {% endif %}
-
-    {% if routes.in_app_browser %}
-      <div class="alert alert-secondary small mt-3 mb-0">
-        You seem to be inside an app's built-in browser, where Google sign in does not work.
-        Use your email above, or open this page in Chrome or Safari (menu, then "Open in browser").
-      </div>
-    {% endif %}
-    {% if mode == "register" %}<p class="small text-secondary mt-4 mb-0">Codes come from {{ CLUB_NAME }}. If one doesn't arrive in a few minutes, check Spam or Junk, then ask for a new one.</p>{% endif %}
-  </div>
+<h1 class="heading-3 doors-title">Sign in</h1>
+<div class="doors" data-short-form>
+  {% if code_first %}{% include "people/door_code.html" %}{% include "people/door_password.html" %}
+  {% else %}{% include "people/door_password.html" %}{% include "people/door_code.html" %}{% endif %}
 </div>
+{% if google or microsoft %}
+<div class="doors-more">
+  <div class="divider">or</div>
+  {% if microsoft %}<form method="post" action="{% provider_login_url 'microsoft' next=next %}">{% csrf_token %}<button class="btn btn-quiet btn-lg w-100" type="submit">Sign in with your KL Microsoft account</button></form>{% endif %}
+  {% if google %}<form method="post" action="{% provider_login_url 'google' next=next %}">{% csrf_token %}<button class="btn btn-quiet btn-lg w-100" type="submit">Continue with Google</button></form>{% endif %}
+</div>
+{% endif %}
+{% if google_blocked %}<p class="card-note">This page is open inside another app, where "Continue with Google" doesn't work. Open it in Chrome or Safari to use that.</p>{% endif %}
 {% endblock %}

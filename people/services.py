@@ -9,7 +9,10 @@ import logging
 import secrets
 
 from allauth.account.models import EmailAddress
+from django.db import IntegrityError, transaction
 from django.utils import timezone
+
+from ops.models import SiteSettings
 
 from .finder import listed_with, owner_of, taken_by
 from .models import Person, is_kl_email, normalise_email, student_id_from_kl_email
@@ -48,6 +51,15 @@ def issue_temp_password(person: Person, expires_at) -> str:
     return raw
 
 
+def save_password(person: Person, password: str) -> None:
+    """A password they chose themselves. It takes the place of a temporary one, and lifts the lock of too many wrong tries."""
+    person.set_password(password)
+    person.must_change_password = False
+    person.temp_password_expires_at = None
+    person.failed_password_signins = 0
+    person.save()
+
+
 class SignInRefused(Exception):
     """Why a password doesn't sign them in, in words for the person."""
 
@@ -55,16 +67,16 @@ class SignInRefused(Exception):
 def check_password_signin(person: Person | None, password: str) -> Person:
     """The person, if this password signs them in now; otherwise SignInRefused. Too many wrong tries lock the account
     until they choose a new password by emailed code."""
-    wrong = "That login and password don't match."
+    wrong = "These don't match. Try again, or get a code to choose a new password."
     if person is None or not person.is_active or not person.has_usable_password():
         raise SignInRefused(wrong)
     if person.failed_password_signins >= MAX_FAILED_SIGNINS:
-        raise SignInRefused("Too many wrong passwords. Use \"Forgot password\" to set a new one by email code, or ask the organisers.")
+        raise SignInRefused("Too many wrong passwords. Get a code to choose a new one, or ask the organisers.")
     if not person.check_password(password or ""):
         Person.objects.filter(pk=person.pk).update(failed_password_signins=person.failed_password_signins + 1)
         raise SignInRefused(wrong)
     if person.must_change_password and person.temp_password_expires_at and timezone.now() > person.temp_password_expires_at:
-        raise SignInRefused("This temporary password has expired. Use \"Forgot password\" to set your own by email code, or ask the organisers for a new one.")
+        raise SignInRefused("This temporary password has expired. Get a code to choose your own, or ask the organisers for a new one.")
     Person.objects.filter(pk=person.pk).update(failed_password_signins=0)
     return person
 
@@ -73,7 +85,11 @@ def check_password_signin(person: Person | None, password: str) -> Person:
 
 
 class CannotOpen(Exception):
-    """Why a code to this address opens no account, in words for the person."""
+    """Why no code goes to this address, in words for the person."""
+
+
+class OnlyWrittenDown(CannotOpen):
+    """The address is written down for someone who signs in with a different one, and that may be who is asking."""
 
 
 def _signs_in_with(person, email) -> bool:
@@ -84,21 +100,39 @@ def _in_use(person) -> bool:
     return has_own_password(person) or EmailAddress.objects.filter(user=person, verified=True).exists()
 
 
-def account_to_open(email: str) -> Person:
-    """The account that a code sent to this address opens.
+def account_to_open(email: str, not_them: bool = False) -> Person | None:
+    """The account that a code sent to this address opens, or None when that makes a new one.
 
     The KL email of a KL ID an organiser typed opens that account too, but only while nobody uses it yet: a mistyped ID
-    must never let one student in to another's account.
+    must never let one student in to another's account. not_them: they say that they are not the person this address is
+    written down for.
     """
     person = owner_of(email)
-    if person is None and listed_with(email):
-        raise CannotOpen("This email is saved for you, but you sign in with a different one. For KL students it is the KL email.")
     if person is None:
-        raise CannotOpen("No account has this email. New here? Choose New registration.")
+        if listed_with(email) and not not_them:
+            raise OnlyWrittenDown("This email is saved for someone who signs in with a different one. If that is you, type your "
+                                  "KL ID or KL email here: your team, room and events are already there.")
+        if not SiteSettings.load().signin_email_code_enabled:
+            raise CannotOpen("New accounts are paused for a few minutes. Please try again soon.")
+        return None
     if not person.is_active:
         raise CannotOpen("This account is switched off. Please ask the organisers.")
     if not _signs_in_with(person, email) and _in_use(person):
         raise CannotOpen("Your KL ID is on an account that signs in with another email. Use that email, or ask the organisers.")
+    return person
+
+
+def open_account(email: str) -> Person:
+    """The account that a code to this address opens, made now if it is a new one."""
+    person = account_to_open(email, not_them=True)
+    if person is None:
+        _forget_unproved(email)
+        try:
+            with transaction.atomic():
+                person = Person.objects.create_user(email=email, must_change_password=True)
+        except IntegrityError:  # the button was pressed twice
+            person = account_to_open(email)
+    _expect_code(person, email)
     return person
 
 
@@ -112,7 +146,7 @@ def keep_main_email(person: Person) -> None:
         EmailAddress.objects.update_or_create(user=person, email=person.email, defaults={"primary": True})
 
 
-def expect_code(person: Person, email: str) -> None:
+def _expect_code(person: Person, email: str) -> None:
     """Note that this address is theirs to prove. Without the note, allauth forgets that the code proved it, and asks for
     a second code."""
     keep_main_email(person)
@@ -151,7 +185,7 @@ def mark_kl_verified(person: Person, kl_email: str) -> None:
     person.save(update_fields=["kl_email", "student_id", "kl_verified_at"])
 
 
-def forget_unproved(email: str) -> None:
+def _forget_unproved(email: str) -> None:
     """Drop notes of an address that is nobody's: a code nobody used, or a mistyped email since corrected."""
     if owner_of(email) is None:
         EmailAddress.objects.filter(email=email, verified=False).delete()

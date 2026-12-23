@@ -59,10 +59,8 @@ def test_kl_only_event_needs_kl_verification(client, make_event, make_person):
     assert not Registration.objects.filter(event=event).exists()
 
 
-def test_new_registration_creates_account_and_sends_code(client, db, django_capture_on_commit_callbacks):
-    with django_capture_on_commit_callbacks(execute=True):
-        response = client.post(reverse("signin"), {"mode": "register", "email": "New.Person@Example.com"})
-    assert response.status_code == 302
+def test_a_code_is_not_kept_after_it_is_sent(visitor):
+    visitor.ask_code("New.Person@Example.com")
     assert Person.objects.filter(email="new.person@example.com").exists()
     code_mail = OutboxEmail.objects.get(kind="code")
     assert code_mail.to_email == "new.person@example.com"
@@ -70,25 +68,8 @@ def test_new_registration_creates_account_and_sends_code(client, db, django_capt
     assert "removed after sending" in code_mail.text_body  # codes are not kept
 
 
-def test_code_email_names_the_club(client, db, django_capture_on_commit_callbacks):
-    with django_capture_on_commit_callbacks(execute=True):
-        client.post(reverse("signin"), {"mode": "register", "email": "someone@example.com"})
-    body = mail.outbox[-1].body
-    assert "Hello from KL-CIIE!" in body
-    assert "from !" not in body and "using !" not in body
-
-
-def _code(body):
-    return next(line.strip() for line in body.splitlines() if line.strip() and len(line.strip()) <= 9
-                and line.strip().replace("-", "").isalnum() and line.strip().upper() == line.strip())
-
-
-def test_registering_with_a_kl_email_marks_kl_students(client, db, django_capture_on_commit_callbacks):
-    with django_capture_on_commit_callbacks(execute=True):
-        response = client.post(reverse("signin"), {"mode": "register", "email": "2300031234@kluniversity.in"})
-    assert response.status_code == 302
-    client.post(reverse("account_email_verification_sent"), {"code": _code(mail.outbox[-1].body)})
-    person = Person.objects.get(email="2300031234@kluniversity.in")
+def test_coming_in_with_a_kl_email_marks_kl_students(visitor):
+    person = visitor.come_in_with_a_code("2300031234@kluniversity.in")
     assert person.is_kl_verified
     assert person.student_id == "2300031234"
 

@@ -3,61 +3,57 @@ from urllib.parse import urlencode
 
 from allauth.account.adapter import get_adapter
 from allauth.account.models import EmailAddress
-from allauth.account.views import PasswordResetView, SignupView
+from allauth.account.views import RequestLoginCodeView
+from allauth.core import ratelimit
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 
 from ops.models import SiteSettings
 
-from .finder import find_typed, listed_with, owner_of
-from .forms import ProfileForm, RegisterForm, SignInForm
-from .models import Person, is_kl_email, normalise_email
+from .finder import find_typed
+from .forms import (
+    ChangePasswordForm,
+    CodeForm,
+    NewPasswordForm,
+    ProfileForm,
+    SignInForm,
+)
+from .models import Person, is_kl_email
 from .services import (
-    CannotOpen,
     SignInRefused,
-    account_to_open,
     check_password_signin,
-    forget_unproved,
     has_own_password,
+    open_account,
+    save_password,
 )
 
 IN_APP_BROWSERS = ("Instagram", "FBAN", "FBAV", "WhatsApp", "Snapchat", "LinkedInApp", "Line/")
 WRONG_PASSWORDS_PER_HOUR = 300  # from one address, which a whole campus can share. One account locks after far fewer.
 
 
-def _safe_next(request, url: str | None) -> str:
-    if url and url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
-        return url
-    return ""
+# --- Where someone goes next ----------------------------------------------------------------------
+
+
+def _next(request) -> str:
+    """The page they were on their way to, if it is one of ours."""
+    url = request.POST.get("next") or request.GET.get("next") or ""
+    ours = url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()}, require_https=request.is_secure())
+    return url if ours else ""
 
 
 def _with_next(name: str, next_url: str) -> str:
     url = reverse(name)
     return f"{url}?{urlencode({'next': next_url})}" if next_url and next_url != url else url
-
-
-def signin_routes(request) -> dict:
-    site = SiteSettings.load()
-    agent = request.META.get("HTTP_USER_AGENT", "")
-    in_app = any(marker in agent for marker in IN_APP_BROWSERS)
-    return {
-        "email_code": site.signin_email_code_enabled,
-        "google": bool(site.signin_google_enabled and settings.GOOGLE_CLIENT_ID and not in_app),
-        "microsoft": bool(
-            site.signin_microsoft_enabled and settings.MICROSOFT_CLIENT_ID and settings.KL_MICROSOFT_TENANT_ID
-        ),
-        "in_app_browser": in_app,
-    }
 
 
 def _staff_landing(person) -> str:
@@ -80,104 +76,121 @@ def _onward(person, next_url: str):
     return redirect(next_url or landing)
 
 
-def _after_signin(person, next_url: str):
-    if person.must_change_password:
-        return redirect(_with_next("password_change", next_url))
-    return _onward(person, next_url)
+# --- The sign-in page -----------------------------------------------------------------------------
 
 
-def _password_signin(request, form):
-    """Sign in with any email or ID of theirs and a password. A response on success, else None (with a message)."""
+def _doors(request, password_form=None, code_form=None) -> dict:
+    """The sign-in page has two doors: a password opens the first, an emailed code the second. The one someone came for
+    is shown first."""
+    site = SiteSettings.load()
+    google = site.signin_google_enabled and settings.GOOGLE_CLIENT_ID
+    in_app = any(marker in request.META.get("HTTP_USER_AGENT", "") for marker in IN_APP_BROWSERS)
+    return {
+        "password_form": password_form or SignInForm(),
+        # What they typed at the first door is there already, for when they forgot the password.
+        "code_form": code_form or CodeForm(initial={"email": request.POST.get("login", "")}),
+        "code_first": code_form is not None,
+        "next": _next(request),
+        "google": google and not in_app,
+        "google_blocked": google and in_app,
+        "microsoft": site.signin_microsoft_enabled and settings.MICROSOFT_CLIENT_ID and settings.KL_MICROSOFT_TENANT_ID,
+    }
+
+
+def _check_password(request, typed: str, password: str) -> Person:
+    """Whose password this is. An address that types very many wrong ones has to wait."""
     wrong_tries = f"wrong-passwords:{get_adapter(request).get_client_ip(request)}:{int(time.time() // 3600)}"
     if cache.get(wrong_tries, 0) >= WRONG_PASSWORDS_PER_HOUR:
-        messages.error(request, "Too many wrong tries from this network. Wait an hour, or use \"Forgot password\".")
-        return None
+        raise SignInRefused("Too many wrong tries from this network. Wait an hour, or get a code to choose a new password.")
     try:
-        person = check_password_signin(find_typed(form.cleaned_data["login"]), form.cleaned_data["password"])
-    except SignInRefused as refused:
+        return check_password_signin(find_typed(typed), password)
+    except SignInRefused:
         cache.set(wrong_tries, cache.get(wrong_tries, 0) + 1, 3600)
-        messages.error(request, str(refused))
-        return None
-    login(request, person, backend="django.contrib.auth.backends.ModelBackend")
-    return _after_signin(person, _safe_next(request, form.cleaned_data.get("next")))
-
-
-def _register(request, form, routes):
-    """New registration: a code to the email, then a password, then their details.
-
-    A brand-new email gets an account and a verification code (allauth's sign-up). An account the organisers
-    already made, with no password of its own yet, gets a code to set one (allauth's reset by code), so it
-    is the same three steps for them. Someone who already has a password is told to sign in instead.
-    An email that is only written down for someone is no proof of who is typing it: the page asks for the one they
-    sign in with, or makes a new account when they say it isn't them.
-    """
-    if not routes["email_code"]:
-        messages.error(request, "New registrations are paused for a few minutes. Please try again shortly.")
-        return None
-    email = normalise_email(form.cleaned_data["email"])
-    person = owner_of(email)
-    if person is not None and has_own_password(person):
-        messages.error(request, "You already have an account with this email. Sign in with your password, "
-                                "or use \"Forgot password\" if you don't remember it.")
-        return redirect(_with_next("signin", _safe_next(request, form.cleaned_data.get("next"))))
-    if person is None and listed_with(email) and not form.cleaned_data["new_account"]:
-        form.listed = True
-        return None
-    if person is None:
-        forget_unproved(email)
-    else:
-        try:
-            account_to_open(email)
-        except CannotOpen as why:
-            form.add_error("email", str(why))
-            return None
-    post = request.POST.copy()
-    post["email"] = email  # the code goes to the address they typed, which is theirs
-    post["next"] = _safe_next(request, form.cleaned_data.get("next"))
-    request.POST = post
-    if person is None:
-        return SignupView.as_view()(request)
-    return PasswordResetView.as_view()(request)
+        raise
 
 
 @never_cache
 def signin(request):
-    """Two choices: sign in (email and password, no code) or a new registration (email, code, password, details)."""
-    next_url = _safe_next(request, request.GET.get("next") or request.POST.get("next"))
+    """The sign-in page, and its first door: a password."""
+    next_url = _next(request)
+    if "register" in (request.GET.get("mode"), request.POST.get("mode")):  # the link in older emails
+        return redirect(_with_next("signin_code", next_url))
     if request.user.is_authenticated:
         return redirect(next_url or _staff_landing(request.user))
-    routes = signin_routes(request)
-    mode = "register" if (request.POST.get("mode") or request.GET.get("mode")) == "register" else "signin"
-    posted = request.method == "POST"
-    signin_form = SignInForm(request.POST if posted and mode == "signin" else None, initial={"next": next_url})
-    register_form = RegisterForm(request.POST if posted and mode == "register" else None, initial={"next": next_url})
-    if posted and mode == "signin" and signin_form.is_valid():
-        response = _password_signin(request, signin_form)
-        if response:
-            return response
-    elif posted and mode == "register" and register_form.is_valid():
-        response = _register(request, register_form, routes)
-        if response:
-            return response
-    return render(request, "people/signin.html", {
-        "mode": mode, "signin_form": signin_form, "register_form": register_form, "routes": routes, "next": next_url,
-    })
+    form = SignInForm(request.POST or None)
+    if form.is_valid():
+        try:
+            person = _check_password(request, form.cleaned_data["login"], form.cleaned_data["password"])
+        except SignInRefused as why:
+            form.add_error(None, str(why))
+        else:
+            login(request, person, backend="django.contrib.auth.backends.ModelBackend")
+            if person.must_change_password:
+                return redirect(_with_next("password_change", next_url))
+            return _onward(person, next_url)
+    return render(request, "people/signin.html", _doors(request, password_form=form))
+
+
+@method_decorator(never_cache, name="dispatch")
+class CodeDoor(RequestLoginCodeView):
+    """The second door: an emailed code, for someone new and for a forgotten password. The code opens the account that
+    the email belongs to, and a password comes next (see PasswordChangeRequiredMiddleware)."""
+
+    form_class = CodeForm
+    template_name = "people/signin.html"
+
+    def get_initial(self):
+        old_code = "old_code" in self.request.GET  # theirs has stopped working, so the email is there for a new one
+        return {"email": self.request.session.get("code_to", "") if old_code else ""}
+
+    def _redirect_to_pending_stage(self, request, stage):
+        return None  # whoever comes back here wants a new code, not the page that waits for the last one
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        return context | _doors(self.request, code_form=context["form"]) | {"old_code": "old_code" in self.request.GET}
+
+    def form_valid(self, form):
+        email = form.cleaned_data["email"]
+        if not ratelimit.consume(self.request, action="request_login_code", key=email):
+            form.add_error("email", "That was a lot of codes. Wait a few minutes, then try again.")
+            return self.form_invalid(form)
+        self.request.session["code_to"] = email
+        form._user = open_account(email)
+        return super().form_valid(form)
+
+
+# --- Passwords ------------------------------------------------------------------------------------
 
 
 @never_cache
-def staff_signin(request):
-    """The old faculty sign-in address: the one sign-in page now takes passwords from everyone."""
-    if request.method == "POST":
-        return signin(request)
-    query = request.GET.urlencode()
-    return redirect(reverse("signin") + (f"?{query}" if query else ""))
+@login_required
+def password_change(request):
+    """Choose a password: after an emailed code, in place of a temporary one, or any time."""
+    person, next_url = request.user, _next(request)
+    by_code = request.session.get("came_by_code", False)
+    knows_theirs = has_own_password(person) and not by_code
+    form = (ChangePasswordForm if knows_theirs else NewPasswordForm)(person, request.POST or None)
+    if form.is_valid():
+        save_password(person, form.cleaned_data["password"])
+        update_session_auth_hash(request, person)
+        request.session.pop("came_by_code", None)
+        messages.success(request, "Password saved. Use it next time you sign in.")
+        return _onward(person, next_url)
+    return render(request, "people/password_change.html", {
+        "form": form, "by_code": by_code, "temporary": person.must_change_password and not by_code,
+        "knows_theirs": knows_theirs, "next": next_url,
+    })
+
+
+# --- Details --------------------------------------------------------------------------------------
 
 
 @login_required
 def profile(request):
     """Your details. The first time after a new registration: "Are you a student or faculty?", then only those details."""
     person = request.user
-    next_url = _safe_next(request, request.GET.get("next") or request.POST.get("next"))
+    next_url = _next(request)
     first_time = not person.profile_complete
     choosing = (
         first_time and person.source == Person.Source.SIGNUP and person.kind == Person.Kind.STUDENT
@@ -237,29 +250,4 @@ def _faculty_registration(request, person, next_url):
     return render(request, "people/profile.html", {
         "form": form, "next": next_url, "first_time": True, "choosing": True, "as_faculty": True,
         "kl_domains": settings.KL_EMAIL_DOMAINS,
-    })
-
-
-@never_cache
-@login_required
-def password_change(request):
-    """Choose your own password: after a new registration's code, after signing in with a temporary one, or any time."""
-    person = request.user
-    next_url = _safe_next(request, request.GET.get("next") or request.POST.get("next"))
-    changing = has_own_password(person)  # a normal change asks for the current password first
-    form = (PasswordChangeForm if changing else SetPasswordForm)(person, request.POST or None)
-    for field in form.fields.values():
-        field.widget.attrs["class"] = "form-control form-control-lg"
-    if request.method == "POST" and form.is_valid():
-        person = form.save(commit=False)
-        person.must_change_password = False
-        person.temp_password_expires_at = None
-        person.failed_password_signins = 0
-        person.save()
-        update_session_auth_hash(request, person)
-        messages.success(request, "Password saved. Use it with your email next time you sign in.")
-        return _onward(person, next_url)
-    return render(request, "people/password_change.html", {
-        "form": form, "forced": person.must_change_password, "first": not person.has_usable_password(),
-        "changing": changing, "next": next_url,
     })

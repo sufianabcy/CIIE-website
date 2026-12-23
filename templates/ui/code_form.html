@@ -1,0 +1,38 @@
+{% load code_email %}{% comment %}
+The box for an emailed code, and where the code is: sent, still in the line, or not coming today.
+form, action: the box, and the page that checks it. email: where the code went. next_step: what comes after it.
+again_url, again_name: the form that sends a new code. back_url: to use another email.
+{% endcomment %}
+{% code_still_waiting as waiting %}
+{% if waiting and not waiting.minutes %}
+  <h1 class="heading-4">No more codes today</h1>
+  <p>The website has sent all the emails it can send in one day, so your code can't go out. Please ask the {{ CLUB_NAME }} team for help, or try again tomorrow.</p>
+  <a class="btn btn-primary btn-lg w-100" href="{{ back_url }}">Go back</a>
+{% else %}
+  {% if waiting %}
+  <h1 class="heading-4">Your code is on its way</h1>
+  <p>Emails are going out slowly right now. In about {{ waiting.minutes }} minute{{ waiting.minutes|pluralize }} it reaches <strong>{{ email }}</strong>. Keep this page open, and type the code here when it comes.</p>
+  {% else %}
+  <h1 class="heading-4">Check your email</h1>
+  <p>We sent six numbers to <strong>{{ email }}</strong>. Type them here. {{ next_step }}</p>
+  {% endif %}
+  <form class="code-form" method="post" action="{{ action }}" novalidate data-validate>
+    {% csrf_token %}{{ redirect_field }}
+    <div class="field">
+      <label class="form-label" for="code">Your code</label>
+      <input class="form-control form-control-lg{% if form.code.errors %} is-invalid{% endif %}" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required{% if form.code.errors %} aria-invalid="true"{% endif %} aria-describedby="code_error">
+      <div class="field-error" id="code_error" data-error-for="code"{% if not form.code.errors %} hidden{% endif %}>{{ form.code.errors|join:" " }}</div>
+    </div>
+    <button class="btn btn-primary btn-lg w-100" type="submit">Continue</button>
+  </form>
+  <div class="card-links">
+    {% if not waiting %}
+    <form method="post" action="{{ again_url }}">
+      {% csrf_token %}{{ redirect_field }}<input type="hidden" name="email" value="{{ email }}">
+      <button class="btn btn-quiet" type="submit"{% if again_name %} name="{{ again_name }}"{% endif %}>Send a new code</button>
+    </form>
+    {% endif %}
+    <a class="btn btn-quiet" href="{{ back_url }}">Use another email</a>
+  </div>
+  {% if not waiting %}<p class="card-note">No email after a minute? Look in Spam or Junk first, then send a new code.</p>{% endif %}
+{% endif %}
