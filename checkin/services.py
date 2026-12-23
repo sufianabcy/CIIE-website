@@ -2,14 +2,14 @@
 
 from dataclasses import dataclass, field
 
-from allauth.account.models import EmailAddress
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.text import capfirst
 
 from events.models import Event
-from people.models import Person, is_kl_email, normalise_email
+from people.finder import find_or_create, find_typed
+from people.models import Person, is_kl_email, is_kl_id
 from registrations.models import Registration, normalise_pass_code
 from registrations.services import register
 
@@ -107,6 +107,7 @@ def search(event: Event, text: str, limit: int = 12) -> list[Registration]:
         Q(person__full_name__icontains=text)
         | Q(person__email__icontains=text)
         | Q(person__kl_email__icontains=text)
+        | Q(person__contact_email__icontains=text)
         | Q(person__student_id__iexact=text)
     )
     if len(digits) >= 6:
@@ -129,47 +130,23 @@ def undo(checkin: CheckIn, *, by, reason: str) -> None:
     checkin.save(update_fields=["undone_at", "undone_by", "undo_reason"])
 
 
-def find_or_create_person(*, name: str, email: str = "", kl_id: str = "", phone: str = "") -> Person:
-    """The walk-in desk's three fields become (or find) one person record."""
-    email = normalise_email(email)
-    kl_id = (kl_id or "").strip()
-    if kl_id and not email and settings.KL_STUDENT_EMAIL_FORMAT:
-        email = normalise_email(settings.KL_STUDENT_EMAIL_FORMAT.format(id=kl_id))
-    person = None
-    if kl_id:
-        person = Person.objects.filter(student_id=kl_id).first()
-    if person is None and email:
-        person = (
-            Person.objects.filter(Q(email__iexact=email) | Q(kl_email__iexact=email)).first()
-            or Person.objects.filter(emailaddress__email__iexact=email).first()
-        )
-    if person:
-        return person
-    try:
-        with transaction.atomic():
-            person = Person.objects.create_user(
-                email=email,
-                full_name=name.strip(),
-                phone=phone.strip(),
-                student_id=kl_id,
-                institution="KL University" if (kl_id or is_kl_email(email)) else "",
-                source=Person.Source.WALK_IN,
-            )
-            if email:
-                # Unverified until they sign in with a code sent to it; then it is theirs.
-                EmailAddress.objects.create(user=person, email=email, primary=True, verified=False)
-    except IntegrityError:
-        # Another desk added them a moment ago: use that record.
-        person = (Person.objects.filter(student_id=kl_id).first() if kl_id else None) or Person.objects.filter(
-            Q(email__iexact=email) | Q(kl_email__iexact=email)).first()
-        if person is None:
-            raise
-    return person
+class WalkInError(Exception):
+    """Something the desk has to correct. The message never names anyone else."""
 
 
 def walk_in(event: Event, *, name: str, email: str, kl_id: str, phone: str, kind: str, by, gate: str = "") -> DoorResult:
     """kind is CheckIn.Method.WALK_IN (never registered) or MANUAL_ADD (said they did)."""
-    person = find_or_create_person(name=name, email=email, kl_id=kl_id, phone=phone)
+    person = find_typed(kl_id or email)  # already here, a faculty member by their employee ID included
+    if person is None:
+        if kl_id and not is_kl_id(kl_id):
+            raise WalkInError("Nobody has this ID yet, and it doesn't look like a KL ID. Enter their KL ID or an email address.")
+        found = find_or_create(
+            name=name, student_id=kl_id, email=email, phone=phone, source=Person.Source.WALK_IN, id_first=True, fill=False,
+            institution="KL University" if kl_id or is_kl_email(email) else "",
+        )
+        if found.problem:
+            raise WalkInError(capfirst(found.public_problem) + ".")
+        person = found.person
     source = Registration.Source.WALK_IN if kind == CheckIn.Method.WALK_IN else Registration.Source.MANUAL
     registration = Registration.objects.filter(event=event, person=person).first()
     if registration is None or not registration.is_confirmed:

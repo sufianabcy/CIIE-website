@@ -21,12 +21,17 @@ def is_kl_email(email: str | None) -> bool:
     return email.rsplit("@", 1)[1] in settings.KL_EMAIL_DOMAINS
 
 
+def is_kl_id(text: str) -> bool:
+    """True when it looks like a student's KL ID."""
+    return bool(re.match(settings.KL_STUDENT_ID_PATTERN, text))
+
+
 def student_id_from_kl_email(email: str | None) -> str:
     """The ID part of a KL address, if it looks like a student ID (to verify)."""
     if not is_kl_email(email):
         return ""
     local = normalise_email(email).split("@", 1)[0]
-    return local if re.match(settings.KL_STUDENT_ID_PATTERN, local) else ""
+    return local if is_kl_id(local) else ""
 
 
 class PersonManager(BaseUserManager):

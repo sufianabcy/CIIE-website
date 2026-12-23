@@ -13,8 +13,8 @@
   </header>
   {% if result %}
     <div class="alert {% if result.outcome == 'checked_in' %}alert-success{% elif result.outcome == 'already' %}alert-warning{% else %}alert-danger{% endif %}">
-      {% if result.outcome == 'checked_in' %}Checked in: <strong>{{ result.registration.person.full_name }}</strong>
-      {% elif result.outcome == 'already' %}Already checked in: <strong>{{ result.registration.person.full_name }}</strong>
+      {% if result.outcome == 'checked_in' %}Checked in: <strong>{{ result.registration.person.display_name }}</strong>
+      {% elif result.outcome == 'already' %}Already checked in: <strong>{{ result.registration.person.display_name }}</strong>
       {% else %}{{ result.message|default:"Could not check in." }}{% endif %}
     </div>
   {% endif %}

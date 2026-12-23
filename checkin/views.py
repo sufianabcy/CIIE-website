@@ -85,17 +85,21 @@ def walk_in(request, slug):
         except ValidationError:
             form.add_error("kl_id_or_email", "Enter a KL ID or a valid email address.")
         else:
-            result = services.walk_in(
-                event,
-                name=form.cleaned_data["name"],
-                email=email,
-                kl_id=kl_id,
-                phone=form.cleaned_data["phone"],
-                kind=form.cleaned_data["kind"],
-                by=request.user,
-                gate=_gate(request),
-            )
-            form = WalkInForm()
+            try:
+                result = services.walk_in(
+                    event,
+                    name=form.cleaned_data["name"],
+                    email=email,
+                    kl_id=kl_id,
+                    phone=form.cleaned_data["phone"],
+                    kind=form.cleaned_data["kind"],
+                    by=request.user,
+                    gate=_gate(request),
+                )
+            except services.WalkInError as exc:
+                form.add_error("kl_id_or_email", str(exc))
+            else:
+                form = WalkInForm()
     return render(request, "checkin/walk_in.html", {"event": event, "form": form, "result": result})
 
 

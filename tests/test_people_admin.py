@@ -238,24 +238,3 @@ def test_portal_forms_turn_clashes_into_form_errors(client, make_person, make_ev
     data = {"full_name": "S", "employee_id": "E55", "department": "CSE", "designation": "AP", "phone": "9000000000"}
     assert client.post(reverse("faculty_register"), data).status_code == 302
     assert client.post(reverse("faculty_register"), data).status_code in (200, 302)
-
-
-def test_walk_in_desk_uses_the_record_another_desk_just_made(make_person, monkeypatch):
-    from checkin import services as door
-
-    # The other desk's record exists, but this desk's first look happened just before it was saved.
-    make_person(email="walk@example.com", full_name="Made By Other Desk")
-    real_filter = Person.objects.filter
-    state = {"tried_create": False}
-
-    def first_look_misses(*args, **kwargs):
-        return real_filter(*args, **kwargs) if state["tried_create"] else Person.objects.none()
-
-    def create_clashes(**kwargs):
-        state["tried_create"] = True
-        raise IntegrityError("duplicate")
-
-    monkeypatch.setattr(Person.objects, "filter", first_look_misses)
-    monkeypatch.setattr(Person.objects, "create_user", create_clashes)
-    person = door.find_or_create_person(name="Walker", email="walk@example.com")
-    assert person.full_name == "Made By Other Desk"
