@@ -1,17 +1,25 @@
 /* The looks of the shared page parts: templates/ui/ and templates/layouts/. Loaded after portal.css, and uses its colours
    and sizes, so that light and dark both work. */
 
-/* One box of a form: ui/field.html */
+/* One question of a form: ui/field.html */
 .field { margin-bottom: var(--s-200); }
 .field-optional { font-weight: 400; color: var(--muted); }
+.field .choice { flex: 1 1 130px; padding-block: 14px; }
 .password-box { position: relative; }
 .password-box .form-control { padding-right: 80px; }
 .password-box button { position: absolute; top: 0; right: 0; bottom: 0; padding: 0 var(--s-200); border: 0; border-radius: var(--r-xl); background: none; color: var(--link); font-size: 14px; font-weight: 600; }
 .password-box button:focus-visible { box-shadow: 0 0 0 4px var(--focus); outline: none; }
 
+/* "Step 2 of 3": ui/steps.html */
+.steps { display: flex; align-items: center; gap: var(--s-100); margin: 0 0 var(--s-200); font-size: 14px; line-height: 20px; font-weight: 500; color: var(--muted); }
+.steps-bar { display: flex; gap: 4px; }
+.steps-bar span { width: 24px; height: 6px; border-radius: var(--r-full); background: var(--line-strong); }
+.steps-bar .is-done { background: var(--red); }
+
 /* One card in the middle of the page: layouts/card.html */
 .card-page { max-width: 480px; margin: 0 auto; }
 .card-page .form-card { border-radius: 32px; }
+body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area-inset-bottom)); }  /* never over the title */
 .card-page h1 + p { color: var(--text-2); margin-bottom: var(--s-300); overflow-wrap: anywhere; }
 .card-links { display: flex; flex-wrap: wrap; gap: var(--s-75); margin-top: var(--s-200); }
 .card-links > * { flex: 1 1 auto; }

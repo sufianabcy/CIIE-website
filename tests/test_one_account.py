@@ -101,7 +101,8 @@ def test_saying_it_is_not_them_makes_a_new_account(visitor, event):
 def test_coming_back_after_a_code_nobody_typed_is_the_same_account(client, visitor):
     visitor.ask_code("Late@Example.com")
     client.logout()
-    assert visitor.come_in_with_a_code("late@example.com").email == "late@example.com" and Person.objects.count() == 1
+    person = visitor.come_in_with_a_code("late@example.com", full_name="Late", role="student")
+    assert person.email == "late@example.com" and Person.objects.count() == 1
 
 
 def test_a_note_of_a_mistyped_address_does_not_stop_its_owner(visitor, make_person):
@@ -185,7 +186,7 @@ def test_two_old_accounts_of_one_student_do_not_stop_a_sign_in(visitor, gmail_us
     """From before: a second account with the KL email, while the first one has the KL ID."""
     second = Person.objects.create_user(email=KL_EMAIL, must_change_password=True)
     EmailAddress.objects.create(user=second, email=KL_EMAIL, primary=True, verified=True)
-    assert visitor.come_in_with_a_code(KL_EMAIL) == second
+    assert visitor.come_in_with_a_code(KL_EMAIL, full_name="Asha Rao") == second
     second.refresh_from_db()
     assert not second.is_kl_verified and second.student_id == ""  # an admin decides which of the two stays
 

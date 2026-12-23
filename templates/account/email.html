@@ -9,14 +9,11 @@
     <h1 class="heading-3">Your emails</h1>
     <p>You can sign in with any of them. We write to the main one.</p>
   </header>
-  <form method="post" class="form-card" novalidate>
+  <form method="post" class="form-card" novalidate data-validate>
     {% csrf_token %}
     <h2 class="heading-6 mb-3">Add an email</h2>
-    <label class="form-label" for="{{ form.email.id_for_label }}">Email</label>
-    <input class="form-control form-control-lg" type="email" name="email" id="{{ form.email.id_for_label }}" value="{{ form.email.value|default:"" }}" placeholder="you@example.com" autocomplete="email" required>
-    {% for e in form.email.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
-    <div class="form-text">Do you study or teach at KL? Add your KL email and you count as KL.</div>
-    <button class="btn btn-primary btn-lg w-100 mt-3" type="submit" name="action_add">{% include "ui/icon.html" with name="mail" %}Email me a code</button>
+    {% include "ui/field.html" with field=form.email %}
+    <button class="btn btn-primary btn-lg w-100" type="submit" name="action_add">{% include "ui/icon.html" with name="mail" %}Email me a code</button>
   </form>
   {% if emailaddresses %}
   <section class="d-grid gap-2 mt-4" aria-label="Emails on your account">

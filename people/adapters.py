@@ -13,6 +13,8 @@ from django.urls import reverse
 from mailer.services import enqueue_email, withdraw
 from ops.models import SiteSettings
 
+from .navigation import home_for
+
 log = logging.getLogger(__name__)
 
 
@@ -20,6 +22,7 @@ class AccountAdapter(DefaultAccountAdapter):
     error_messages = DefaultAccountAdapter.error_messages | {
         "incorrect_code": "That isn't the code. Look at the newest email from us.",
         "too_many_login_attempts": "Too many wrong codes. Get a new one.",
+        "duplicate_email": "This email is on your account already. It is in the list below.",
     }
 
     def send_mail(self, template_prefix, email, context):
@@ -43,17 +46,7 @@ class AccountAdapter(DefaultAccountAdapter):
         ).pk
 
     def get_login_redirect_url(self, request):
-        # First sign-in goes through the profile step (certificate name etc.).
-        if request.user.is_authenticated and not request.user.profile_complete:
-            return reverse("profile")
-        if request.user.is_authenticated:
-            from .views import _staff_landing
-
-            return reverse(_staff_landing(request.user))
-        return super().get_login_redirect_url(request)
-
-    def get_signup_redirect_url(self, request):
-        return reverse("profile")
+        return home_for(request.user)
 
     def get_email_verification_redirect_url(self, email_address):
         # After adding an address: the profile says whether they count as KL now.

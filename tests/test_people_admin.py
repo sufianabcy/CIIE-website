@@ -239,6 +239,6 @@ def test_portal_forms_turn_clashes_into_form_errors(client, make_person, make_ev
     student = make_person(email="stu2@example.com")
     register(event=event, person=student)
     client.force_login(student)
-    data = {"full_name": "S", "employee_id": "E55", "department": "CSE", "designation": "AP", "phone": "9000000000"}
+    data = {"full_name": "Sita", "employee_id": "E55", "department": "CSE", "designation": "AP", "phone": "9000000000"}
     assert client.post(reverse("faculty_register"), data).status_code == 302
     assert client.post(reverse("faculty_register"), data).status_code in (200, 302)

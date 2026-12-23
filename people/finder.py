@@ -201,7 +201,7 @@ def _new_person(student_id, employee_id, email, source) -> Person:
         person.email = email or None
         person.kl_email = email if is_kl_email(email) else None
     if source != Person.Source.WALK_IN:
-        person.profile_completed_at = timezone.now()  # a walk-in gives the rest of their details at their first sign-in
+        person.profile_completed_at = timezone.now()  # a walk-in gives the rest when they register for an event themselves
     person.set_unusable_password()
     return person
 

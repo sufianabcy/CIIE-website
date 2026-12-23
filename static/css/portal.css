@@ -1060,23 +1060,6 @@ main#main.main-flush { padding-top: 0; }
 .error-page p { color: var(--muted); max-width: 480px; margin: var(--s-200) auto var(--s-400); font-size: 18px; line-height: 28px; }
 @media (max-width: 575.98px) { .error-page .code { font-size: 96px; } .error-page .code .o { width: 72px; height: 72px; border-width: 16px; } .error-page .code .c { width: 64px; height: 64px; } }
 
-/* The steps of a new registration */
-.auth-steps { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 0 0 var(--s-300); list-style: none; font-size: 13px; line-height: 18px; color: var(--muted); }
-.auth-steps li { display: inline-flex; align-items: center; gap: 6px; }
-.auth-steps .n { width: 20px; height: 20px; border-radius: var(--r-full); display: inline-grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--text-2); }
-.auth-steps .is-now { color: var(--text); font-weight: 600; }
-.auth-steps .is-now .n { background: var(--invert-bg); border-color: var(--invert-bg); color: var(--invert-text); }
-.auth-steps .is-done .n { background: var(--red); border-color: var(--red); color: var(--on-accent); }
-/* "Are you a student or faculty?" */
-.type-grid { display: grid; gap: var(--s-200); }
-@media (min-width: 576px) { .type-grid { grid-template-columns: 1fr 1fr; } }
-.type-card { display: flex; flex-direction: column; gap: 6px; padding: var(--s-300); border: 1px solid var(--line-strong); border-radius: var(--r-3xl); background: var(--surface); color: var(--text); text-decoration: none; transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease); }
-.type-card:hover { border-color: var(--blue); background: var(--surface-2); color: var(--text); }
-.type-card:focus-visible { box-shadow: 0 0 0 4px var(--focus); outline: none; }
-.type-card .icon { width: 28px; height: 28px; color: var(--blue); margin-bottom: 4px; }
-.type-card strong { font-size: 18px; line-height: 24px; }
-.type-card span { color: var(--text-2); font-size: 14px; line-height: 20px; }
-
 /* Faculty marking keeps its own plain top bar */
 .navbar { --bs-navbar-padding-y: 12px; background: var(--nav-surface) !important; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-color: var(--line) !important; }
 .navbar-brand { font-weight: 600; letter-spacing: -0.02em; }

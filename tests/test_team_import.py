@@ -221,7 +221,7 @@ def test_faculty_profile_asks_only_name_department_and_phone(client, make_person
     client.force_login(faculty)
     page = client.get(reverse("profile")).content.decode()
     assert 'name="institution"' not in page and 'name="year_of_study"' not in page
-    assert ">Name" in page and "Department" in page and "KL faculty email" in page and "printed on certificates" not in page
+    assert "Your name" in page and "Department" in page and "KL faculty email" in page and "on certificates" not in page
     client.post(reverse("profile"), {"full_name": "Dr. Faculty", "phone": "9000000001", "branch": "CSE"})
     faculty.refresh_from_db()
     assert (faculty.full_name, faculty.branch) == ("Dr. Faculty", "CSE")

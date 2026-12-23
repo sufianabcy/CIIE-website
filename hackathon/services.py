@@ -1030,14 +1030,21 @@ class RequestError(Exception):
     pass
 
 
+@transaction.atomic
 def request_faculty(person, data):
-    """A signed-in person asks to be faculty. Nothing is granted until an admin approves."""
+    """A signed-in person asks to be faculty. Nothing is granted until an admin approves. For someone new, these are
+    their details too."""
     from .models import FacultyRequest
 
     if person.is_faculty:
         raise RequestError("You're already faculty on the portal.")
     if FacultyRequest.objects.filter(person=person, status=FacultyRequest.Status.PENDING).exists():
         raise RequestError("Your request is already waiting for an admin.")
+    if not person.profile_complete:
+        person.full_name, person.phone = data["full_name"], data["phone"]
+        person.branch, person.designation = data["department"], data["designation"]
+        person.profile_completed_at = timezone.now()
+        person.save()
     return FacultyRequest.objects.create(person=person, **data)
 
 

@@ -1,20 +1,19 @@
 from functools import wraps
-from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect
-from django.urls import reverse
+
+from .navigation import with_next
 
 
 def profile_required(view):
-    """Signed in, with the profile step done; otherwise send them there and back."""
+    """Signed in, with their details given; otherwise they give them now, once, and come back."""
 
     @wraps(view)
     @login_required
     def wrapper(request, *args, **kwargs):
         if not request.user.profile_complete:
-            url = reverse("profile") + "?" + urlencode({"next": request.get_full_path()})
-            return redirect(url)
+            return redirect(with_next("profile", request.get_full_path()))
         return view(request, *args, **kwargs)
 
     return wrapper

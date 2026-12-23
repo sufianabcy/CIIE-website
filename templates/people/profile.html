@@ -1,80 +1,39 @@
 {% extends "base.html" %}
-{% block title %}{% if as_faculty %}Your faculty details{% elif choosing %}Your student details{% else %}Your profile{% endif %}{% endblock %}
+{% comment %}Their details. The first time, they are on their way to register for an event, so only the questions show.{% endcomment %}
+{% block title %}{% if first_time %}Your details{% else %}Your profile{% endif %}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-narrow">
   <header class="page-head mb-4">
-    <span class="eyebrow">{% if choosing %}New registration{% elif first_time %}Almost there{% else %}Account{% endif %}</span>
-    <h1 class="heading-3">{% if as_faculty %}Your faculty details{% elif choosing %}Your student details{% elif first_time %}One step before you register{% else %}Your profile{% endif %}</h1>
-    {% if choosing %}
-    <ol class="auth-steps mt-3" aria-label="Steps">
-      <li class="is-done"><span class="n">1</span>Email and code</li>
-      <li class="is-done"><span class="n">2</span>Password</li>
-      <li class="is-now"><span class="n">3</span>{% if as_faculty %}Faculty{% else %}Student{% endif %} details</li>
-    </ol>
-    {% endif %}
-    {% if as_faculty %}<p>An admin checks every faculty registration. Until it's approved your account works like a student account; you'll get an email when they decide.</p>
-    {% elif first_time %}<p>{% if user.kind == "faculty" or user.faculty_pending %}Just your name, department and phone. We ask once.{% else %}We ask once, so you never retype it for each event. Your name is printed on certificates exactly as you type it.{% endif %}</p>{% endif %}
-    {% if choosing %}<p class="small mb-0"><a href="{% url 'profile' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Not {% if as_faculty %}faculty{% else %}a student{% endif %}? Go back</a></p>{% endif %}
+    <h1 class="heading-3">{% if first_time %}Your details{% else %}Your profile{% endif %}</h1>
+    {% if first_time %}<p>We ask only once, for all your events.</p>{% endif %}
   </header>
   <form method="post" class="form-card" novalidate data-validate>
-    {% csrf_token %}
-    <input type="hidden" name="next" value="{{ next }}">
-    {% if choosing %}<input type="hidden" name="as" value="{% if as_faculty %}faculty{% else %}student{% endif %}">{% endif %}
-    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
-    {% for field in form %}
-      <div class="mb-4">
-        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
-        {{ field }}
-        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-        {% for e in field.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
-          <div class="field-error" data-error-for="{{ field.id_for_label }}" hidden></div>
-      </div>
-    {% endfor %}
-    <button class="btn btn-primary btn-lg w-100" type="submit">{% if as_faculty %}Register as faculty{% else %}Save and continue{% endif %}</button>
+    {% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+    {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">{% if first_time %}Save and continue{% else %}Save{% endif %}</button>
   </form>
-
-  {% if not as_faculty %}
-  <section class="form-card mt-4" aria-labelledby="kl-status">
-    <div class="d-flex gap-3 align-items-start">
-      <span class="step-num" aria-hidden="true">{% include "ui/icon.html" with name="student" size="sm" %}</span>
-      <div>
-        {% if user.kind == "faculty" or user.faculty_pending %}
-        <h2 class="heading-6 mb-2" id="kl-status">KL faculty email</h2>
-        {% if user.is_kl_verified %}
-          <p class="mb-0"><span class="pass-status">{% include "ui/icon.html" with name="check-circle" %}Verified</span><br><span class="caption-2 text-secondary">{{ user.kl_email }}</span></p>
-        {% else %}
-          <p class="text-secondary">Not verified. Add your KL faculty email (ending in {{ kl_domains|join:" or " }}) and enter the code we send to it.</p>
-          <a class="btn btn-quiet btn-sm" href="{% url 'account_email' %}">Verify my KL faculty email</a>
-        {% endif %}
-        {% else %}
-        <h2 class="heading-6 mb-2" id="kl-status">KL student status</h2>
-        {% if user.is_kl_verified %}
-          <p class="mb-0"><span class="pass-status">{% include "ui/icon.html" with name="check-circle" %}Verified as KL</span>{% if user.student_id %} <span class="text-secondary">ID {{ user.student_id }}</span>{% endif %}<br><span class="caption-2 text-secondary">Through {{ user.kl_email }}</span></p>
-        {% else %}
-          <p class="text-secondary">Not verified as KL. If you are a KL student, add your KL email (ending in {{ kl_domains|join:" or " }}) and enter the code we send to it. Some events are for KL students only.</p>
-          <a class="btn btn-quiet btn-sm" href="{% url 'account_email' %}">Add my KL email</a>
-        {% endif %}
-        {% endif %}
-      </div>
-    </div>
-  </section>
-
   {% if not first_time %}
-  <section class="form-card mt-4" aria-labelledby="your-password">
-    <div class="d-flex gap-3 align-items-start">
-      <span class="step-num" aria-hidden="true">{% include "ui/icon.html" with name="shield" size="sm" %}</span>
-      <div>
-        <h2 class="heading-6 mb-2" id="your-password">Password</h2>
-        <p class="text-secondary">{% if user.has_usable_password %}You sign in with your email and this password.{% else %}You have no password yet. Set one to sign in with your email and password.{% endif %}</p>
-        <a class="btn btn-quiet btn-sm" href="{% url 'password_change' %}">{% if user.has_usable_password %}Change{% else %}Set{% endif %} my password</a>
-      </div>
-    </div>
+  <section class="mt-5" aria-labelledby="signing-in">
+    <h2 class="heading-6 mb-3" id="signing-in">Signing in</h2>
+    <ul class="reg-list">
+      <li class="reg-row">
+        <span class="text-break"><strong>Email</strong><br><span class="caption-2 text-secondary">{{ user.email|default:"None yet" }}</span></span>
+        <a class="btn btn-quiet btn-sm" href="{% url 'account_email' %}">My emails</a>
+      </li>
+      <li class="reg-row">
+        <span class="text-break"><strong>{% if user.kind == "faculty" or user.faculty_pending %}KL faculty email{% else %}KL student status{% endif %}</strong>
+          {% if user.is_kl_verified %}<span class="tag tag-green">Verified</span>{% else %}<span class="tag">Not verified</span>{% endif %}<br>
+          <span class="caption-2 text-secondary">{% if not user.is_kl_verified %}Some events are only for KL.{% else %}{% if user.student_id %}ID {{ user.student_id }}, {% endif %}{{ user.kl_email }}{% endif %}</span></span>
+        {% if not user.is_kl_verified %}<a class="btn btn-quiet btn-sm" href="{% url 'account_email' %}">Verify my KL email</a>{% endif %}
+      </li>
+      <li class="reg-row">
+        <span><strong>Password</strong><br><span class="caption-2 text-secondary">{% if user.has_usable_password %}You sign in with your email and this password.{% else %}None yet. Choose one to sign in with your email.{% endif %}</span></span>
+        <a class="btn btn-quiet btn-sm" href="{% url 'password_change' %}?next={% url 'profile' %}">{% if user.has_usable_password %}Change it{% else %}Choose one{% endif %}</a>
+      </li>
+    </ul>
   </section>
   {% endif %}
-  {% if not user.is_faculty and not user.faculty_pending and not first_time %}
-  <p class="caption-2 text-secondary text-center mt-4">Faculty member? <a href="{% url 'faculty_register' %}">Register as faculty</a>.</p>
-  {% endif %}
-  {% endif %}
+  {% if not user.is_faculty and not user.faculty_pending %}<p class="card-note">Faculty member? <a href="{% url 'faculty_register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Register as faculty</a> instead.</p>{% endif %}
 </div>
 {% endblock %}

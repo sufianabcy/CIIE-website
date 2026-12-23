@@ -4,5 +4,6 @@
 {% block card %}
   {% url 'account_confirm_login_code' as action %}
   {% url 'signin_code' as door %}
+  {% include "ui/steps.html" with now=2 %}
   {% include "ui/code_form.html" with next_step="Next you choose a password." again_url=door back_url=door %}
 {% endblock %}

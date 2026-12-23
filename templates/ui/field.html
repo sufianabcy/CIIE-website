@@ -1,12 +1,18 @@
 {% load ui %}{% comment %}
-One box of a form: its name, the box, a hint, and what is wrong with it. A password gets a Show button.
-field: the form field.
+One question of a form: its name, the box or the answers to pick from, a hint, and what is wrong with it.
+A password gets a Show button. field: the form field.
 {% endcomment %}
+{% if field.widget_type == "radioselect" %}
+<div class="field" role="radiogroup" aria-labelledby="{{ field.auto_id }}_label">
+  <div class="form-label" id="{{ field.auto_id }}_label">{{ field.label }}</div>
+  <div class="choice-row">{% for radio in field %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
+{% else %}
 <div class="field">
-  <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(optional)</span>{% endif %}</label>
+  <label class="form-label" for="{{ field.auto_id }}">{{ field.label }}{% if not field.field.required %} <span class="field-optional">(optional)</span>{% endif %}</label>
   {% if field.widget_type == "select" %}{{ field|add_class:"form-select form-control-lg" }}
-  {% elif field.widget_type == "password" %}<div class="password-box">{{ field|add_class:"form-control form-control-lg" }}<button type="button" data-show-password="{{ field.id_for_label }}" aria-label="Show the password" hidden>Show</button></div>
+  {% elif field.widget_type == "password" %}<div class="password-box">{{ field|add_class:"form-control form-control-lg" }}<button type="button" data-show-password="{{ field.auto_id }}" aria-label="Show the password" hidden>Show</button></div>
   {% else %}{{ field|add_class:"form-control form-control-lg" }}{% endif %}
+{% endif %}
   {% if field.help_text %}<div class="form-text" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
-  <div class="field-error" id="{{ field.auto_id }}_error" data-error-for="{{ field.id_for_label }}"{% if not field.errors %} hidden{% endif %}>{{ field.errors|join:" " }}</div>
+  <div class="field-error" id="{{ field.auto_id }}_error" data-error-for="{{ field.auto_id }}"{% if not field.errors %} hidden{% endif %}>{{ field.errors|join:" " }}</div>
 </div>

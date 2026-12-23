@@ -15,6 +15,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from people.finder import find
+from people.navigation import next_page
 from registrations.models import Registration
 
 from . import imports, rubric, services
@@ -678,7 +679,7 @@ def faculty_register(request):
     from .forms import FacultyRequestForm
     from .models import FacultyRequest
 
-    person = request.user
+    person, next_url = request.user, next_page(request)
     if person.is_faculty:
         messages.info(request, "You're already faculty on the portal.")
         return redirect("staff_home")
@@ -689,16 +690,15 @@ def faculty_register(request):
         form = FacultyRequestForm(request.POST or None, initial={"full_name": person.full_name, "phone": person.phone, "department": person.branch})
         if request.method == "POST" and form.is_valid():
             try:
-                with transaction.atomic():
-                    services.request_faculty(person, form.cleaned_data)
+                services.request_faculty(person, form.cleaned_data)
             except services.RequestError as exc:
                 messages.error(request, str(exc))
             except IntegrityError:
                 messages.info(request, "Your request is already waiting for an admin.")
             else:
                 messages.success(request, "Request sent. An admin will check it; you'll get an email either way.")
-            return redirect("faculty_register")
-    return render(request, "hackathon/faculty_register.html", {"form": form, "pending": pending, "last": last})
+            return redirect(next_url or "faculty_register")
+    return render(request, "hackathon/faculty_register.html", {"form": form, "pending": pending, "last": last, "next": next_url})
 
 
 @never_cache

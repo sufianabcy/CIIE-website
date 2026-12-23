@@ -3,10 +3,18 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.utils import timezone
 
+from .fields import NameField, PhoneField
 from .finder import clean_id, kl_email_for, taken_by
-from .models import Person, is_kl_id, normalise_email
-from .services import CannotOpen, OnlyWrittenDown, account_to_open, keep_main_email
+from .models import Person, is_kl_id, normalise_email, student_id_from_kl_email
+from .services import (
+    CannotOpen,
+    OnlyWrittenDown,
+    account_to_open,
+    keep_main_email,
+    save_password,
+)
 
 
 class SignInForm(forms.Form):
@@ -54,6 +62,7 @@ class CodeForm(forms.Form):
 class NewPasswordForm(forms.Form):
     """A password they choose themselves. They type it once, and the Show button is there to check it."""
 
+    saved = "Password saved. Use it next time you sign in."
     password = forms.CharField(
         label="New password", max_length=128, strip=False,
         help_text="At least 8 characters. Not a common one, and not only numbers.",
@@ -67,6 +76,28 @@ class NewPasswordForm(forms.Form):
     def clean_password(self):
         validate_password(self.cleaned_data["password"], self.person)
         return self.cleaned_data["password"]
+
+    def save(self):
+        save_password(self.person, self.cleaned_data["password"])
+
+
+class NewAccountForm(NewPasswordForm):
+    """The last page for someone new: their name, whether they are a student or faculty, and a password."""
+
+    saved = "Your account is ready. Next time, sign in with your email and your password."
+    full_name = NameField(help_text="Your full name. For students, it goes on certificates.")
+    role = forms.ChoiceField(label="Student or faculty?", choices=Person.Kind.choices, widget=forms.RadioSelect)
+    field_order = ("full_name", "role", "password")
+
+    def __init__(self, person, *args, **kwargs):
+        super().__init__(person, *args, **kwargs)
+        self.fields["password"].label = "Choose a password"
+        if person.source != Person.Source.SIGNUP or student_id_from_kl_email(person.email):
+            del self.fields["role"]  # the organisers said so when they added them, or the KL ID in the email does
+
+    def save(self):
+        self.person.full_name = self.cleaned_data["full_name"]
+        super().save()
 
 
 class ChangePasswordForm(NewPasswordForm):
@@ -87,6 +118,10 @@ class ChangePasswordForm(NewPasswordForm):
 class AddEmailForm(AllauthAddEmailForm):
     """Another address for your own account, such as your KL email. Never one that belongs to a different account."""
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["email"].help_text = "Do you study or teach at KL? Add your KL email and you count as KL."
+
     def clean_email(self):
         if taken_by("email", self.cleaned_data["email"], besides=self.user):
             raise forms.ValidationError("This email belongs to another account, maybe one the organisers made for you. "
@@ -99,58 +134,34 @@ class AddEmailForm(AllauthAddEmailForm):
 
 
 class ProfileForm(forms.ModelForm):
+    """Their details: a student's, or the shorter list for faculty. The organisers get them with every event."""
+
+    full_name = NameField(help_text="As it should appear on certificates.")
+    phone = PhoneField(help_text="Only the event team sees it.")
+
     class Meta:
         model = Person
-        fields = ["full_name", "phone", "institution", "branch", "year_of_study", "designation"]
-        labels = {
-            "full_name": "Your name, as it should appear on certificates",
-            "phone": "Phone number",
-            "institution": "College or institution",
-            "branch": "Branch or department",
-            "year_of_study": "Year of study",
-        }
-        help_texts = {"phone": "Only the event team sees it."}
-        widgets = {
-            "full_name": forms.TextInput(attrs={"autocomplete": "name"}),
-            "phone": forms.TextInput(attrs={"autocomplete": "tel", "inputmode": "tel"}),
-            "institution": forms.TextInput(attrs={"autocomplete": "organization"}),
-        }
+        fields = ("full_name", "phone", "institution", "branch", "year_of_study", "designation")
+        labels = {"institution": "College", "year_of_study": "Year of study"}
+        widgets = {"institution": forms.TextInput(attrs={"autocomplete": "organization"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if self.instance.kind == Person.Kind.FACULTY or self.instance.faculty_pending:
-            # Faculty: name, department and phone only. College and year are student details (kept, not asked).
-            for name in ("institution", "year_of_study"):
-                del self.fields[name]
-            self.fields["designation"].label = "Designation"
-            self.fields["full_name"].label = "Name"
-            self.fields["full_name"].help_text = "Your full name"
+        person = self.instance
+        if person.kind == Person.Kind.FACULTY or person.faculty_pending:
+            unasked, needed = ("institution", "year_of_study"), ("branch",)
+            self.fields["full_name"].help_text = ""
             self.fields["branch"].label = "Department"
-            for name in ("full_name", "phone", "branch"):
-                self.fields[name].required = True
-            for field in self.fields.values():
-                field.widget.attrs.setdefault("class", "form-control")
-            return
-        del self.fields["designation"]  # a faculty detail
-        for name in ("full_name", "phone", "institution"):
-            self.fields[name].required = True
-        if self.instance.is_kl_verified:
-            if not self.instance.institution:
+        else:
+            unasked = ("designation",)
+            needed = ("institution", "branch", "year_of_study") if person.is_kl_verified else ("institution",)
+            if person.is_kl_verified and not person.institution:
                 self.initial["institution"] = "KL University"
-            self.fields["branch"].required = True
-            self.fields["year_of_study"].required = True
-        for field in self.fields.values():
-            field.widget.attrs.setdefault("class", "form-control")
+        for name in unasked:
+            del self.fields[name]
+        for name in needed:
+            self.fields[name].required = True
 
-    def clean_full_name(self):
-        name = " ".join(self.cleaned_data["full_name"].split())
-        if len(name) < 2:
-            raise forms.ValidationError("Please enter your full name.")
-        return name
-
-    def clean_phone(self):
-        phone = self.cleaned_data["phone"].strip()
-        digits = "".join(ch for ch in phone if ch.isdigit())
-        if not 10 <= len(digits) <= 15:
-            raise forms.ValidationError("Enter a phone number with 10 to 15 digits.")
-        return phone
+    def save(self, commit=True):
+        self.instance.profile_completed_at = self.instance.profile_completed_at or timezone.now()
+        return super().save(commit)

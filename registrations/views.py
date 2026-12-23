@@ -68,7 +68,7 @@ def register_view(request, slug):
     )
 
 
-@profile_required
+@login_required
 def my_registrations(request):
     """My events: what's next, everything else they're in, their results and past events."""
     now = timezone.now()

@@ -57,46 +57,68 @@ def test_someone_signed_in_already_goes_on(client, make_person):
 # --- The second door: an emailed code -------------------------------------------------------------
 
 
-def test_a_new_student(client, visitor):
+def test_a_new_student_makes_an_account_in_three_pages(client, visitor):
     visitor.ask_code("New.Student@Example.com")
     person = Person.objects.get(email="new.student@example.com")
     assert person.must_change_password and not person.has_usable_password() and visitor.person is None
-    # The code signs them in, but every page asks for a password first.
+    assert "Step 2 of 3" in words(client.get(reverse("account_confirm_login_code")))
+    # The code signs them in, but no page opens before the last one is done.
     visitor.type_code()
     assert visitor.person == person
     page = client.get(reverse("my_registrations"))
     assert page["Location"] == reverse("password_change") + "?next=%2Fme%2F"
     page = words(client.get(page["Location"]))
-    assert "Choose a password" in page and 'name="current"' not in page and "is confirmed" not in page
-    assert visitor.choose_password()["Location"] == reverse("profile")
-    # Then: student or faculty?
-    choose = words(client.get(reverse("profile")))
-    assert "Are you a student or faculty?" in choose and "?as=student" in choose and "?as=faculty" in choose
-    student = words(client.get(reverse("profile") + "?as=student"))
-    assert 'name="institution"' in student and 'name="year_of_study"' in student and 'name="employee_id"' not in student
-    done = client.post(reverse("profile"), {"as": "student", "full_name": "New Student", "phone": "9876543210",
-                                            "institution": "KL University", "branch": "CSE", "year_of_study": "2"})
-    assert done.status_code == 302
+    assert "Step 3 of 3" in page and "Tell us who you are" in page and 'name="current"' not in page and "is confirmed" not in page
+    page = words(visitor.choose_password(full_name="", role=""))
+    assert page.count("This field is required.") == 2 and not visitor.person.has_usable_password()
+    assert visitor.choose_password(full_name="  New   Student ", role="student")["Location"] == reverse("my_registrations")
+    assert "Your account is ready." in words(client.get(reverse("my_registrations")))
     person.refresh_from_db()
-    assert person.profile_complete and person.kind == Person.Kind.STUDENT and not person.must_change_password
+    assert (person.full_name, person.kind, person.must_change_password, person.profile_complete) == ("New Student", "student", False, False)
     # Next time: email and password, and no code is emailed.
     client.logout()
     assert visitor.sign_in("new.student@example.com")["Location"] == reverse("my_registrations") and visitor.codes_sent == 1
 
 
-def test_a_new_faculty_member_waits_for_an_admin(client, visitor):
+def test_the_rest_of_the_details_come_with_the_first_event(client, visitor, event):
+    register = reverse("register", args=[event.slug])
+    person = visitor.come_in_with_a_code("2300031234@kluniversity.in", full_name="Asha Rao", next=register)
+    asked = client.get(register)["Location"]
+    assert asked == reverse("profile") + "?next=" + register.replace("/", "%2F")
+    page = words(client.get(asked))
+    assert "Your details" in page and 'value="Asha Rao"' in page and 'value="KL University"' in page and 'name="designation"' not in page
+    details = {"full_name": "Asha Rao", "phone": "9876543210", "institution": "KL University", "branch": "CSE", "year_of_study": "2", "next": register}
+    assert "Type a phone number with 10 to 15 digits." in words(client.post(reverse("profile"), details | {"phone": "12345"}))
+    assert client.post(reverse("profile"), details)["Location"] == register
+    assert client.get(register).status_code == 200
+    person.refresh_from_db()
+    assert person.profile_complete and (person.phone, person.branch) == ("9876543210", "CSE")
+
+
+def test_a_kl_id_email_is_a_students_so_the_page_does_not_ask(client, visitor):
+    visitor.ask_code("2300031234")
+    visitor.type_code()
+    page = words(client.get(reverse("password_change")))
+    assert 'name="full_name"' in page and "faculty?" not in page and 'name="role"' not in page
+
+
+def test_a_new_faculty_member_waits_for_an_admin(client, visitor, event):
     from hackathon.models import FacultyRequest
 
-    person = visitor.come_in_with_a_code("dr.new@kluniversity.in")
-    page = words(client.get(reverse("profile") + "?as=faculty"))
-    assert 'name="employee_id"' in page and 'name="designation"' in page and 'name="institution"' not in page
-    response = client.post(reverse("profile"), {"as": "faculty", "full_name": "Dr. New", "employee_id": "KLF900", "department": "CSE",
-                                                "designation": "Assistant Professor", "phone": "9876543210"})
-    assert response["Location"] == reverse("faculty_register")
-    person.refresh_from_db()
+    visitor.ask_code("dr.new@kluniversity.in")
+    visitor.type_code()
+    asked = visitor.choose_password(full_name="Dr. New", role="faculty", next=event.get_absolute_url())["Location"]
+    assert asked.startswith(reverse("faculty_register") + "?next=")
+    page = words(client.get(asked))
+    assert 'value="Dr. New"' in page and 'name="employee_id"' in page and 'name="institution"' not in page
+    response = client.post(asked, {"full_name": "Dr. New", "employee_id": "KLF900", "department": "CSE",
+                                   "designation": "Assistant Professor", "phone": "9876543210"})
+    assert response["Location"] == event.get_absolute_url()
+    assert "Waiting for an admin" in words(client.get(reverse("faculty_register")))
+    person = visitor.person
     req = FacultyRequest.objects.get(person=person)
     assert req.status == FacultyRequest.Status.PENDING and req.employee_id == "KLF900"
-    # Nothing is granted until an admin approves.
+    # Nothing is granted until an admin approves, and nothing is asked twice.
     assert not person.is_faculty and person.kind == Person.Kind.STUDENT and person.profile_complete
     assert person.faculty_pending and person.designation == "Assistant Professor"
     profile = words(client.get(reverse("profile")))
@@ -253,9 +275,6 @@ def test_sign_in_lands_on_the_page_you_work_from(client, visitor, make_event, ma
         assert response["Location"] == reverse(page), (person.full_name, page)
         assert client.get(response["Location"]).status_code == 200
         client.logout()
-    # Their details come first, once, as for everyone who signs up.
-    Person.objects.filter(pk=coordinator.pk).update(profile_completed_at=None)
-    assert visitor.sign_in(coordinator.email)["Location"] == reverse("profile")
 
 
 def test_sign_in_keeps_where_you_were_going(client, visitor, make_person):
@@ -292,7 +311,8 @@ def test_a_password_that_is_easy_to_guess(client, visitor, password, says):
     page = words(visitor.post("password_change", password=password))
     assert says in page and f'value="{password}"' not in page
     assert not visitor.person.has_usable_password()
-    assert visitor.post("password_change", password="Rv7#kq2m").status_code == 302 and visitor.person.check_password("Rv7#kq2m")
+    saved = visitor.post("password_change", password="Rv7#kq2m", full_name="New Person", role="student")
+    assert saved.status_code == 302 and visitor.person.check_password("Rv7#kq2m")
 
 
 def test_adding_a_kl_email_keeps_the_email_they_sign_in_with(client, visitor, make_person):

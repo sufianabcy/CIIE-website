@@ -87,11 +87,12 @@ class Visitor:
         return self.post("account_confirm_login_code", code=code or self.last_code, **data)
 
     def choose_password(self, **data):
+        """The last page. Someone new gives their name there too."""
         return self.post("password_change", password=self.password, **data)
 
-    def come_in_with_a_code(self, email):
+    def come_in_with_a_code(self, email, **data):
         """All three pages of the second door."""
-        for response in (self.ask_code(email), self.type_code(), self.choose_password()):
+        for response in (self.ask_code(email), self.type_code(), self.choose_password(**data)):
             assert response.status_code == 302, response.content.decode()[-3000:]
         return self.person
 

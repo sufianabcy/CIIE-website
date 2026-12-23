@@ -1,6 +1,8 @@
 from django import forms
 from django.utils.text import capfirst
 
+from people.fields import NameField, PhoneField
+
 from .models import STAR_SCALE, EventFaculty, Room, Round, marks_for_rating
 
 
@@ -149,14 +151,12 @@ class MarksForm(forms.Form):
 
 
 class FacultyRequestForm(forms.Form):
-    full_name = forms.CharField(label="Your name", max_length=150)
+    full_name = NameField()
     employee_id = forms.CharField(label="Employee ID", max_length=50)
     department = forms.CharField(max_length=150)
     designation = forms.CharField(max_length=100, help_text="For example Assistant Professor.")
-    phone = forms.CharField(max_length=20)
-    event = forms.ModelChoiceField(
-        label="Hackathon you'd like to judge (optional)", queryset=None, required=False, empty_label="Not yet",
-    )
+    phone = PhoneField()
+    event = forms.ModelChoiceField(label="Hackathon you'd like to judge", queryset=None, required=False, empty_label="Not yet")
 
     def __init__(self, *args, **kwargs):
         from django.utils import timezone
@@ -167,14 +167,6 @@ class FacultyRequestForm(forms.Form):
         self.fields["event"].queryset = Event.objects.filter(
             kind=Event.Kind.HACKATHON, status=Event.Status.PUBLISHED, ends_at__gte=timezone.now()
         ).order_by("starts_at")
-        for field in self.fields.values():
-            field.widget.attrs.setdefault("class", "form-select" if isinstance(field, forms.ModelChoiceField) else "form-control")
-
-    def clean_phone(self):
-        digits = "".join(ch for ch in self.cleaned_data["phone"] if ch.isdigit())
-        if not 10 <= len(digits) <= 15:
-            raise forms.ValidationError("Enter a phone number with 10 to 15 digits.")
-        return self.cleaned_data["phone"].strip()
 
 
 class DecisionForm(forms.Form):

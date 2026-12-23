@@ -69,7 +69,7 @@ def test_a_code_is_not_kept_after_it_is_sent(visitor):
 
 
 def test_coming_in_with_a_kl_email_marks_kl_students(visitor):
-    person = visitor.come_in_with_a_code("2300031234@kluniversity.in")
+    person = visitor.come_in_with_a_code("2300031234@kluniversity.in", full_name="Asha Rao")
     assert person.is_kl_verified
     assert person.student_id == "2300031234"
 

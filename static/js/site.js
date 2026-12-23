@@ -86,8 +86,11 @@
 
   // On a laptop, the first box of a short form is ready to type in. On a phone, the keys would cover half of the page.
   var shortForm = finePointer && document.querySelector("[data-short-form]");
-  var firstBox = shortForm && (shortForm.querySelector("[aria-invalid=true]") || shortForm.querySelector("input:not([type=hidden]):not([hidden])"));
-  if (firstBox) firstBox.focus({ preventScroll: true });
+  if (shortForm) {
+    var boxes = Array.prototype.filter.call(shortForm.querySelectorAll("input:not([type=hidden]):not([type=radio]):not([hidden])"), function (box) { return !box.value; });
+    var first = shortForm.querySelector("[aria-invalid=true]") || boxes[0];
+    if (first) first.focus({ preventScroll: true });
+  }
 
   // Reveal sections once as they scroll into view.
   var revealEls = document.querySelectorAll("[data-reveal]");
@@ -310,28 +313,34 @@
 (function () {
   "use strict";
   var emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  // Shows under one answer what is wrong with it, and says whether anything is.
+  function isWrong(form, input) {
+    if (input.type === "hidden" || input.disabled) return false;
+    var msg = "";
+    var radio = input.type === "radio";
+    var value = radio ? form.querySelector('[name="' + input.name + '"]:checked') : (input.value || "").trim();
+    if (input.required && !value) msg = radio ? "Please pick one." : "Please fill this in.";
+    else if (input.type === "email" && value && !emailRe.test(value)) msg = "That email doesn't look right. Check for a missing @ or dot.";
+    else if (input.minLength > 0 && input.value.length < input.minLength) msg = "Use at least " + input.minLength + " characters.";
+    var slot = form.querySelector('[data-error-for="' + (radio ? "id_" + input.name : input.id) + '"]');
+    input.classList.toggle("is-invalid", !!msg);
+    input.setAttribute("aria-invalid", msg ? "true" : "false");
+    if (slot) { slot.textContent = msg; slot.hidden = !msg; }
+    return !!msg;
+  }
   document.querySelectorAll("form[data-validate]").forEach(function (form) {
     form.addEventListener("submit", function (e) {
-      var firstBad = null;
-      form.querySelectorAll("input, textarea, select").forEach(function (input) {
-        if (input.type === "hidden" || input.disabled) return;
-        var msg = "";
-        var value = (input.value || "").trim();
-        if (input.required && !value) msg = "Please fill this in.";
-        else if (input.type === "email" && value && !emailRe.test(value)) msg = "That email doesn't look right. Check for a missing @ or dot.";
-        else if (input.minLength > 0 && input.value.length < input.minLength) msg = "Use at least " + input.minLength + " characters.";
-        var slot = form.querySelector('[data-error-for="' + input.id + '"]');
-        input.classList.toggle("is-invalid", !!msg);
-        input.setAttribute("aria-invalid", msg ? "true" : "false");
-        if (slot) { slot.textContent = msg; slot.hidden = !msg; }
-        if (msg && !firstBad) firstBad = input;
-      });
-      if (firstBad) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        firstBad.focus();
-      }
+      var wrong = Array.prototype.filter.call(form.querySelectorAll("input, textarea, select"), function (input) { return isWrong(form, input); });
+      if (!wrong.length) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      wrong[0].focus();
     }, true);
+    // The message goes as soon as the answer is right.
+    form.addEventListener("input", function (e) {
+      if (e.target.getAttribute("aria-invalid") !== "true") return;
+      form.querySelectorAll('[name="' + e.target.name + '"]').forEach(function (input) { isWrong(form, input); });
+    });
   });
 })();
 
