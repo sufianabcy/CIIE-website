@@ -187,6 +187,11 @@ ACCOUNT_SESSION_REMEMBER = True
 ACCOUNT_PREVENT_ENUMERATION = False
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "[KL-CIIE] "
 ACCOUNT_ADAPTER = "people.adapters.AccountAdapter"
+# Caddy stands in front of the site and passes on each visitor's own address. Without this, every visitor would seem to
+# come from Caddy's address, and the limits per address would count them all as one person.
+ALLAUTH_TRUSTED_PROXY_COUNT = 1
+# A whole campus can share one address, so these fit a full hall registering at once. Limits per email stay small.
+ACCOUNT_RATE_LIMITS = {"signup": "300/m/ip", "reset_password": "300/m/ip,5/m/key", "reset_password_from_key": "300/m/ip"}
 SOCIALACCOUNT_ADAPTER = "people.adapters.SocialAccountAdapter"
 SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = False

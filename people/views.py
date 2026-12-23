@@ -1,5 +1,7 @@
+import time
 from urllib.parse import urlencode
 
+from allauth.account.adapter import get_adapter
 from allauth.account.models import EmailAddress
 from allauth.account.views import PasswordResetView, SignupView
 from django.conf import settings
@@ -22,6 +24,7 @@ from .models import Person, is_kl_email, normalise_email
 from .staff import SignInRefused, check_password_signin, find_by_login
 
 IN_APP_BROWSERS = ("Instagram", "FBAN", "FBAV", "WhatsApp", "Snapchat", "LinkedInApp", "Line/")
+WRONG_PASSWORDS_PER_HOUR = 300  # from one address, which a whole campus can share. One account locks after far fewer.
 
 
 def _safe_next(request, url: str | None) -> str:
@@ -95,14 +98,14 @@ def _after_signin(person, next_url: str):
 
 def _password_signin(request, form):
     """Sign in with email or login ID and password. A response on success, else None (with a message)."""
-    throttle = f"signin-fail:{request.META.get('REMOTE_ADDR', '')}"
-    if cache.get(throttle, 0) >= 30:
+    wrong_tries = f"wrong-passwords:{get_adapter(request).get_client_ip(request)}:{int(time.time() // 3600)}"
+    if cache.get(wrong_tries, 0) >= WRONG_PASSWORDS_PER_HOUR:
         messages.error(request, "Too many wrong tries from this network. Wait an hour, or use \"Forgot password\".")
         return None
     try:
         person = check_password_signin(find_by_login(form.cleaned_data["login"]), form.cleaned_data["password"])
     except SignInRefused as refused:
-        cache.set(throttle, cache.get(throttle, 0) + 1, 3600)
+        cache.set(wrong_tries, cache.get(wrong_tries, 0) + 1, 3600)
         messages.error(request, str(refused))
         return None
     login(request, person, backend="django.contrib.auth.backends.ModelBackend")
