@@ -161,6 +161,22 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .tick-name small { font-weight: 400; }
 .tick-when { max-width: 130px; text-align: right; overflow-wrap: anywhere; }
 
+/* The teams of a round, the best first: hackathon/standings.html, whose rows fold out, and hackathon/who_goes_on.html, to tick */
+.place-mark { display: grid; place-items: center; min-width: 32px; height: 32px; border-radius: var(--r-full); background: var(--surface-2); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.names summary { cursor: pointer; list-style: none; }
+.names summary::-webkit-details-marker { display: none; }
+.names summary.tick { grid-template-columns: 32px minmax(0, 1fr) auto 16px; gap: var(--s-100); }
+.names summary > .icon { width: 16px; height: 16px; color: var(--muted); transition: transform var(--t-fast) var(--ease); }
+.names details[open] > summary { background: var(--surface-2); }
+.names details[open] > summary > .icon { transform: rotate(180deg); }
+.names details > :not(summary) { margin: var(--s-100) var(--s-200); }
+.names .table th { font-weight: 500; }
+.tick.has-box { grid-template-columns: 20px 32px minmax(0, 1fr) auto; gap: var(--s-100); cursor: pointer; }
+.tick.has-box .form-check-input { margin: 0; }
+.remark { font-size: 14px; line-height: 20px; color: var(--text-2); overflow-wrap: anywhere; }
+.goes-on { display: flex; align-items: center; gap: var(--s-100); white-space: nowrap; }
+.goes-on .form-control { width: 88px; }
+
 /* The lines of a mark sheet while it is made: hackathon/round.html */
 .sheet-line { margin: 0 0 var(--s-100); padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); }
 .sheet-line:has(.sheet-drop :checked) { opacity: .5; }
@@ -178,6 +194,9 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .sheet-list li { display: flex; justify-content: space-between; gap: var(--s-200); padding: 6px 0; border-top: 1px solid var(--line); }
 .sheet-list li:last-child { font-weight: 600; }
 .sheet-list li > :last-child { font-variant-numeric: tabular-nums; }
+
+/* The prizes of an event while they are given: results/choose.html */
+.prize-line { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-100); margin-bottom: var(--s-200); }
 
 /* Who marks which team: a card that folds up once every team has a judge */
 .share-out > summary { cursor: pointer; }

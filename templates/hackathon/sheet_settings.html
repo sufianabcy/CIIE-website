@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% comment %}What goes for all the mark sheets of an event. form: judging_forms.SheetsForm.{% endcomment %}
+{% block title %}All the mark sheets · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'hackathon_manage_rounds' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rounds</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">All the mark sheets</h1>
+      <p>This goes for every round. What the judges look at is on the mark sheet of each round.</p>
+    </div>
+  </header>
+  <form class="form-card" method="post" novalidate data-validate>{% csrf_token %}
+    {% include "ui/field.html" with field=form.guidance %}
+    {% if form.eliminate_teams %}<div class="switches">{% include "ui/switch.html" with field=form.eliminate_teams %}</div>{% endif %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  </form>
+  <div class="link-row mt-3"><a href="?all=1">More: names for good and bad marks, red flags, how much each round counts</a></div>
+</div>
+{% endblock %}

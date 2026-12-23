@@ -14,7 +14,7 @@ from access.selectors import event_for, events_where
 from checkin.models import CheckIn
 from registrations.models import Registration
 from registrations.selectors import coming_up
-from results.models import Result
+from results.selectors import prizes
 
 from .models import Event
 from .selectors import missing_in_report, report_numbers, with_counts
@@ -67,7 +67,6 @@ def event_detail(request, slug):
     registration = None
     if request.user.is_authenticated:
         registration = Registration.objects.filter(event=event, person=request.user).first()
-    results = event.results.filter(status=Result.Status.PUBLISHED).select_related("registration__person")
     return render(
         request,
         "events/detail.html",
@@ -77,7 +76,7 @@ def event_detail(request, slug):
             "open_now": open_now,
             "closed_reason": closed_reason,
             "can": can,
-            "results": results,
+            "prizes": prizes(event, only_shown=True),
         },
     )
 
@@ -109,7 +108,7 @@ def report(request, slug):
     return render(
         request,
         "events/report.html",
-        {"event": event, "numbers": numbers, "missing": missing_in_report(event, numbers)},
+        {"event": event, "numbers": numbers, "missing": missing_in_report(event, numbers), "prizes": prizes(event, only_shown=True)},
     )
 
 

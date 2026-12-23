@@ -23,7 +23,7 @@ from people.finder import find
 from people.navigation import next_page
 from registrations.models import Registration
 
-from . import imports, rubric, services
+from . import imports, judging_views, rubric, services
 from .day_views import RandomForm
 from .exports import TEMPLATES, credentials_file, template_file
 from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
@@ -449,6 +449,8 @@ def logins(request, slug):
 def marks(request, slug):
     """Every mark from every faculty member, read-only (admins change marks in the admin)."""
     event = event_for(request.user, slug, "see_marks", "judges")
+    if not event.is_hackathon:
+        return judging_views.marks(request, event)
     rounds = []
     for round_ in Round.objects.filter(event=event).prefetch_related("criteria"):
         criteria = list(round_.criteria.all())
@@ -487,7 +489,7 @@ def mark(request, pk):
         Assignment.objects.select_related("round__event", "team__room", "team__mentor", "faculty"),
         pk=pk, faculty__person=request.user, faculty__is_active=True,
     )
-    from . import rubric, rubric_file
+    from . import rubric_file
 
     round_ = assignment.round
     ids = rubric.eligible_team_ids(round_)
@@ -518,6 +520,7 @@ def mark(request, pk):
             messages.success(request, "Saved. You can change these until you submit or the round closes.")
             return redirect("hackathon_mark", assignment.pk)
     members = [m.registration.person for m in assignment.team.members.select_related("registration__person")]
+    with_bands = rubric.names_bands(round_.event)
     return render(
         request, "hackathon/mark.html",
         {
@@ -525,9 +528,10 @@ def mark(request, pk):
             "members": members, "form": form, "is_open": is_open, "out_of": round_.out_of,
             "total": sum(scores.values()) if scores else None,
             "editable": is_open and not assignment.is_submitted,
-            "bands": rubric.bands(round_.event),
-            "band_rows": rubric_file.band_rows(round_.event), "guidance": settings_row.guidance,
-            "saved_bands": {c.pk: rubric.band_for(round_.event, scores.get(c.pk), c.max_marks) for c in criteria},
+            "guidance": settings_row.guidance,
+            "bands": rubric.bands(round_.event) if with_bands else [],
+            "band_rows": rubric_file.band_rows(round_.event) if with_bands else [],
+            "saved_bands": {c.pk: rubric.band_for(round_.event, scores.get(c.pk), c.max_marks) for c in criteria} if with_bands else {},
         },
     )
 
@@ -594,6 +598,9 @@ def my_hackathon(request, slug):
     )
     rounds = []
     for round_ in Round.objects.filter(event=event).prefetch_related("criteria"):
+        still_in = rubric.eligible_team_ids(round_)
+        if team and still_in is not None and team.pk not in still_in and not event.is_hackathon:
+            break  # their team didn't go on to this round
         jury = []
         if team and SHOW_JURY_TO_STUDENTS and event.show_jury_to_students:
             jury = [
@@ -607,7 +614,7 @@ def my_hackathon(request, slug):
         status = ("submitted" if all(allocations) else "pending") if allocations else None
         decided = RoundOutcome.objects.filter(round=round_, team=team).first() if team and rubric.eliminating(event) else None
         rounds.append({"round": round_, "jury": jury, "marks": marks, "released": released, "status": status,
-                       "outcome": decided, "next": Round.objects.filter(event=event, position__gt=round_.position).order_by("position").first()})
+                       "outcome": decided, "next": rubric.next_round(round_)})
     from .fields import custom_values, display, ensure_fields
 
     values = custom_values(event, request.user)
@@ -875,13 +882,12 @@ def invites(request, slug):
 @login_required
 def advance_teams(request, slug, pk):
     """Admins: every team's score for a round, the advancement rule, and which teams go on. Ticks are pre-filled."""
-    from . import rubric
-    from .models import RoundOutcome
-
     event = event_for(request.user, slug, block="rounds")
     if not is_admin(request.user):
         raise PermissionDenied
     round_ = get_object_or_404(Round, pk=pk, event=event)
+    if not event.is_hackathon:
+        return judging_views.who_goes_on(request, event, round_)
     teams = list(rubric.eligible_teams(round_).filter(assignments__round=round_).distinct().order_by("name"))
     eliminating = rubric.eliminating(event)
     if request.method == "POST" and not eliminating:
@@ -893,10 +899,7 @@ def advance_teams(request, slug, pk):
             messages.error(request, "Tick the box to confirm the teams that go on.")
             return redirect("hackathon_advance", slug, pk)
         chosen = {int(x) for x in request.POST.getlist("advance") if x.isdigit()}
-        with transaction.atomic():
-            for team in teams:
-                RoundOutcome.objects.update_or_create(round=round_, team=team, defaults={
-                    "advanced": team.pk in chosen, "decided_by": request.user, "decided_at": timezone.now()})
+        rubric.decide(round_, teams, [team for team in teams if team.pk in chosen], by=request.user)
         messages.success(request, f"{len(chosen & {t.pk for t in teams})} of {len(teams)} teams go on from {round_.name}.")
         return redirect("hackathon_advance", slug, pk)
     rows = []
@@ -913,6 +916,6 @@ def advance_teams(request, slug, pk):
     rows.sort(key=lambda r: -(r["score"]["total"] if r["score"] else -1))
     submitted = Assignment.objects.filter(round=round_, submitted_at__isnull=False).count()
     return render(request, "hackathon/advance.html", {
-        "event": event, "round": round_, "rows": rows, "next_round": Round.objects.filter(event=event, position__gt=round_.position).first(),
+        "event": event, "round": round_, "rows": rows, "next_round": rubric.next_round(round_),
         "submitted": submitted, "total": Assignment.objects.filter(round=round_).count(), "eliminating": eliminating,
     })

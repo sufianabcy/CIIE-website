@@ -1,0 +1,2 @@
+{% comment %}How many mark sheets of a round are missing, over a list of its teams. missing: that number.{% endcomment %}
+{% if missing %}<div class="alert alert-warning" data-testid="missing">{{ missing }} mark sheet{{ missing|pluralize }} {% if round.state == "closed" %}did not come in before {{ round.name }} closed. Open the round again if {{ missing|pluralize:"that judge,those judges" }} should still give marks.{% else %}{{ missing|pluralize:"is,are" }} not in yet, so the order can still change.{% endif %}</div>{% endif %}

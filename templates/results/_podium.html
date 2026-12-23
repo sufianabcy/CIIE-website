@@ -1,0 +1,4 @@
+{% comment %}The prizes of an event, the first one first: results.selectors.prizes. A team with its people, or one person.{% endcomment %}
+<ol class="podium">
+  {% for prize in prizes %}<li class="place" data-testid="prize"><span class="pos">{{ prize.name }}</span><span><strong>{{ prize.winner }}</strong>{% if prize.is_team %}<small class="d-block text-secondary">{% for person in prize.people %}{{ person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</small>{% else %}{% for person in prize.people %}{% if person.institution %}<span class="text-secondary">, {{ person.institution }}</span>{% endif %}{% endfor %}{% endif %}</span></li>{% endfor %}
+</ol>

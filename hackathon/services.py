@@ -1291,6 +1291,8 @@ def teams_locked_reason(event) -> str:
     if not event.students_form_teams:
         return "The organisers have locked teams."
     if Assignment.objects.filter(round__event=event).exists():
+        if not event.is_hackathon:
+            return "Teams can't change any more, because the judges know which ones they mark."
         return "Teams are locked: faculty have been allocated to judge them."
     return ""
 

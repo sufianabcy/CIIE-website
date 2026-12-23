@@ -86,8 +86,7 @@ def report_numbers(event) -> dict:
         "backfilled": by_method.get(CheckIn.Method.BACKFILL, 0),
         "attended": here.count(),
         "kl_attended": here.filter(registration__person__kl_verified_at__isnull=False).count(),
-        "results_published": event.results.filter(status=Result.Status.PUBLISHED).count(),
-        "results_waiting": event.results.exclude(status=Result.Status.PUBLISHED).count(),
+        "winners_waiting": event.results.exclude(status=Result.Status.PUBLISHED).count(),
     }
 
 
@@ -102,6 +101,6 @@ def missing_in_report(event, numbers) -> list[str]:
     missing = [name for name, value in boxes.items() if not value]
     if event.is_over and numbers["attended"] == 0:
         missing.append("Attendance (nobody is checked in)")
-    if numbers["results_waiting"]:
-        missing.append(f"{numbers['results_waiting']} result(s) not yet checked and published")
+    if numbers["winners_waiting"]:
+        missing.append("The winners (someone still has to look at them once more)")
     return missing

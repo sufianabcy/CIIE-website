@@ -1,0 +1,5 @@
+{% load ui %}{% comment %}One prize that is being given. line: its form.{% endcomment %}
+<fieldset class="prize-line" data-line>
+  <div><label class="form-label" for="{{ line.name.auto_id }}">{{ line.name.label }}</label>{{ line.name|add_class:"form-control" }}{% for error in line.name.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>
+  <div><label class="form-label" for="{{ line.winner.auto_id }}">{{ line.winner.label }}</label>{{ line.winner|add_class:"form-select" }}{% for error in line.winner.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>
+</fieldset>

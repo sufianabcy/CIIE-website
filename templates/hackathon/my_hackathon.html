@@ -75,7 +75,8 @@
     </div>
   </div>
 
-  {% if "judges" in event.blocks %}
+  {% if "judges" in event.blocks and not event.is_hackathon %}{% include "hackathon/_my_rounds.html" %}
+  {% elif "judges" in event.blocks %}
   <h2 class="heading-5 mt-5 mb-3">Rounds</h2>
   {% for r in rounds %}
   <section class="panel mb-3">

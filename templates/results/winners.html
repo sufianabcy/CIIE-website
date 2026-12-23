@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% comment %}Who won what at an event. is_shown: it is on the event's page. chosen_by: who chose, while someone else still has to look at it;
+may_show: this person can be that someone.{% endcomment %}
+{% block title %}Winners · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+{% include "home/_back.html" %}
+<header class="tool-head tool-head-tight">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Winners</h1>
+    <p>{% if is_shown %}Everyone can see them on the event's page.{% elif may_show %}{{ chosen_by.display_name|default:"Someone" }} chose these. Are they right? Then show them on the event's page.{% else %}You chose these. They come on the event's page once someone else has looked at them too: another organiser, or an admin.{% endif %}</p>
+  </div>
+</header>
+{% include "results/_podium.html" %}
+<div class="d-grid gap-2 mt-4">
+  {% if is_shown %}<a class="btn btn-primary btn-lg" href="{{ event.get_absolute_url }}">See the event's page</a>
+  {% elif may_show %}<form method="post" action="{% url 'event_winners_show' event.slug %}">{% csrf_token %}<button class="btn btn-primary btn-lg w-100" type="submit">Yes, show them</button></form>{% endif %}
+  <a class="btn btn-quiet" href="{% url 'event_winners_choose' event.slug %}">Change them</a>
+  {% if is_shown %}<form method="post" action="{% url 'event_winners_hide' event.slug %}">{% csrf_token %}<button class="btn btn-quiet w-100" type="submit">Take them off the event's page</button></form>{% endif %}
+</div>
+</div>
+{% endblock %}

@@ -43,14 +43,14 @@
 </header>
 {% if guidance %}<div class="alert alert-info" data-testid="marksheet-guidance" style="white-space:pre-wrap">{{ guidance }}</div>{% endif %}
 <div class="row g-3 mb-4" data-testid="marksheet-details">
-  <div class="col-lg-4">
+  <div class="col-lg">
     <div class="panel h-100">
       <h2 class="panel-title">Team</h2>
       {% include "hackathon/_team_details.html" with mentor=team.mentor_display %}
     </div>
   </div>
   {% if round.focus or round.suggested_questions or event.is_hackathon %}
-  <div class="col-lg-4">
+  <div class="col-lg">
     <div class="panel h-100">
       {% if round.focus %}<h2 class="panel-title">Focus of this round</h2><p style="white-space:pre-wrap">{{ round.focus }}</p>{% endif %}
       {% if round.suggested_questions %}<h2 class="panel-title">Suggested questions</h2><p class="mb-0" style="white-space:pre-wrap">{{ round.suggested_questions }}</p>{% endif %}
@@ -58,18 +58,20 @@
     </div>
   </div>
   {% endif %}
-  <div class="col-lg-4">
+  {% if band_rows %}
+  <div class="col-lg">
     <div class="panel h-100" data-testid="marksheet-bands">
       <h2 class="panel-title">Bands</h2>
       <ul class="mb-0 caption-2">{% for b in band_rows %}<li><strong>{{ b.name }}</strong> {{ b.min_percent }}–{{ b.max_percent }}%{% if b.meaning %}: {{ b.meaning }}{% endif %}</li>{% endfor %}</ul>
     </div>
   </div>
+  {% endif %}
 </div>
 <div class="marksheet">
     {% if assignment.is_submitted %}
       <div class="alert alert-success">Submitted {{ assignment.submitted_at|date:"j M, g:i A" }}. Ask the organisers if something needs changing.</div>
     {% elif not is_open %}
-      <div class="alert alert-warning">{% if round.state == 'upcoming' %}Marking for {{ round.name }} opens {{ round.opens_at|date:"j M, g:i A" }}.{% else %}Marking for {{ round.name }} is closed.{% endif %}</div>
+      <div class="alert alert-warning">{% if round.state == 'upcoming' %}Marking for {{ round.name }} opens {{ round.opens_at|date:"j M, g:i A" }}.{% elif round.state == 'closed' %}Marking for {{ round.name }} is closed.{% else %}{{ round.name }} has no time yet. The organisers still have to choose it.{% endif %}</div>
     {% endif %}
     <form method="post" class="form-card" novalidate data-marks>{% csrf_token %}
       <fieldset {% if not editable %}disabled{% endif %}>

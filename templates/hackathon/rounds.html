@@ -30,6 +30,7 @@
     {% include "ui/progress.html" with done=round.handed_in total=round.sheets counted="mark sheets are in" %}
     <p class="caption-2 text-secondary">{% if round.marks_released %}The teams see their marks.{% elif round.release_marks_at %}The teams see their marks from {{ round.release_marks_at|date:"D j M, g:i A" }}.{% else %}The teams don't see their marks.{% endif %}</p>
     {% endif %}
+    {% if stops_teams and round.decided and not forloop.last %}<p class="caption-2 text-secondary" data-testid="going-on">{{ round.going_on }} of {{ round.decided }} teams go on.</p>{% endif %}
     <div class="person-actions">
       {% if can.edit_rounds %}
       <a class="btn btn-sm {% if not sheet and can.manage_fields %}btn-primary{% else %}btn-quiet{% endif %}" href="{% url 'hackathon_manage_round_edit' event.slug round.pk %}">{% if not sheet and can.manage_fields %}Make the mark sheet{% else %}Change{% endif %}</a>
@@ -38,14 +39,14 @@
       {% endif %}
       {% if can.publish and round.marks_released %}<form method="post" action="{% url 'hackathon_round_action' event.slug round.pk 'unpublish' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Hide the marks</button></form>
       {% elif can.publish and round.handed_in %}<form method="post" action="{% url 'hackathon_round_action' event.slug round.pk 'publish' %}" onsubmit="return confirm('Every team sees its own marks of {{ round.name|escapejs }}. Show them now?');">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Show the teams their marks</button></form>{% endif %}
-      {% if can.is_admin and stops_teams and round.handed_in and not forloop.last %}<a class="btn btn-quiet btn-sm" href="{% url 'hackathon_advance' event.slug round.pk %}">Choose who goes on</a>{% endif %}
+      {% if can.is_admin and stops_teams and round.handed_in and not forloop.last %}<a class="btn btn-quiet btn-sm" href="{% url 'hackathon_advance' event.slug round.pk %}">{% if round.decided %}Change who goes on{% else %}Choose who goes on{% endif %}</a>{% endif %}
     </div>
   </li>
   {% endwith %}{% endfor %}
 </ol>
 <div class="link-row">
   <a href="{% url 'hackathon_manage_allocations' event.slug %}">Who marks which team</a>
-  {% if can.manage_fields %}<a href="{% url 'hackathon_rubric_settings' event.slug %}">Settings for all the mark sheets</a>{% endif %}
+  {% if can.manage_fields %}<a href="{% url 'hackathon_rubric_settings' event.slug %}">All the mark sheets</a>{% endif %}
 </div>
 {% else %}
 <div class="empty-state mb-4">

@@ -8,7 +8,7 @@ from events.fields import MomentInput
 
 from . import rubric
 from .forms import BaseCriterionFormSet, plain_number
-from .models import Criterion, Round
+from .models import Criterion, Round, RubricSettings
 
 
 class RoundForm(forms.ModelForm):
@@ -134,6 +134,23 @@ def mark_sheet(round_, data=None) -> BaseMarkSheet:
     has_lines = bool(round_.pk) and round_.criteria.exists()
     make = forms.inlineformset_factory(Round, Criterion, form=LineForm, formset=BaseMarkSheet, extra=1 if has_lines else 3)
     return make(data, instance=round_, prefix="line")
+
+
+class SheetsForm(forms.ModelForm):
+    """What goes for all the mark sheets of an event."""
+
+    class Meta:
+        model = RubricSettings
+        fields = ["guidance", "eliminate_teams"]
+        labels = {"guidance": "A note for the judges", "eliminate_teams": "Only some teams go on to the next round"}
+        help_texts = {"guidance": "It stands at the top of every mark sheet.",
+                      "eliminate_teams": "After a round an admin ticks the teams that go on. Off: every team is in every round."}
+        widgets = {"guidance": forms.Textarea(attrs={"rows": 4})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.instance.event.has("rounds"):
+            del self.fields["eliminate_teams"]
 
 
 class ShareOutForm(forms.Form):

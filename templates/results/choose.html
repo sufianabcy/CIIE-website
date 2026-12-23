@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% comment %}Choosing who gets which prize. who: everyone who can win something. from_round: the best teams of this round are filled in.{% endcomment %}
+{% block title %}Winners · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+{% if chosen %}<a class="back-link" href="{% url 'event_winners' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Winners</a>{% else %}{% include "home/_back.html" %}{% endif %}
+<header class="tool-head tool-head-tight">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Choose the winners</h1>
+    <p>Someone else looks at them once more, and then they are on the event's page.</p>
+  </div>
+</header>
+{% if who %}
+{% if from_round %}<div class="alert alert-info" data-testid="from-round">The teams with the best marks in {{ from_round.name }} are filled in. Change them if you like.</div>{% endif %}
+<form class="form-card" method="post" novalidate>{% csrf_token %}
+  {{ form.management_form }}
+  {% for error in form.non_form_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+  <div data-lines="{{ form.prefix }}">{% for line in form %}{% include "results/_prize_line.html" %}{% endfor %}</div>
+  <template data-empty-line>{% include "results/_prize_line.html" with line=form.empty_form %}</template>
+  <div class="sheet-foot"><button class="btn btn-quiet btn-sm" type="button" data-add-line hidden>{% include "ui/icon.html" with name="plus" %}Another prize</button></div>
+  <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+</form>
+{% else %}
+<div class="empty-state mb-4">
+  <div class="empty-icon">{% include "ui/icon.html" with name="trophy" %}</div>
+  <h2>First the {% if "teams" in event.blocks %}teams{% else %}people{% endif %}</h2>
+  <p>{% if "teams" in event.blocks %}There is no team at this event yet, so nobody can win.{% else %}Nobody has a place at this event yet, so nobody can win.{% endif %}</p>
+</div>
+{% endif %}
+</div>
+{% endblock %}

@@ -109,7 +109,7 @@
     });
   });
 
-  // The lines of a mark sheet: a button adds one more, and the marks add up while they are typed.
+  // Lines that a form can have more of: a button adds one. On a mark sheet the marks add up while they are typed.
   document.querySelectorAll("[data-lines]").forEach(function (lines) {
     var form = lines.closest("form");
     var count = form.querySelector('[name="' + lines.getAttribute("data-lines") + '-TOTAL_FORMS"]');
@@ -117,6 +117,7 @@
     var add = form.querySelector("[data-add-line]");
     var total = form.querySelector("[data-lines-total]");
     function addUp() {
+      if (!total) return;
       var sum = 0;
       lines.querySelectorAll("[data-line]").forEach(function (line) {
         var taken = line.querySelector('[name$="-DELETE"]');
@@ -128,7 +129,7 @@
     add.addEventListener("click", function () {
       lines.insertAdjacentHTML("beforeend", empty.innerHTML.replace(/__prefix__/g, count.value));
       count.value = parseInt(count.value, 10) + 1;
-      lines.lastElementChild.querySelector('[name$="-label"]').focus();
+      lines.lastElementChild.querySelector("input:not([type=hidden])").focus();
     });
     form.addEventListener("input", addUp);
     addUp();

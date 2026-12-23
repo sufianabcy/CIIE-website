@@ -13,6 +13,7 @@ from access.services import change_job, give_job
 from checkin.services import check_in
 from events.models import Event
 from hackathon.models import Criterion, Room, Round, Team
+from hackathon.rubric import decide
 from hackathon.services import allocate_teams, save_ratings
 from home.cards import cards_for
 from home.stops import coming_later, stops_of
@@ -141,6 +142,36 @@ def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
     assert (shown.button, shown.url) == ("See the marks", page("hackathon_marks"))
 
 
+def test_between_two_rounds_an_admin_chooses_who_goes_on(run, organiser, admin_user, make_person):
+    event, now = run("ideathon"), timezone.now()
+    judge = give_job(event, make_person(), Job.JUDGE)[0]
+    first, final = [Round.objects.create(event=event, name=name, position=n) for n, name in enumerate(("First look", "Final"), start=1)]
+    lines = [Criterion.objects.create(round=round_, label="Idea", max_marks=10) for round_ in (first, final)]
+    teams = [Team.objects.create(event=event, name=name) for name in ("Rocket", "Comet")]
+    for round_ in (first, final):
+        allocate_teams(round_, [judge], teams)
+    judging = lambda person: stops(event, person)["Judges and marks"]  # noqa: E731
+
+    def closes(at):
+        first.opens_at, first.closes_at = now - timedelta(hours=2), at
+        first.save()
+
+    closes(now - timedelta(hours=1))
+    assert judging(admin_user).says == "Final has no time yet."  # without marks there is nothing to choose by
+    closes(now + timedelta(hours=1))
+    save_ratings(first.assignments.first(), {lines[0]: 4}, "", submit=True)
+    assert judging(admin_user).says == "First look is open. 1 of 2 mark sheets are in."
+    closes(now - timedelta(hours=1))
+    shown = judging(admin_user)
+    assert (shown.says, shown.button) == ("First look is over. Which teams go on to Final?", "Choose who goes on")
+    assert shown.url == reverse("hackathon_advance", args=[event.slug, first.pk])
+    assert judging(organiser).says.endswith("Ask an admin to do this.") and judging(organiser).button == "See the rounds"
+    decide(first, teams, teams[:1], by=admin_user)
+    final.opens_at = now - timedelta(minutes=1)
+    final.save()
+    assert judging(admin_user).says == "Final is open. 0 of 1 mark sheets are in."  # only the team that goes on counts
+
+
 def test_someone_who_may_not_do_the_next_thing_is_shown_the_page_of_it(run, make_person):
     person = make_person()
     event = run("pitching", by=person, switches={"edit_rounds": False, "edit_allocations": False})  # adding judges is off at first
@@ -165,6 +196,7 @@ def test_one_stop_is_marked_as_the_next_one(run, organiser, make_event):
     assert next_up(run("ideathon", **on)) == ["Who came"]  # while it is on, the people come first
     over = {"starts_at": now - timedelta(days=2), "ends_at": now - timedelta(days=1)}
     assert next_up(run("session", **over)) == ["Report"] and next_up(run("pitching", **over)) == ["Winners"]
+    assert next_up(run("normal", **over)) == ["Report"]  # it may well have no winners
     assert next_up(run("ideathon", status=Status.DRAFT)) == []  # first it has to go on the website
 
 

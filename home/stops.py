@@ -15,12 +15,13 @@ from events.blocks import BLOCKS
 from events.models import Event
 from events.selectors import missing_in_report, places, report_numbers
 from hackathon.models import Assignment
-from hackathon.rubric import eligible_teams
-from results.models import Result
+from hackathon.rubric import eligible_teams, eliminating, sheets_of
+from results.selectors import prizes
 
 from .words import is_on, moment
 
 Stage, Job = Event.Stage, EventJob.Job
+ADMIN = "admin"  # instead of a right, for what only an admin does
 
 
 @dataclass
@@ -51,6 +52,8 @@ def stops_of(event, rights) -> list[Stop]:
 
 def coming_later(event) -> list[str]:
     """What this event has once the website can do it."""
+    if event.status == Event.Status.CANCELLED:
+        return []
     return [block.label for name, block in BLOCKS.items() if event.has(name) and not block.ready]
 
 
@@ -141,7 +144,7 @@ def _judging(event, rights) -> Stop | None:
         return None
     says, needs, page, button = _next_for_judging(event)
     stop = Stop("Judges and marks", "star-four", says, missing=bool(needs) and not event.is_over)
-    if needs and all(rights.can(right) for right in needs):
+    if needs and all(rights.is_admin if right == ADMIN else rights.can(right) for right in needs):
         stop.url, stop.button = page, button
     elif needs:
         stop.says += " Ask an admin to do this."
@@ -168,6 +171,7 @@ def _look_at(right, event) -> tuple[str, str]:
         "add_judges": (_judges(event), "See the judges"),
         "edit_rounds": (_to("hackathon_manage_rounds", event), "See the rounds"),
         "edit_allocations": (_to("hackathon_manage_allocations", event), "See who marks which team"),
+        ADMIN: (_to("hackathon_manage_rounds", event), "See the rounds"),
     }[right]
 
 
@@ -184,6 +188,9 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
             return (f"{round_.name} has no mark sheet yet.", ["edit_rounds", "manage_fields"],
                     _to("hackathon_manage_round_edit", event, round_.pk), "Make the mark sheet")
     round_ = next((r for r in rounds if r.state == "open"), None) or next((r for r in rounds if r.state != "closed"), rounds[-1])
+    before = rounds[rounds.index(round_) - 1] if round_ != rounds[0] and round_.state in ("upcoming", "not scheduled") else None
+    if before and eliminating(event) and before.assignments.filter(submitted_at__isnull=False).exists() and not before.outcomes.exists():
+        return f"{before.name} is over. Which teams go on to {round_.name}?", [ADMIN], _to("hackathon_advance", event, before.pk), "Choose who goes on"
     teams = eligible_teams(round_).annotate(judges=Count("assignments", filter=Q(assignments__round=round_)))
     given = sum(bool(team.judges) for team in teams)
     if given < len(teams) and round_.state != "closed":
@@ -193,7 +200,7 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
         return f"{round_.name} has no time yet.", ["edit_rounds"], _to("hackathon_manage_round_edit", event, round_.pk), "Choose the time"
     if round_.state == "upcoming":
         return f"{round_.name} opens {moment(round_.opens_at)}.", [], "", ""
-    sheets = Assignment.objects.filter(round=round_).aggregate(all=Count("pk"), done=Count("submitted_at"))
+    sheets = sheets_of(round_).aggregate(all=Count("pk"), done=Count("submitted_at"))
     return f"{round_.name} is {round_.state}. {sheets['done']} of {sheets['all']} mark sheets are in.", [], "", ""
 
 
@@ -222,14 +229,13 @@ def _who_came(event, rights) -> Stop | None:
 def _winners(event, rights) -> Stop | None:
     if not event.has("winners") or not rights.can("edit_event"):
         return None
-    counted = event.results.aggregate(all=Count("pk"), shown=Count("pk", filter=Q(status=Result.Status.PUBLISHED)))
-    waiting = counted["all"] - counted["shown"]
-    if waiting:
-        says = f"{waiting} not on the website yet. A second person checks each one first."
-    else:
-        says = f"{counted['shown']} on the event's page." if counted["shown"] else "Nobody yet."
-    return Stop("Winners", "trophy", says, f"{reverse('admin:results_result_changelist')}?event__id__exact={event.pk}", "Choose the winners",
-                missing=event.is_over and (waiting > 0 or not counted["all"]))
+    chosen = prizes(event)
+    if not chosen:
+        return Stop("Winners", "trophy", "Nobody yet.", _to("event_winners_choose", event), "Choose the winners",
+                    missing=event.is_over and event.has("judges"))
+    is_shown = all(prize.is_shown for prize in chosen)
+    says = f"{_how_many(len(chosen), 'prize')}, " + ("on the event's page." if is_shown else "not on the event's page yet. Someone else looks at them first.")
+    return Stop("Winners", "trophy", says, _to("event_winners", event), "See the winners", missing=event.is_over and not is_shown)
 
 
 def _report(event, rights) -> Stop | None:

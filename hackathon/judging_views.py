@@ -1,5 +1,6 @@
-"""The pages that prepare the judging of an ideathon, a pitching day or any other event with judges: its rounds, each with a
-mark sheet, and which judge marks which team. A hackathon still has pages of its own for this (manage_views.py)."""
+"""The judging of an ideathon, a pitching day or any other event with judges, for those who run it: its rounds, each with a
+mark sheet, which judge marks which team, the marks, and which teams go on to the next round. A hackathon still has pages of
+its own for this (manage_views.py and views.py)."""
 
 from collections import defaultdict
 
@@ -18,9 +19,9 @@ from access.rules import Rights
 from access.selectors import event_for
 
 from . import judging, rubric
-from .judging_forms import RoundForm, ShareOutForm, mark_sheet
+from .judging_forms import RoundForm, ShareOutForm, SheetsForm, mark_sheet
 from .models import Assignment, Round, team_number_order
-from .selectors import events_to_copy_from, rounds_with_counts
+from .selectors import events_to_copy_from, rounds_with_counts, standings
 
 
 def _address(event, name, *args) -> str:
@@ -90,6 +91,16 @@ def _unlock(request, rights, round_):
     return redirect("hackathon_manage_round_edit", round_.event.slug, round_.pk)
 
 
+def sheet_settings(request, event):
+    """The few things that go for all the mark sheets. manage_views.rubric_settings has every one of them."""
+    form = SheetsForm(request.POST or None, instance=rubric.settings_for(event))
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Saved.")
+        return redirect("hackathon_manage_rounds", event.slug)
+    return render(request, "hackathon/sheet_settings.html", {"event": event, "form": form})
+
+
 # --- Who marks which team ---------------------------------------------------------------------------
 
 
@@ -114,7 +125,7 @@ def who_marks(request, event):
             _share_out(request, event, all_rounds if form.cleaned_data.get("every_round") else [round_], form.cleaned_data["per_team"])
             return redirect(f"{_address(event, 'allocations')}?round={round_.pk}")
     theirs = defaultdict(list)
-    for assignment in Assignment.objects.filter(round=round_).select_related("team"):
+    for assignment in rubric.sheets_of(round_).select_related("team") if round_ else []:
         theirs[assignment.faculty_id].append(assignment)
     rows = [(judge, sorted(theirs[judge.pk], key=lambda assignment: team_number_order(assignment.team)),
              sum(assignment.is_submitted for assignment in theirs[judge.pk])) for judge in judges if judge.is_active or judge.pk in theirs]
@@ -175,3 +186,43 @@ def _set_teams(request, judge, rounds, teams) -> None:
             names = get_text_list([team.name for team in stay], "and")
             messages.warning(request, f"{round_.name}: {names} stayed, because this judge has given them marks there.")
     messages.success(request, f"Saved the teams of {judge.person.display_name}.")
+
+
+# --- The marks, and who goes on ---------------------------------------------------------------------
+
+
+def marks(request, event):
+    """The teams of a round, the best first, each with the mark sheets of its judges."""
+    all_rounds = list(event.rounds.all())
+    marked = [round_ for round_ in all_rounds if round_.assignments.filter(submitted_at__isnull=False).exists()]
+    asked = request.GET.get("round")
+    round_ = next((round_ for round_ in all_rounds if str(round_.pk) == asked), None) or (marked[-1:] or all_rounds[:1] or [None])[0]
+    rows = standings(round_) if round_ else []
+    return render(request, "hackathon/standings.html", {
+        "event": event, "can": Rights(request.user, event), "rounds": all_rounds, "round": round_, "rows": rows,
+        "missing": sum(len(row.missing) for row in rows), "decided": bool(round_) and round_.outcomes.exists(),
+        "next_round": rubric.next_round(round_) if round_ and marked and rubric.eliminating(event) else None,
+    })
+
+
+def who_goes_on(request, event, round_):
+    """Tick the teams of a round that go on to the next one. The teams see it on their own page as soon as it is saved."""
+    rows, following = standings(round_), rubric.next_round(round_)
+    if following is None or not rubric.eliminating(event):
+        raise Http404
+    decided = dict(round_.outcomes.values_list("team", "advanced"))
+    if request.method == "POST":
+        teams = [row.team for row in rows if str(row.team.pk) in request.POST.getlist("advance")]
+        if teams:
+            rubric.decide(round_, [row.team for row in rows], teams, by=request.user)
+            messages.success(request, f"{len(teams)} of {len(rows)} teams go on to {following.name}. The teams see it on their own page.")
+            return redirect("hackathon_manage_rounds", event.slug)
+        messages.error(request, "Tick the teams that go on first.")
+    has_rule = round_.min_total is not None or round_.key_criterion_id
+    for row in rows:
+        fits, row.why = rubric.meets_rule(round_, row.score)
+        row.ticked = decided.get(row.team.pk, bool(has_rule and fits))
+    return render(request, "hackathon/who_goes_on.html", {
+        "event": event, "round": round_, "next_round": following, "rows": rows, "decided": decided,
+        "missing": sum(len(row.missing) for row in rows), "ticked": sum(row.ticked for row in rows),
+    })

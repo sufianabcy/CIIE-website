@@ -19,7 +19,7 @@
   <div class="stat-card stat-blue"><div class="stat-value">{{ numbers.attended }}</div><div class="stat-label">attended</div></div>
   <div class="stat-card"><div class="stat-value">{{ numbers.kl_attended }}</div><div class="stat-label">KL students attended</div></div>
   <div class="stat-card"><div class="stat-value">{{ numbers.registered_online }}</div><div class="stat-label">registered online</div></div>
-  {% if "winners" in event.blocks %}<div class="stat-card"><div class="stat-value">{{ numbers.results_published }}</div><div class="stat-label">results published</div></div>{% endif %}
+  {% if "winners" in event.blocks %}<div class="stat-card"><div class="stat-value">{{ prizes|length }}</div><div class="stat-label">prize{{ prizes|length|pluralize }}</div></div>{% endif %}
 </div>
 
 <div class="row g-4">
@@ -48,7 +48,7 @@
         <tr><th>Registered online</th><td>{{ numbers.registered_online }}</td></tr>
         <tr><th>Attended</th><td>{{ numbers.attended }} (KL students: {{ numbers.kl_attended }})</td></tr>
         <tr><th>How they were checked in</th><td>{% if "pass" in event.blocks %}Scans {{ numbers.scanned }}, search {{ numbers.found_by_search }}, walk-ins {{ numbers.walk_ins }}, manual adds {{ numbers.manual_adds }}, outage backfill {{ numbers.backfilled }}{% else %}Ticked on the list {{ numbers.ticked }}, added on the day {{ numbers.walk_ins }}{% endif %}</td></tr>
-        {% if "winners" in event.blocks %}<tr><th>Results published</th><td>{{ numbers.results_published }}</td></tr>{% endif %}
+        {% if "winners" in event.blocks %}<tr><th>Winners</th><td>{% for prize in prizes %}{{ prize.name }}: {{ prize.winner }}{% if not forloop.last %}<br>{% endif %}{% empty %}-{% endfor %}</td></tr>{% endif %}
       </table>
     </div>
     {% if "pass" in event.blocks %}<p class="caption-2 text-secondary mt-3">A scan proves a pass was shown, not that its owner attended, so the report calls them scans.</p>{% endif %}

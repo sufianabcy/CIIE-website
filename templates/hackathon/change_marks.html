@@ -24,7 +24,7 @@
       <div class="mb-3"><label class="form-label" for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>{{ form.reason }}{% for e in form.reason.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
       <div class="d-flex flex-wrap gap-2">
         {% if can_change %}<button class="btn btn-primary" type="submit" name="action" value="change">Save changed marks</button>{% endif %}
-        {% if can_reopen and assignment.submitted_at %}<button class="btn btn-quiet" type="submit" name="action" value="reopen">Reopen for the faculty member</button>{% endif %}
+        {% if can_reopen and assignment.submitted_at %}<button class="btn btn-quiet" type="submit" name="action" value="reopen">{% if event.is_hackathon %}Reopen for the faculty member{% else %}Let the judge change them{% endif %}</button>{% endif %}
       </div>
     </form>
   </div>

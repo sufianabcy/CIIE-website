@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from django.db import transaction
 
 from .models import Assignment
-from .rubric import eligible_teams
+from .rubric import eligible_teams, sheets_of
 
 
 def closed_to(judge) -> dict[int, str]:
@@ -38,7 +38,7 @@ def share_out(event, rounds, per_team: int) -> tuple[int, list]:
     known, given, short = defaultdict(set), 0, set()
     for round_ in rounds:
         has, busy = defaultdict(set), Counter()
-        for team, judge in Assignment.objects.filter(round=round_, faculty__in=judges).values_list("team", "faculty"):
+        for team, judge in sheets_of(round_).filter(faculty__in=judges).values_list("team", "faculty"):
             has[team].add(judge)
             busy[judge] += 1
         teams = list(eligible_teams(round_))

@@ -1,0 +1,23 @@
+{% comment %}The rounds that a team is in, as its people see them: when each one is, whether they go on, and their marks once those are
+shown. rounds: from the view my_hackathon.{% endcomment %}
+<h2 class="heading-5 mt-5 mb-3">Rounds</h2>
+{% if rounds %}
+<ol class="job-cards list-unstyled">
+  {% for r in rounds %}
+  <li class="job-card" data-testid="my-round">
+    <div class="job-title"><h3 class="heading-6 mb-0">{{ r.round.name }}</h3>{% include "hackathon/_round_state.html" with round=r.round %}</div>
+    <p class="meta"><span>{% include "hackathon/_round_time.html" with round=r.round %}</span></p>
+    {% if r.outcome %}<p data-testid="round-outcome"><strong>{% if r.outcome.advanced %}Your team goes on{% if r.next %} to {{ r.next.name }}{% endif %}.{% else %}Your team doesn't go on.{% endif %}</strong></p>{% endif %}
+    {% if r.jury %}<p>Your judges: {{ r.jury|join:", " }}</p>{% endif %}
+    {% if r.marks %}
+    <ul class="sheet-list" data-testid="round-marks">
+      {% for line, value in r.marks.rows %}<li><span>{{ line.label }}</span><span>{% if value is None %}–{% else %}{{ value.normalize }}{% endif %} / {{ line.max_marks.normalize }}</span></li>{% endfor %}
+      <li><span>Together</span><span>{{ r.marks.total.normalize }} / {{ r.round.out_of.normalize }}</span></li>
+    </ul>
+    {% if r.marks.judges > 1 %}<p class="caption-2 text-secondary">That is the average of {{ r.marks.judges }} judges.</p>{% endif %}
+    {% elif r.released %}<p class="job-note">Your team has no marks in this round.</p>
+    {% elif team %}<p class="job-note">{% if r.status == "submitted" %}The judges have marked your team. {% endif %}{% if r.round.release_marks_at %}You see your marks here from {{ r.round.release_marks_at|date:"D j M, g:i A" }}.{% else %}You see your marks here once the organisers show them.{% endif %}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% else %}<p class="text-secondary">The organisers haven't made the rounds yet.</p>{% endif %}

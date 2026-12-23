@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% comment %}How the teams of a round did, the best first; a team folds out to the marks of each judge. rows: hackathon.selectors.standings.
+missing: how many mark sheets are not in. next_round: where teams can go on to; decided: which ones do is chosen already.{% endcomment %}
+{% block title %}Marks · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Marks</h1>
+    <p>The best team comes first. The marks of a team are what its judges gave it on average. Open a team to see each judge's marks.</p>
+  </div>
+  {% if rows and can.download %}<a class="btn btn-quiet" data-testid="final-marks" href="{% url 'event_export' event.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
+</header>
+{% if rows %}
+{% include "hackathon/_round_tabs.html" %}
+{% include "hackathon/_missing_sheets.html" %}
+<ol class="names mb-4">
+  {% for row in rows %}
+  <li data-testid="standing">
+    <details>
+      <summary class="tick">
+        <span class="place-mark">{{ row.place|default:"–" }}</span>
+        <span class="tick-name">{{ row.team.name }}<small>{% if not row.sheets %}Nobody marks this team{% elif row.missing %}Still missing: {{ row.missing|join:", " }}{% else %}{{ row.sheets|length }} judge{{ row.sheets|length|pluralize }}{% endif %}</small></span>
+        <span class="tick-when">{% if row.score %}<strong>{{ row.score.total.normalize }}</strong> <small>out of {{ round.out_of.normalize }}</small>{% else %}<small>No marks yet</small>{% endif %}</span>
+        {% include "ui/icon.html" with name="caret-down" %}
+      </summary>
+      {% if row.sheets %}
+      <div class="table-responsive"><table class="table table-sm">
+        <thead><tr><th scope="col">Marks</th>{% for sheet in row.sheets %}<th scope="col" class="text-end">{{ sheet.faculty.person.display_name }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for line, given in row.lines %}<tr><th scope="row">{{ line.label }} <span class="text-secondary">/ {{ line.max_marks.normalize }}</span></th>{% for marks in given %}<td class="text-end num">{% if marks is None %}–{% else %}{{ marks.normalize }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+          <tr><th scope="row">Together</th>{% for sheet in row.sheets %}<td class="text-end num">{% if sheet.scores.all %}<strong>{{ sheet.total.normalize }}</strong>{% endif %}{% if not sheet.submitted_at %} <small>missing</small>{% endif %}</td>{% endfor %}</tr>
+          {% if can.change_marks or can.reopen_marks %}<tr><td></td>{% for sheet in row.sheets %}<td class="text-end"><a class="btn btn-quiet btn-sm" href="{% url 'hackathon_change_marks' event.slug sheet.pk %}" aria-label="Change the marks of {{ sheet.faculty.person.display_name }}">Change</a></td>{% endfor %}</tr>{% endif %}
+        </tbody>
+      </table></div>
+      {% for sheet in row.sheets %}{% if sheet.remarks %}<p class="remark"><strong>{{ sheet.faculty.person.display_name }}:</strong> {{ sheet.remarks }}</p>{% endif %}{% endfor %}
+      {% endif %}
+    </details>
+  </li>
+  {% endfor %}
+</ol>
+{% if next_round and can.is_admin %}<a class="btn btn-primary" href="{% url 'hackathon_advance' event.slug round.pk %}">{% if decided %}Change{% else %}Choose{% endif %} who goes on to {{ next_round.name }}</a>{% endif %}
+{% else %}
+<div class="empty-state mb-4">
+  <div class="empty-icon">{% include "ui/icon.html" with name="star-four" %}</div>
+  <h2>No marks yet</h2>
+  <p>{% if round %}There is no team in {{ round.name }}.{% else %}This event has no round yet, so the judges can't give marks.{% endif %}</p>
+  <a class="btn btn-primary" href="{% url 'hackathon_manage_rounds' event.slug %}">See the rounds</a>
+</div>
+{% endif %}
+</div>
+{% endblock %}

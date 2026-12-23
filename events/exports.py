@@ -97,6 +97,11 @@ def _person_columns(p):
     return [p.full_name, p.email or "", p.phone, p.institution, p.branch, p.year_of_study, p.student_id, "Yes" if p.is_kl_verified else "No"]
 
 
+def _team_name(registration) -> str:
+    membership = getattr(registration, "team_membership", None)
+    return membership.team.name if membership else ""
+
+
 PERSON_HEADERS = ["Name", "Email", "Phone", "Institution", "Branch", "Year", "KL ID", "KL verified"]
 
 
@@ -126,9 +131,8 @@ def attendance_workbook(event, wb):
     rows = []
     undone = []
     for c in checkins.order_by("checked_in_at"):
-        membership = getattr(c.registration, "team_membership", None)
         base = _person_columns(c.registration.person) + [
-            membership.team.name if membership else "", c.get_method_display(), c.gate, _local(c.checked_in_at), _who(c.checked_in_by), _local(c.recorded_at), c.registration.pass_code_display,
+            _team_name(c.registration), c.get_method_display(), c.gate, _local(c.checked_in_at), _who(c.checked_in_by), _local(c.recorded_at), c.registration.pass_code_display,
         ]
         if c.undone_at:
             undone.append(base + [_local(c.undone_at), _who(c.undone_by), c.undo_reason])
@@ -140,11 +144,13 @@ def attendance_workbook(event, wb):
 
 
 def results_workbook(event, wb):
-    headers = ["Rank", "Position", "Status"] + PERSON_HEADERS + ["Note", "Drafted by", "Checked by", "Published at"]
+    in_teams = event.has("teams")
+    headers = ["Rank", "Position", "Status"] + ["Team"] * in_teams + PERSON_HEADERS + ["Note", "Drafted by", "Checked by", "Published at"]
     rows = []
-    for r in Result.objects.filter(event=event).select_related("registration__person", "drafted_by", "checked_by"):
+    for r in Result.objects.filter(event=event).select_related("registration__person", "registration__team_membership__team", "drafted_by", "checked_by"):
         rows.append(
             [r.rank, r.position, r.get_status_display()]
+            + [_team_name(r.registration)] * in_teams
             + _person_columns(r.registration.person)
             + [r.note, _who(r.drafted_by), _who(r.checked_by), _local(r.published_at)]
         )

@@ -39,11 +39,9 @@
       <div class="event-description">{{ event.description|linebreaks }}</div>
     {% endif %}
 
-    {% if results %}
-      <h2 class="heading-6 mt-5 mb-3">Results</h2>
-      <ol class="podium">
-        {% for r in results %}<li class="place"><span class="pos">{{ r.position }}</span><span><strong>{{ r.registration.person.full_name }}</strong>{% if r.registration.person.institution %}<span class="text-secondary">, {{ r.registration.person.institution }}</span>{% endif %}</span></li>{% endfor %}
-      </ol>
+    {% if prizes %}
+      <h2 class="heading-6 mt-5 mb-3">Winners</h2>
+      {% include "results/_podium.html" %}
     {% endif %}
   </div>
 

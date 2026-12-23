@@ -1208,6 +1208,8 @@ def rubric_settings(request, slug):
     from . import rubric
 
     event = event_for(request.user, slug, "manage_fields", "judges")
+    if not event.is_hackathon and "all" not in request.GET and request.POST.get("action") != "copy":
+        return judging_views.sheet_settings(request, event)
     settings_row = rubric.settings_for(event)
     rounds = list(Round.objects.filter(event=event))
     if request.method == "POST" and request.POST.get("action") == "copy":

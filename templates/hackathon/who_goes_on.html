@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load static %}
+{% comment %}The teams of a round to tick, the best first: the ticked ones go on to next_round. decided: they were ticked before.{% endcomment %}
+{% block title %}Who goes on · {{ round.name }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+<a class="back-link" href="{% url 'hackathon_manage_rounds' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rounds</a>
+<header class="tool-head tool-head-tight">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Who goes on to {{ next_round.name }}?</h1>
+    <p>Tick the teams that go on. The ones with the best marks in {{ round.name }} come first.</p>
+  </div>
+</header>
+{% include "hackathon/_missing_sheets.html" %}
+<form method="post" class="form-card" data-goes-on data-next="{{ next_round.name }}">{% csrf_token %}
+  <label class="form-label" for="how-many">How many teams go on?</label>
+  <p class="goes-on"><input class="form-control" type="number" id="how-many" min="0" max="{{ rows|length }}" value="{{ ticked }}" inputmode="numeric" data-how-many hidden> <span><strong data-ticked>{{ ticked }}</strong> of {{ rows|length }}</span></p>
+  <ol class="names mb-3">
+    {% for row in rows %}
+    <li>
+      <label class="tick has-box" for="team-{{ row.team.pk }}">
+        <input class="form-check-input" type="checkbox" id="team-{{ row.team.pk }}" name="advance" value="{{ row.team.pk }}" data-marks="{{ row.score.total|default_if_none:'' }}" data-name="{{ row.team.name }}"{% if row.ticked %} checked{% endif %}>
+        <span class="place-mark">{{ row.place|default:"–" }}</span>
+        <span class="tick-name">{{ row.team.name }}{% if row.missing %}<small>Still missing: {{ row.missing|join:", " }}</small>{% elif row.score and row.why %}<small>{{ row.why|join:", " }}</small>{% endif %}{% if row.score.override %}<small>A judge says: let them go on</small>{% endif %}</span>
+        <span class="tick-when">{% if row.score %}<strong>{{ row.score.total.normalize }}</strong> <small>out of {{ round.out_of.normalize }}</small>{% else %}<small>No marks yet</small>{% endif %}</span>
+      </label>
+    </li>
+    {% endfor %}
+  </ol>
+  <p class="find-says is-wrong mb-2" role="status" data-same></p>
+  <p class="text-secondary">Every team sees on its own page whether it goes on, as soon as you save this. You can still change it afterwards.</p>
+  <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+</form>
+</div>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/goes_on.js' %}" defer></script>{% endblock %}

@@ -2,6 +2,9 @@
 
 from decimal import Decimal
 
+from django.db import transaction
+from django.utils import timezone
+
 from .models import (
     DEFAULT_BANDS, DEFAULT_PROMPTS, DEFAULT_RECOMMENDATIONS, Assignment, Round, RoundOutcome, RubricSettings, Score, Team,
 )
@@ -22,6 +25,12 @@ def settings_for(event) -> RubricSettings:
 def bands(event) -> list[dict]:
     """Highest first."""
     return sorted(settings_for(event).bands or DEFAULT_BANDS, key=lambda b: -Decimal(str(b["min"])))
+
+
+def names_bands(event) -> bool:
+    """Whether the judges see the name of a band next to their marks: always at a hackathon, elsewhere once an admin has
+    chosen the bands."""
+    return event.is_hackathon or settings_for(event).bands != DEFAULT_BANDS
 
 
 def band_for(event, marks, out_of) -> str:
@@ -86,7 +95,12 @@ def is_locked(round_) -> bool:
 
 def team_score(round_, team) -> dict | None:
     """Averages of the submitted marksheets for this team and round: total and per criterion. None if none submitted."""
-    submitted = list(Assignment.objects.filter(round=round_, team=team, submitted_at__isnull=False).prefetch_related("scores"))
+    return average_of(round_, Assignment.objects.filter(round=round_, team=team).prefetch_related("scores"))
+
+
+def average_of(round_, sheets) -> dict | None:
+    """team_score for these mark sheets of one team, with their scores fetched already."""
+    submitted = [sheet for sheet in sheets if sheet.submitted_at]
     if not submitted:
         return None
     per_criterion = {}
@@ -129,6 +143,10 @@ def previous_round(round_):
     return Round.objects.filter(event=round_.event, position__lt=round_.position).order_by("-position").first()
 
 
+def next_round(round_):
+    return Round.objects.filter(event=round_.event, position__gt=round_.position).order_by("position").first()
+
+
 def eliminating(event) -> bool:
     """Whether teams are eliminated between rounds at this event (off: every team goes through every round)."""
     return settings_for(event).eliminate_teams
@@ -151,6 +169,13 @@ def eligible_teams(round_):
     return teams if ids is None else teams.filter(pk__in=ids)
 
 
+def sheets_of(round_):
+    """The mark sheets of the teams in this round. A team that didn't go on to it may have judges here from before that was
+    decided: those don't count."""
+    ids = eligible_team_ids(round_)
+    return round_.assignments.all() if ids is None else round_.assignments.filter(team__in=ids)
+
+
 def furthest_round(team, rounds) -> str:
     if rounds and not eliminating(rounds[0].event):
         # Nobody is eliminated: the last round the team was allocated in (or the first round).
@@ -168,6 +193,15 @@ def furthest_round(team, rounds) -> str:
 
 def outcome(round_, team):
     return RoundOutcome.objects.filter(round=round_, team=team).first()
+
+
+@transaction.atomic
+def decide(round_, teams, going_on, by) -> None:
+    """Of these teams of a round, the ones in going_on go on to the next one, and the others stop here."""
+    chosen = {team.pk for team in going_on}
+    for team in teams:
+        RoundOutcome.objects.update_or_create(
+            round=round_, team=team, defaults={"advanced": team.pk in chosen, "decided_by": by, "decided_at": timezone.now()})
 
 
 def copy_rubric(source_event, target_event):
