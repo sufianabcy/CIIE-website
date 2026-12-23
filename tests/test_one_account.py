@@ -227,6 +227,30 @@ def test_an_old_sign_in_email_that_was_never_proved_still_works_with_the_passwor
     assert signed_in(client) == person and codes_sent() == 0
 
 
+def test_the_emails_page_lists_each_address_with_what_can_be_done(client, send, gmail_user):
+    EmailAddress.objects.create(user=gmail_user, email="work@example.com", verified=True)
+    EmailAddress.objects.create(user=gmail_user, email="old@example.com")
+    client.force_login(gmail_user)
+    page = client.get(reverse("account_email")).content.decode()
+    rows = {re.search(r'value="([^"]+@[^"]+)"', row)[1]: re.findall(r'name="action_(\w+)"', row) for row in page.split('class="reg-row"')[1:]}
+    assert rows == {GMAIL: [], "work@example.com": ["primary", "remove"], "old@example.com": ["send", "remove"]}
+    send("account_email", action_primary="", email="work@example.com")
+    send("account_email", action_remove="", email="old@example.com")
+    gmail_user.refresh_from_db()
+    assert gmail_user.email == "work@example.com"
+    assert set(EmailAddress.objects.filter(user=gmail_user).values_list("email", flat=True)) == {GMAIL, "work@example.com"}
+
+
+def test_the_code_page_says_what_the_code_is_for(client, send, gmail_user):
+    assert "choose a password" in client.get(register(send, "new@example.com")["Location"]).content.decode()
+    client.logout()
+    client.force_login(gmail_user)
+    send("account_email", action_add="", email="work@example.com")
+    page = client.get(reverse("account_email_verification_sent")).content.decode()
+    assert "Type it below to add this email to your account." in page and "Student or faculty" not in page
+    assert send("account_email_verification_sent", code=last_code())["Location"] == reverse("profile")
+
+
 def test_a_kl_email_of_another_account_cannot_be_added(client, send, event, make_person):
     from_a_sheet(event)
     me = own_password(make_person(email="me@example.com"))

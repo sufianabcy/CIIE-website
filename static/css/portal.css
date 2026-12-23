@@ -1061,12 +1061,12 @@ main#main.main-flush { padding-top: 0; }
 .allauth h1 { font-size: 30px; line-height: 36px; }
 .allauth form p { margin-bottom: var(--s-200); }
 .allauth form label { display: block; margin-bottom: var(--s-75); font-weight: 500; font-size: 14px; }
-.allauth form input[type=text], .allauth form input[type=email], .allauth form input:not([type]) {
+.allauth form input:is([type=text], [type=email], [type=password], :not([type])) {
   display: block; width: 100%; padding: 12px 16px; font-size: 18px; line-height: 28px; color: var(--text);
   border: 1px solid var(--line-strong); border-radius: var(--r-xl); background: var(--surface); }
 .allauth form input[name=code] { text-transform: uppercase; letter-spacing: .2em; font-family: var(--mono); text-align: center; font-size: 24px; }
 .allauth form input:focus { border-color: var(--blue); outline: 0; box-shadow: 0 0 0 4px var(--focus); }
-.allauth .errorlist { list-style: none; padding-left: 0; color: var(--red-text); font-size: 14px; margin-bottom: var(--s-50); }
+.allauth .errorlist { list-style: none; padding-left: 0; color: var(--red-text); font-size: 14px; line-height: 20px; margin: var(--s-75) 0 0; }
 .allauth table { width: 100%; }
 
 /* Error pages */

@@ -1,7 +1,7 @@
 {% extends "account/base_entrance.html" %}
 {% load i18n %}
 {% load allauth account %}
-{% comment %}Our own copy of allauth's code screen for a new registration: same form and actions, friendlier words.{% endcomment %}
+{% comment %}Our own copy of allauth's code screen, for a new registration or another email: same form and actions, friendlier words.{% endcomment %}
 {% block head_title %}Enter your code{% endblock head_title %}
 {% block content %}
   {% url 'account_email_verification_sent' as action_url %}
@@ -10,13 +10,15 @@
     <h1 class="heading-4">Check your email</h1>
     <p>We sent a code to</p>
     <p class="code-to">{{ email }}</p>
-    <p>Type it below. Next you'll choose a password.</p>
+    <p>{% if user.is_authenticated %}Type it below to add this email to your account.{% else %}Type it below. Next you'll choose a password.{% endif %}</p>
   </div>
+  {% if not user.is_authenticated %}
   <ol class="auth-steps justify-content-center" aria-label="Steps">
     <li class="is-now"><span class="n">1</span>Email and code</li>
     <li><span class="n">2</span>Password</li>
     <li><span class="n">3</span>Student or faculty</li>
   </ol>
+  {% endif %}
   {% element form form=verify_form method="post" action=action_url tags="entrance,email,verification" %}
     {% slot body %}
       {% csrf_token %}

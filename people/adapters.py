@@ -51,6 +51,10 @@ class AccountAdapter(DefaultAccountAdapter):
     def get_signup_redirect_url(self, request):
         return reverse("profile")
 
+    def get_email_verification_redirect_url(self, email_address):
+        # After adding an address: the profile says whether they count as KL now.
+        return reverse("profile")
+
 
 def _club_site():
     from types import SimpleNamespace

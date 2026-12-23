@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% comment %}Our own copy of allauth's page of someone's addresses: same form and actions, one row for each address.{% endcomment %}
+{% block title %}Your emails{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'profile' %}">{% include "ui/icon.html" with name="arrow-left" %}Your profile</a>
+  <header class="page-head mb-4">
+    <h1 class="heading-3">Your emails</h1>
+    <p>You can sign in with any of them. We write to the main one.</p>
+  </header>
+  <form method="post" class="form-card" novalidate>
+    {% csrf_token %}
+    <h2 class="heading-6 mb-3">Add an email</h2>
+    <label class="form-label" for="{{ form.email.id_for_label }}">Email</label>
+    <input class="form-control form-control-lg" type="email" name="email" id="{{ form.email.id_for_label }}" value="{{ form.email.value|default:"" }}" placeholder="you@example.com" autocomplete="email" required>
+    {% for e in form.email.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
+    <div class="form-text">Do you study or teach at KL? Add your KL email and you count as KL.</div>
+    <button class="btn btn-primary btn-lg w-100 mt-3" type="submit" name="action_add">{% include "ui/icon.html" with name="mail" %}Email me a code</button>
+  </form>
+  {% if emailaddresses %}
+  <section class="d-grid gap-2 mt-4" aria-label="Emails on your account">
+    {% for address in emailaddresses %}
+    <form method="post" class="reg-row">
+      {% csrf_token %}
+      <input type="hidden" name="email" value="{{ address.email }}">
+      <span class="text-break"><strong>{{ address.email }}</strong>
+        {% if address.email == user.email %}<span class="tag tag-ink">Main</span>{% endif %}
+        {% if address.verified %}<span class="tag tag-green">Confirmed</span>{% else %}<span class="tag">Not confirmed yet</span>{% endif %}</span>
+      <span class="d-flex flex-wrap gap-2">
+        {% if not address.verified %}<button class="btn btn-quiet btn-sm" type="submit" name="action_send">Email me a code</button>{% endif %}
+        {% if address.email != user.email %}
+          {% if address.verified %}<button class="btn btn-quiet btn-sm" type="submit" name="action_primary">Make it the main one</button>{% endif %}
+          <button class="btn btn-quiet btn-sm" type="submit" name="action_remove">Remove</button>
+        {% endif %}
+      </span>
+    </form>
+    {% endfor %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
