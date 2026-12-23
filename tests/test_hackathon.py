@@ -179,18 +179,18 @@ def test_temporary_password_must_be_changed_before_anything_else(client, hack):
     faculty.person.refresh_from_db()
     response = client.post(reverse("signin"), {"login": faculty.person.login_id.lower(), "password": temp})
     assert response["Location"] == reverse("password_change")
-    assert client.get(reverse("staff_home"))["Location"] == reverse("password_change") + "?next=%2Ffaculty%2F"
-    assert client.get(reverse("my_registrations"))["Location"].startswith(reverse("password_change"))
+    assert client.get(reverse("my_events"))["Location"] == reverse("password_change") + "?next=%2Fme%2F"
+    assert client.get(reverse("event_list"))["Location"].startswith(reverse("password_change"))
     assert "You came in with a temporary password." in client.get(reverse("password_change")).content.decode()
     client.post(reverse("password_change"), {"password": GOOD_PASSWORD})
     faculty.person.refresh_from_db()
     assert not faculty.person.must_change_password and faculty.person.temp_password_expires_at is None
-    assert client.get(reverse("staff_home")).status_code == 200
+    assert client.get(reverse("my_events")).status_code == 200
 
     # The old temporary password no longer works; the new one does, by email too.
     client.logout()
     assert b"don&#x27;t match" in client.post(reverse("signin"), {"login": faculty.person.login_id, "password": temp}).content
-    assert client.post(reverse("signin"), {"login": "A@kluniversity.in", "password": GOOD_PASSWORD})["Location"] == reverse("staff_home")
+    assert client.post(reverse("signin"), {"login": "A@kluniversity.in", "password": GOOD_PASSWORD})["Location"] == reverse("my_events")
 
     # Regenerating forces the change again.
     client.logout()
@@ -575,7 +575,7 @@ def test_student_page_shows_own_team_and_nothing_of_other_teams(client, setup):
     for other in (b"Beta", b"Gamma", b"Gamma secret plan", b"Beta student"):
         assert other not in body
     # It's linked from My events.
-    assert reverse("my_hackathon", args=[event.slug]).encode() in client.get(reverse("my_registrations")).content
+    assert reverse("my_hackathon", args=[event.slug]).encode() in client.get(reverse("my_events")).content
 
 
 def test_student_page_needs_your_own_confirmed_hackathon_registration(client, setup, event, make_person):
@@ -720,7 +720,7 @@ def test_faculty_request_is_pending_with_no_access_until_approved(client, setup,
     # They can set a password so the faculty sign-in works too.
     client.post(reverse("password_change"), {"password": GOOD_PASSWORD})
     client.logout()
-    assert client.post(reverse("signin"), {"login": "new@kluniversity.in", "password": GOOD_PASSWORD})["Location"] == reverse("staff_home")
+    assert client.post(reverse("signin"), {"login": "new@kluniversity.in", "password": GOOD_PASSWORD})["Location"] == reverse("my_events")
 
 
 def test_rejected_request_stays_a_student_and_gets_an_email(client, admin_user, make_person):
@@ -769,7 +769,7 @@ def test_duplicate_faculty_requests_are_flagged_not_merged(client, setup, admin_
 
 def test_faculty_do_not_ask_to_be_faculty_again(client, setup):
     client.force_login(setup["faculty"][0].person)
-    assert client.get(reverse("faculty_register"))["Location"] == reverse("staff_home")
+    assert client.get(reverse("faculty_register"))["Location"] == reverse("my_events")
 
 
 # --- Hackathons have no passes and no door ------------------------------------------
@@ -785,7 +785,7 @@ def test_hackathon_registration_goes_to_my_hackathon_not_a_pass(client, hack, ma
     reg = Registration.objects.get(event=hack, person=student)
     # The pass page and its QR send them to My hackathon instead.
     assert client.get(reverse("pass", args=[reg.pass_code]))["Location"] == reverse("my_hackathon", args=[hack.slug])
-    for url in (reverse("my_hackathon", args=[hack.slug]), reverse("my_registrations"), reverse("event_detail", args=[hack.slug])):
+    for url in (reverse("my_hackathon", args=[hack.slug]), reverse("my_events"), reverse("event_detail", args=[hack.slug])):
         body = client.get(url).content
         assert reg.pass_code_display.encode() not in body and reg.get_pass_url().encode() not in body, url
         assert b"Show my pass" not in body and b"My pass<" not in body, url
@@ -825,7 +825,7 @@ def test_normal_events_keep_passes_and_the_door(client, event, admin_user, make_
     assert response["Location"] == reg.get_pass_url()
     page = client.get(reg.get_pass_url())
     assert page.status_code == 200 and reg.pass_code_display.encode() in page.content
-    assert b"Show my pass" in client.get(reverse("my_registrations")).content
+    assert b"Show my pass" in client.get(reverse("my_events")).content
     assert reg.pass_code_display in OutboxEmail.objects.filter(to_email="normal@example.com").latest("pk").text_body
     client.force_login(admin_user)
     for name in ("door", "door_walk_in", "door_counts", "door_list"):

@@ -170,7 +170,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LOGIN_URL = "signin"
-LOGIN_REDIRECT_URL = "my_registrations"
+LOGIN_REDIRECT_URL = "my_events"
 ACCOUNT_LOGOUT_REDIRECT_URL = "event_list"
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*"]

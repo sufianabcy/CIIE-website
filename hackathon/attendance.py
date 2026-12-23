@@ -21,13 +21,13 @@ from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 
 from access.models import EventJob
-from access.rules import Rights, is_admin
+from access.rules import is_admin
 from access.services import give_job
 from events.exports import _about, _local, _sheet
 from registrations.models import Registration
 
 from .models import AttendanceRequest, AttendanceSession, Room, SessionMark, TeamMember, team_number_order
-from .selectors import hackathon_for
+from .selectors import can_take, hackathon_for
 
 
 class AttendanceError(Exception):
@@ -46,28 +46,6 @@ def room_students(room) -> list[tuple]:
         by_team[m.team].append(m.registration)
     return [(team, sorted(regs, key=lambda r: r.person.display_name.lower()))
             for team, regs in sorted(by_team.items(), key=lambda kv: team_number_order(kv[0]))]
-
-
-def can_take(user, session) -> bool:
-    """Admins, and this hackathon's organisers and volunteers with the attendance switch. A volunteer who has rooms only
-    takes attendance in those; one with no rooms yet, in any classroom whose link they are given (each link shows only
-    its own classroom)."""
-    rights = Rights(user, session.event)
-    if rights.can_everywhere("take_attendance"):
-        return True
-    if not rights.can("take_attendance"):
-        return False
-    rooms = set(rights.jobs[EventJob.Job.VOLUNTEER].rooms.values_list("pk", flat=True))
-    return not rooms or session.room_id in rooms
-
-
-def sessions_for_taker(user, event, only_open=True):
-    """The sessions this person can open at this hackathon (open ones by default)."""
-    sessions = AttendanceSession.objects.filter(event=event).select_related("room")
-    if only_open:
-        now = timezone.now()
-        sessions = sessions.filter(opens_at__lte=now, expires_at__gt=now)
-    return [s for s in sessions if can_take(user, s)]
 
 
 @transaction.atomic

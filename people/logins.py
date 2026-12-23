@@ -80,7 +80,7 @@ def login_states(people) -> dict[int, LoginState]:
 def _context(person, password, expires_at, event, role):
     signin = settings.SITE_URL + reverse("signin")
     if role in ("faculty", "staff"):
-        home = settings.SITE_URL + reverse("staff_home")
+        home = settings.SITE_URL + reverse("my_events")
     elif event is not None:
         home = settings.SITE_URL + reverse("my_hackathon", args=[event.slug]) if event.is_hackathon else signin
     else:

@@ -1,7 +1,6 @@
 import segno
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,6 +15,7 @@ from registrations.models import Registration
 from results.models import Result
 
 from .models import Event
+from .selectors import with_counts
 
 
 def home(request):
@@ -83,17 +83,11 @@ def event_detail(request, slug):
 
 @login_required
 def manage(request):
-    """The events someone runs, and the ones where they volunteer. Hackathon volunteers have their own page."""
-    runs = events_where(request.user)
-    volunteers = Event.objects.filter(pk__in=request.user.jobs.current().volunteers().values("event"))
-    volunteers = volunteers.exclude(kind=Event.Kind.HACKATHON).exclude(pk__in=runs).order_by("starts_at")
-    if not request.user.is_portal_admin and not runs.exists() and not volunteers.exists():
-        raise PermissionDenied
-    events = runs.annotate(
-        registered=Count("registrations", filter=Q(registrations__status=Registration.Status.CONFIRMED), distinct=True),
-        checked_in=Count("checkins", filter=Q(checkins__undone_at__isnull=True), distinct=True),
-    ).order_by("-starts_at")
-    return render(request, "events/manage.html", {"events": with_rights(request.user, events), "volunteers": volunteers})
+    """The events someone runs. Everyone else has what they do at events on My events."""
+    events = with_rights(request.user, with_counts(events_where(request.user)).order_by("-starts_at"))
+    if not events and not request.user.is_portal_admin:
+        return redirect("my_events")
+    return render(request, "events/manage.html", {"events": events})
 
 
 def report_numbers(event: Event) -> dict:

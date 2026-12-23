@@ -25,9 +25,8 @@ from events.exports import _local, _sheet
 from events.models import Event
 
 from . import rooms as room_tools
-from .attendance import sessions_for_taker
 from .models import Assignment, Attendance, Room, Round, Team
-from .selectors import hackathon_for
+from .selectors import hackathon_for, open_sessions, volunteer_rooms
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -146,14 +145,6 @@ def rooms_plan(request, slug):
 # --- By floor --------------------------------------------------------------------------------------
 
 
-def volunteer_rooms(rights):
-    """None for organisers (every room), or the ids of the rooms this volunteer looks after (maybe none)."""
-    if rights.can(RUN_EVENT):
-        return None
-    volunteer = rights.jobs.get(EventJob.Job.VOLUNTEER)
-    return list(volunteer.rooms.values_list("pk", flat=True)) if volunteer else []
-
-
 def _may_mark(user, event, round_, team=None, faculty=None) -> bool:
     """Volunteers mark only their rooms: their teams, and faculty judging there. Never a team they judge."""
     rooms = volunteer_rooms(Rights(user, event))
@@ -180,7 +171,7 @@ def _floor_context(request, event):
         "block": block, "floor": floor,
         "blocks": sorted({r.block for r in all_rooms if r.block}), "floor_choices": sorted({r.floor for r in all_rooms if r.floor}),
         "can_team_att": False,  # student attendance is taken with attendance sessions (hackathon.attendance)
-        "open_sessions": sessions_for_taker(request.user, event),
+        "open_sessions": open_sessions(request.user, event),
         "can_faculty_att": rights.can("judge_attendance"),
         "can_progress": rights.can("see_progress"),
         "is_organiser": rights.can(RUN_EVENT),

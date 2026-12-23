@@ -58,13 +58,7 @@
         <li><a href="{% url 'home' %}#how">How it works</a></li>
         <li><a href="{% url 'home' %}#faq">FAQ</a></li>
         {% if user.is_authenticated %}
-          <li><a href="{% url 'my_registrations' %}" {% if page == 'my_registrations' or page == 'pass' or page == 'my_hackathon' %}aria-current="page"{% endif %}>My events</a></li>
-          {% if user.is_faculty %}
-            <li><a href="{% url 'staff_home' %}" {% if page == 'hackathon_judge_event' or page == 'hackathon_mark' %}aria-current="page"{% endif %}>Judging</a></li>
-          {% endif %}
-          {% if work.has_hackathon_rooms %}
-            <li><a href="{% url 'staff_home' %}#volunteering" {% if page == 'hackathon_volunteer_today' %}aria-current="page"{% endif %} data-testid="menu-volunteering">Volunteering</a></li>
-          {% endif %}
+          <li><a href="{% url 'my_events' %}" {% if page == 'my_events' or page == 'pass' or page == 'my_hackathon' or page == 'hackathon_judge_event' or page == 'hackathon_mark' or page == 'hackathon_volunteer_today' or page == 'attendance_take' %}aria-current="page"{% endif %}>My events</a></li>
           {% if work.runs_events %}
             <li><a href="{% url 'manage' %}" {% if page == 'manage' or page == 'event_report' or page == 'event_people' or page == 'hackathon_dashboard' %}aria-current="page"{% endif %} data-testid="menu-run-events">Run events</a></li>
           {% endif %}
@@ -83,7 +77,7 @@
             </button>
             <ul class="dropdown-menu dropdown-menu-end mt-2">
               <li><h2 class="dropdown-header">{{ user.full_name|default:"Signed in" }}<br>{{ user.email }}</h2></li>
-              <li><a class="dropdown-item" href="{% url 'my_registrations' %}">{% include "ui/icon.html" with name="ticket" %}My events</a></li>
+              <li><a class="dropdown-item" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="ticket" %}My events</a></li>
               <li><a class="dropdown-item" href="{% url 'profile' %}">{% include "ui/icon.html" with name="user" %}Profile</a></li>
               <li><a class="dropdown-item" href="{% url 'password_change' %}">{% include "ui/icon.html" with name="shield" %}{% if user.has_usable_password %}Change{% else %}Set a{% endif %} password</a></li>
               {% if user.is_staff or work.edits_events %}<li><a class="dropdown-item" href="{% url 'admin:index' %}">{% include "ui/icon.html" with name="gear" %}Admin</a></li>{% endif %}
@@ -111,9 +105,7 @@
       <li style="--i:2"><a href="{% url 'home' %}#how">How it works {% include "ui/icon.html" with name="arrow-right" %}</a></li>
       <li style="--i:3"><a href="{% url 'home' %}#faq">FAQ {% include "ui/icon.html" with name="arrow-right" %}</a></li>
       {% if user.is_authenticated %}
-        <li style="--i:4"><a href="{% url 'my_registrations' %}" {% if page == 'my_registrations' %}aria-current="page"{% endif %}>My events {% include "ui/icon.html" with name="arrow-right" %}</a></li>
-        {% if user.is_faculty %}<li style="--i:5"><a href="{% url 'staff_home' %}">Judging {% include "ui/icon.html" with name="arrow-right" %}</a></li>{% endif %}
-        {% if work.has_hackathon_rooms %}<li style="--i:5"><a href="{% url 'staff_home' %}#volunteering">Volunteering {% include "ui/icon.html" with name="arrow-right" %}</a></li>{% endif %}
+        <li style="--i:4"><a href="{% url 'my_events' %}" {% if page == 'my_events' %}aria-current="page"{% endif %}>My events {% include "ui/icon.html" with name="arrow-right" %}</a></li>
         {% if work.runs_events %}<li style="--i:5"><a href="{% url 'manage' %}" {% if page == 'manage' %}aria-current="page"{% endif %}>Run events {% include "ui/icon.html" with name="arrow-right" %}</a></li>{% endif %}
       {% endif %}
     </ul>
@@ -169,7 +161,7 @@
           <h2>Your account</h2>
           <ul>
             {% if user.is_authenticated %}
-              <li><a href="{% url 'my_registrations' %}">My events</a></li>
+              <li><a href="{% url 'my_events' %}">My events</a></li>
               <li><a href="{% url 'profile' %}">Profile</a></li>
             {% else %}
               <li><a href="{% url 'signin' %}">Sign in</a></li>

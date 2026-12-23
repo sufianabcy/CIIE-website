@@ -1,0 +1,11 @@
+from django.urls import path
+from django.views.generic import RedirectView
+
+from . import views
+
+urlpatterns = [
+    path("me/", views.my_events, name="my_events"),
+    # The addresses of the pages that became this one: some people have them in an email or a bookmark.
+    path("me/events/", RedirectView.as_view(pattern_name="my_events")),
+    path("faculty/", RedirectView.as_view(pattern_name="my_events")),
+]

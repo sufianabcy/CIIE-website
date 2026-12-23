@@ -118,14 +118,14 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     assert list(asha.assignments.values_list("team__name", flat=True)) == ["Rockets"]
     assert list(bala.assignments.values_list("team__name", flat=True)) == ["Team 2"]
 
-    # 3. Login details are emailed; the first sign-in asks for a new password, then lands on the faculty home.
+    # 3. Login details are emailed; the first sign-in asks for a new password, then lands on My events.
     passwords = emailed_passwords(django_capture_on_commit_callbacks, client,
                                   reverse("hackathon_login_details", args=[event.slug, "faculty"]), {"scope": "remaining"})
     assert set(passwords) == {"asha.judge@kluniversity.in", "bala.judge@kluniversity.in"}
     response = first_sign_in(client, "asha.judge@kluniversity.in", passwords["asha.judge@kluniversity.in"])
-    assert response["Location"] == reverse("staff_home")
+    assert response["Location"] == reverse("my_events")
     home = client.get(response["Location"]).content.decode()
-    assert "Judging" in home and "Flow Hack" in home
+    assert "Give marks" in home and "Flow Hack" in home and "0 of 1 teams marked" in home
 
     # 4. Only their own teams; the marksheet shows everything it should.
     judge_page = client.get(reverse("hackathon_judge_event", args=[event.slug])).content.decode()
@@ -217,7 +217,7 @@ def test_self_registered_faculty_is_approved_then_marks(client, event, ready, ad
     role = event.jobs.judges().get(person=applicant)
     services.allocate_room(ready["round"], role, ready["rooms"][0])
     client.force_login(applicant)
-    assert "Flow Hack" in client.get(reverse("staff_home")).content.decode()
+    assert "Flow Hack" in client.get(reverse("my_events")).content.decode()
     assignment = role.assignments.get()
     client.post(reverse("hackathon_mark", args=[assignment.pk]), marks_post(assignment, ["3", "4"], submit=True))
     assignment.refresh_from_db()
@@ -237,16 +237,16 @@ def test_faculty_who_is_also_a_student(client, event, ready, django_capture_on_c
     with pytest.raises(ValidationError):
         Assignment(round=ready["round"], faculty=role, team=ready["teams"][1], source=Assignment.Source.IMPORT).full_clean()
     services.allocate_room(ready["round"], role, ready["rooms"][0])
-    # Login details, first sign-in: their faculty home, which also links to the hackathon they take part in.
+    # Login details, first sign-in: My events, with the teams to mark and the hackathon they take part in.
     from people.logins import send_login_details
 
     with django_capture_on_commit_callbacks(execute=True):
         send_login_details(person, event=event, role="faculty")
     password = re.search(r"Temporary password: (\S+)", mail.outbox[-1].body).group(1)
     response = first_sign_in(client, "2500059999@kluniversity.in", password)
-    assert response["Location"] == reverse("staff_home")
-    home = client.get(reverse("staff_home")).content.decode()
-    assert "Judging" in home and "Taking part as a student" in home and reverse("my_hackathon", args=[event.slug]) in home
+    assert response["Location"] == reverse("my_events")
+    home = client.get(reverse("my_events")).content.decode()
+    assert reverse("hackathon_judge_event", args=[event.slug]) in home and reverse("my_hackathon", args=[event.slug]) in home
     assert client.get(reverse("my_hackathon", args=[event.slug])).status_code == 200
     judge_page = client.get(reverse("hackathon_judge_event", args=[event.slug])).content.decode()
     assert "Team 1" in judge_page and "Team 2" not in judge_page

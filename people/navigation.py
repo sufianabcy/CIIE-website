@@ -1,11 +1,9 @@
-"""Where someone goes next: back to the page they came for, or to the page they work from."""
+"""Where someone goes next: back to the page they came for, or to the page everyone starts on."""
 
 from urllib.parse import urlencode
 
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
-
-from access.selectors import Work
 
 
 def next_page(request) -> str:
@@ -22,12 +20,5 @@ def with_next(name: str, next_url: str) -> str:
 
 
 def home_for(person) -> str:
-    """The page someone works from: judging and volunteering at hackathons, running events, or their own events."""
-    if person.must_change_password:
-        return reverse("password_change")
-    work = Work(person)
-    if work.judges or work.has_hackathon_rooms:
-        return reverse("staff_home")
-    if work.runs_events:
-        return reverse("manage")
-    return reverse("my_registrations")
+    """The page someone starts on: My events, with what their jobs ask of them at the top."""
+    return reverse("password_change" if person.must_change_password else "my_events")

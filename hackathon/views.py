@@ -27,7 +27,7 @@ from .day_views import RandomForm
 from .exports import TEMPLATES, credentials_file, template_file
 from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
 from .models import Assignment, Room, Round, RoundOutcome, Team, TeamMember
-from .selectors import hackathon_for
+from .selectors import hackathon_for, rounds_to_judge
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -456,44 +456,14 @@ def marks(request, slug):
     )
 
 
-# --- Everyone who works at hackathons, and faculty giving marks -------------------
-
-
-@never_cache
-@login_required
-def staff_home(request):
-    from .attendance import sessions_for_taker
-
-    jobs = request.user.jobs.current().filter(event__kind="hackathon").select_related("event").order_by("-event__starts_at")
-    # Someone who is both faculty and a student still reaches the hackathons they take part in.
-    taking_part = (Registration.objects.filter(person=request.user, status=Registration.Status.CONFIRMED, event__kind="hackathon")
-                   .select_related("event").order_by("-event__starts_at"))
-    volunteering = jobs.volunteers().prefetch_related("rooms")
-    return render(request, "hackathon/staff_home.html", {
-        "judging": jobs.judges(), "organising": events_where(request.user).filter(kind="hackathon").order_by("-starts_at"),
-        "volunteering": volunteering, "taking_part": taking_part,
-        "open_sessions": [s for job in volunteering for s in sessions_for_taker(request.user, job.event)],
-    })
+# --- Faculty giving marks ---------------------------------------------------------
 
 
 @never_cache
 @login_required
 def judge_event(request, slug):
-    from . import rubric
-
-    role = get_object_or_404(request.user.jobs.judges().active(), event__slug=slug)
-    rounds = []
-    for round_ in Round.objects.filter(event=role.event).prefetch_related("criteria"):
-        ids = rubric.eligible_team_ids(round_)
-        mine = list(
-            (role.assignments.filter(round=round_) if ids is None else role.assignments.filter(round=round_, team_id__in=ids))
-            .select_related("team__room", "team__mentor")
-            .prefetch_related("team__members__registration__person", "scores")
-            .order_by("team__name")
-        )
-        if mine:
-            rooms = sorted({a.team.room.name for a in mine if a.team.room})
-            rounds.append((round_, rooms, mine, sum(1 for a in mine if a.submitted_at)))
+    role = get_object_or_404(request.user.jobs.judges().active().select_related("event"), event__slug=slug)
+    rounds = rounds_to_judge(role, "team__members__registration__person", "scores")
     return render(request, "hackathon/judge_event.html", {"role": role, "event": role.event, "rounds": rounds})
 
 
@@ -669,7 +639,7 @@ def faculty_register(request):
     person, next_url = request.user, next_page(request)
     if person.is_faculty:
         messages.info(request, "You're already faculty on the portal.")
-        return redirect("staff_home")
+        return redirect("my_events")
     pending = FacultyRequest.objects.filter(person=person, status=FacultyRequest.Status.PENDING).first()
     last = pending or FacultyRequest.objects.filter(person=person).first()
     form = None

@@ -11,7 +11,7 @@
 <section class="mb-4" aria-labelledby="my-events">
   <h2 class="heading-6 mb-2" id="my-events">My events</h2>
   <ul class="reg-list mb-2">{% for r in my_events %}{% include "registrations/_my_event_row.html" %}{% endfor %}</ul>
-  <a class="small" href="{% url 'my_registrations' %}">All my events</a>
+  <a class="small" href="{% url 'my_events' %}">All my events</a>
 </section>
 {% endif %}
 <div class="list-toolbar">

@@ -95,7 +95,7 @@ def test_a_taker_sees_and_marks_only_their_classroom(client, hack, admin_user):
     response = client.post(url, {"present": [regs["Dev"].pk]})
     assert "aren't in this classroom" in said(response) and not SessionMark.objects.filter(registration=regs["Dev"]).exists()
     # The volunteer's own pages show the open link for their room only.
-    assert reverse("attendance_take", args=[s502.token]) in client.get(reverse("staff_home")).content.decode()
+    assert reverse("attendance_take", args=[s502.token]) in client.get(reverse("my_events")).content.decode()
     floors = client.get(reverse("hackathon_volunteer_today", args=[hack["event"].slug])).content.decode()
     assert url in floors and reverse("attendance_take", args=[s503.token]) not in floors
 
@@ -216,8 +216,8 @@ def test_admin_makes_attendance_taker_accounts(client, hack, admin_user):
     response = client.post(reverse("signin"), {"login": one.login_id, "password": password})
     assert response["Location"].startswith(reverse("password_change"))
     response = client.post(reverse("password_change"), {"password": PASSWORD})
-    assert response["Location"] == reverse("staff_home")
-    assert reverse("attendance_take", args=[session.token]) in client.get(reverse("staff_home")).content.decode()
+    assert response["Location"] == reverse("my_events")
+    assert reverse("attendance_take", args=[session.token]) in client.get(reverse("my_events")).content.decode()
     assert client.get(reverse("attendance_take", args=[session.token])).status_code == 200
     # A new password for one taker, shown once.
     client.force_login(admin_user)
@@ -273,7 +273,7 @@ def test_a_volunteer_with_no_rooms_can_use_any_link_given_to_them(client, hack, 
     assert "Asha Example" in page and "Dev Example" not in page  # the link shows only its own classroom
     client.post(url, {"present": [hack["regs"]["Asha"].pk]})
     assert SessionMark.objects.get(session=session, registration=hack["regs"]["Asha"]).marked_by == person
-    assert url in client.get(reverse("staff_home")).content.decode()
+    assert url in client.get(reverse("my_events")).content.decode()
     # Once they have rooms, only those.
     row.rooms.set([hack["rooms"][1]])
     assert client.get(url).status_code == 403

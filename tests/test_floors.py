@@ -216,7 +216,7 @@ def test_volunteer_switches_and_other_hackathons(client, judged, make_event):
     other = make_event(kind=Event.Kind.HACKATHON)
     change_job(v, switches={"see_floors": True})
     assert client.get(reverse("hackathon_floors", args=[other.slug])).status_code == 403
-    assert b"Floor Hack" in client.get(reverse("staff_home")).content
+    assert b"Floor Hack" in client.get(reverse("my_events")).content
 
 
 def test_an_organisers_attendance_and_floor_switches(client, judged, organiser):

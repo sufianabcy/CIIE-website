@@ -1,0 +1,9 @@
+{% comment %}One thing to do at an event. card: see home/cards.py.{% endcomment %}
+<article class="job-card{% if card.now %} is-now{% endif %}">
+  <p class="job-title">{% include "ui/icon.html" with name=card.icon %}<span class="eyebrow">{{ card.title }}</span>{% if card.now %}<span class="tag tag-green">Now</span>{% endif %}</p>
+  <h2>{{ card.event.title }}</h2>
+  <p class="meta"><span>{% include "ui/icon.html" with name="clock" %}{{ card.state|capfirst }}</span></p>
+  {% if card.note %}<p class="job-note">{{ card.note }}</p>{% endif %}
+  {% if card.total %}{% include "ui/progress.html" with done=card.done total=card.total counted=card.counted %}{% endif %}
+  <a class="btn {% if card.now %}btn-primary{% else %}btn-quiet{% endif %}" href="{{ card.url }}" aria-label="{{ card.button }}: {{ card.event.title }}">{{ card.button }}{% include "ui/icon.html" with name="arrow-right" %}</a>
+</article>

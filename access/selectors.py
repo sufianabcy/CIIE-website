@@ -65,13 +65,10 @@ def own_password_only(people, by) -> dict[int, str]:
 
 
 class Work:
-    """The parts of the site that someone's jobs open now: for the menus, and for the page they start on."""
+    """The parts of the site that someone's jobs open now, for the menus."""
 
     def __init__(self, person):
         admin = is_admin(person)
-        jobs = list(person.jobs.current().values_list("job", "event__kind", "parts")) if person.is_authenticated else []
-        self.judges = any(job == EventJob.Job.JUDGE for job, _, _ in jobs)
-        volunteers_at = {kind for job, kind, _ in jobs if job == EventJob.Job.VOLUNTEER}
-        self.has_hackathon_rooms = Event.Kind.HACKATHON in volunteers_at
-        self.runs_events = admin or any(job == EventJob.Job.ORGANISER for job, _, _ in jobs) or bool(volunteers_at - {Event.Kind.HACKATHON})
-        self.edits_events = admin or any(job == EventJob.Job.ORGANISER and "edit_event" in parts for job, _, parts in jobs)
+        organises = list(person.jobs.current().organisers().values_list("parts", flat=True)) if person.is_authenticated else []
+        self.runs_events = admin or bool(organises)
+        self.edits_events = admin or any("edit_event" in parts for parts in organises)

@@ -50,7 +50,7 @@ def test_someone_signed_in_already_goes_on(client, make_person):
     client.force_login(make_person())
     for name in ("signin", "signin_code"):
         assert client.get(reverse(name) + "?next=/events/")["Location"] == "/events/"
-        assert client.get(reverse(name))["Location"] == reverse("my_registrations")
+        assert client.get(reverse(name))["Location"] == reverse("my_events")
 
 
 # --- The second door: an emailed code -------------------------------------------------------------
@@ -64,19 +64,19 @@ def test_a_new_student_makes_an_account_in_three_pages(client, visitor):
     # The code signs them in, but no page opens before the last one is done.
     visitor.type_code()
     assert visitor.person == person
-    page = client.get(reverse("my_registrations"))
+    page = client.get(reverse("my_events"))
     assert page["Location"] == reverse("password_change") + "?next=%2Fme%2F"
     page = words(client.get(page["Location"]))
     assert "Step 3 of 3" in page and "Tell us who you are" in page and 'name="current"' not in page and "is confirmed" not in page
     page = words(visitor.choose_password(full_name="", role=""))
     assert page.count("This field is required.") == 2 and not visitor.person.has_usable_password()
-    assert visitor.choose_password(full_name="  New   Student ", role="student")["Location"] == reverse("my_registrations")
-    assert "Your account is ready." in words(client.get(reverse("my_registrations")))
+    assert visitor.choose_password(full_name="  New   Student ", role="student")["Location"] == reverse("my_events")
+    assert "Your account is ready." in words(client.get(reverse("my_events")))
     person.refresh_from_db()
     assert (person.full_name, person.kind, person.must_change_password, person.profile_complete) == ("New Student", "student", False, False)
     # Next time: email and password, and no code is emailed.
     client.logout()
-    assert visitor.sign_in("new.student@example.com")["Location"] == reverse("my_registrations") and visitor.codes_sent == 1
+    assert visitor.sign_in("new.student@example.com")["Location"] == reverse("my_events") and visitor.codes_sent == 1
 
 
 def test_the_rest_of_the_details_come_with_the_first_event(client, visitor, event):
@@ -136,7 +136,7 @@ def test_a_forgotten_password(client, visitor, make_person):
     assert person.failed_password_signins == 0 and not person.must_change_password and person.temp_password_expires_at is None
     client.logout()
     assert "match" in words(visitor.sign_in(person.email, temp))
-    assert visitor.sign_in(person.email)["Location"] == reverse("my_registrations")
+    assert visitor.sign_in(person.email)["Location"] == reverse("my_events")
 
 
 def test_a_code_asks_for_a_password_even_if_they_have_one(client, visitor, make_person):
@@ -249,29 +249,16 @@ def test_a_wrong_password_keeps_what_they_typed_for_both_doors(client, visitor, 
     assert page.index('id="door-password"') < page.index('id="door-code"')
 
 
-def test_sign_in_lands_on_the_page_you_work_from(client, visitor, make_event, make_person, organiser, admin_user, superuser):
-    now = timezone.now()
-    today = make_event(title="Today", starts_at=now - timedelta(hours=1), ends_at=now + timedelta(hours=2))
-    just_over = make_event(title="Just over", starts_at=now - timedelta(hours=8), ends_at=now - timedelta(hours=5))
-    long_over = make_event(title="Long over", starts_at=now - timedelta(days=2), ends_at=now - timedelta(days=1))
-    hack = make_event(title="Hack", kind="hackathon")
-    give_job(today, organiser, "organiser")
-    judge, floor = make_person(), make_person()  # who judges and also organises starts with the judging
-    give_job(hack, judge, "judge")
-    give_job(hack, judge, "organiser")
-    give_job(hack, floor, "volunteer")
-    door_today, door_just_over, door_long_over = make_person(), make_person(), make_person()
-    for event, person in ((today, door_today), (just_over, door_just_over), (long_over, door_long_over)):
-        give_job(event, person, "volunteer")
-    lands_on = [
-        (organiser, "manage"), (admin_user, "manage"), (superuser, "manage"),
-        (door_today, "manage"), (door_just_over, "manage"), (door_long_over, "my_registrations"),
-        (judge, "staff_home"), (floor, "staff_home"), (make_person(), "my_registrations"),
-    ]
-    for person, page in lands_on:
+def test_everyone_starts_on_my_events(client, visitor, make_event, make_person, admin_user, superuser):
+    people = [make_person(), admin_user, superuser]
+    for event in (make_event(), make_event(kind="hackathon")):
+        for job in ("organiser", "volunteer", "judge", "mentor"):
+            people.append(make_person())
+            give_job(event, people[-1], job)
+    for person in people:
         own_password(person)
         response = visitor.sign_in(person.email)
-        assert response["Location"] == reverse(page), (person.full_name, page)
+        assert response["Location"] == reverse("my_events") == "/me/"
         assert client.get(response["Location"]).status_code == 200
         client.logout()
 
@@ -280,7 +267,7 @@ def test_sign_in_keeps_where_you_were_going(client, visitor, make_person):
     person = own_password(make_person(email="next@example.com"))
     assert visitor.sign_in(person.email, next="/me/events/")["Location"] == "/me/events/"
     client.logout()
-    assert visitor.sign_in(person.email, next="https://evil.example/")["Location"] == reverse("my_registrations")
+    assert visitor.sign_in(person.email, next="https://evil.example/")["Location"] == reverse("my_events")
 
 
 # --- Passwords and emails, once signed in ---------------------------------------------------------

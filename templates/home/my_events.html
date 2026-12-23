@@ -5,8 +5,15 @@
 <header class="page-head">
   <span class="eyebrow">Hi {{ user.full_name|default:"there" }}</span>
   <h1 class="heading-2">My events</h1>
-  <p class="text-secondary">Every event and hackathon you're in, whether you registered yourself or the organisers added you.</p>
+  <p>{% if cards %}What you do at events comes first, then the events you take part in.{% else %}Every event and hackathon you're in, whether you registered yourself or the organisers added you.{% endif %}</p>
 </header>
+
+{% if cards or work.runs_events %}
+<section class="mb-5" aria-label="What you do at events" data-testid="my-jobs">
+  {% if cards %}<div class="job-cards">{% for card in cards %}{% include "home/_card.html" %}{% endfor %}</div>{% endif %}
+  {% if work.runs_events %}<a class="btn btn-quiet mt-3" href="{% url 'manage' %}">All the events you run</a>{% endif %}
+</section>
+{% endif %}
 
 {% if next_up %}
   <section class="next-ticket mb-5" aria-label="Next up">
@@ -49,9 +56,15 @@
   <ul class="podium mb-5">{% for r in results %}<li class="place"><span class="pos">{{ r.position }}</span><span>at <strong>{{ r.event.title }}</strong></span></li>{% endfor %}</ul>
 {% endif %}
 
-{% if past %}
+{% if past or worked_at %}
   <h2 class="heading-6 mb-3">Past and cancelled</h2>
   <ul class="reg-list mb-5">
+    {% for card in worked_at %}
+      <li class="reg-row">
+        <span><span class="r-title">{{ card.event.title }}</span><br><span class="caption-2 text-secondary">{{ card.event.starts_at|date:"j M Y" }}</span></span>
+        <a class="btn btn-quiet btn-sm" href="{{ card.url }}">{{ card.button }}</a>
+      </li>
+    {% endfor %}
     {% for r in past %}
       <li class="reg-row">
         <span><span class="r-title">{{ r.event.title }}</span><br><span class="caption-2 text-secondary">{{ r.event.starts_at|date:"j M Y" }}</span></span>
@@ -64,17 +77,19 @@
   </ul>
 {% endif %}
 
-{% if not next_up and not upcoming and not past %}
+{% if not cards and not work.runs_events %}
+  {% if not next_up and not past and not worked_at %}
   <div class="empty-state mb-5">
     <div class="empty-icon">{% include "ui/icon.html" with name="calendar" %}</div>
     <h2>No events yet</h2>
-    <p>When you register for an event, or the organisers add you to one, it shows up here.</p>
+    <p>{% if user.is_faculty %}When the organisers make you a judge at an event, or you register for one, it shows up here.{% else %}When you register for an event, or the organisers add you to one, it shows up here.{% endif %}</p>
     <a class="btn btn-primary btn-arrow" href="{% url 'event_list' %}">Find an event {% include "ui/icon.html" with name="arrow-right" %}</a>
+    {% if not user.is_faculty %}<p class="caption-2 mt-3 mb-0">Faculty member? <a href="{% url 'faculty_register' %}">Register as faculty</a></p>{% endif %}
   </div>
-{% endif %}
-
-{% if suggestions %}
+  {% endif %}
+  {% if suggestions %}
   <h2 class="heading-6 mb-3">Upcoming events</h2>
   <div class="event-grid">{% for event in suggestions %}{% include "events/_card.html" %}{% endfor %}</div>
+  {% endif %}
 {% endif %}
 {% endblock %}

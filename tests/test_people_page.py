@@ -262,22 +262,22 @@ def test_a_shared_link_makes_volunteers(client, page, talk, hack, admin_user, ma
 # --- Menus ----------------------------------------------------------------------------------------
 
 
-def test_each_job_opens_its_part_of_the_menu(client, talk, hack, admin_user, make_person):
+def test_organisers_find_run_events_in_the_menu(client, talk, hack, admin_user, make_person):
     def menu(person):
         client.force_login(person)
-        html = client.get(reverse("my_registrations")).content.decode()
-        return {name for name in ("run-events", "volunteering") if f'data-testid="menu-{name}"' in html} | ({"admin"} if "/admin/" in html else set())
+        html = client.get(reverse("event_list")).content.decode()
+        return {name for name, link in (("run events", 'data-testid="menu-run-events"'), ("admin", 'href="/admin/"')) if link in html}
 
-    organiser, lead, floor, door = [make_person() for _ in range(4)]
+    organiser, lead, volunteer = [make_person() for _ in range(3)]
     give_job(hack["event"], organiser, Job.ORGANISER, switches={"edit_event": False})
     give_job(talk, lead, Job.ORGANISER)
-    give_job(hack["event"], floor, Job.VOLUNTEER)
-    give_job(talk, door, Job.VOLUNTEER)
-    assert menu(make_person()) == set()
-    assert menu(organiser) == {"run-events"}
-    assert menu(lead) == {"run-events", "admin"}  # where the event's page is edited
-    assert menu(floor) == {"volunteering"}
-    assert menu(door) == {"run-events"}
+    give_job(talk, volunteer, Job.VOLUNTEER)
+    assert menu(organiser) == {"run events"}
+    assert menu(lead) == menu(admin_user) == {"run events", "admin"}  # the admin is where an event's page is edited
+    assert menu(volunteer) == menu(make_person()) == set()
+    # Whoever runs nothing has what they do at events on My events.
+    assert client.get(reverse("manage"))["Location"] == reverse("my_events")
+    client.force_login(lead)
     assert "Design Talk" in client.get(reverse("manage")).content.decode()
 
 
@@ -464,7 +464,7 @@ def test_an_admin_emails_them_their_login_details(client, page, hack, talk, admi
     with django_capture_on_commit_callbacks(execute=True):
         assert client.post(url, {"scope": "remaining"})["Location"] == page(event).url()
     assert sorted(m.to[0] for m in mail.outbox) == ["o1@example.com", "v1@example.com"]
-    assert "what you organise or volunteer for" in mail.outbox[0].body
+    assert "My events shows what you do at each event" in mail.outbox[0].body
     assert "2 of 2 already have their login details" in client.get(url).content.decode()
     other = make_person(email="o2@example.com", employee_id="EMP502", kind="faculty")
     give_job(event, other, Job.ORGANISER, switches={"make_logins": True})

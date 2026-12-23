@@ -9,7 +9,6 @@ from django.views.decorators.http import require_POST
 from access.rules import can
 from events.models import Event
 from people.decorators import profile_required
-from results.models import Result
 
 from .forms import RegistrationForm
 from .models import Registration
@@ -69,37 +68,6 @@ def register_view(request, slug):
     )
 
 
-@login_required
-def my_registrations(request):
-    """My events: what's next, everything else they're in, their results and past events."""
-    now = timezone.now()
-    registrations = (
-        Registration.objects.filter(person=request.user)
-        .select_related("event")
-        .prefetch_related("checkins")
-        .order_by("event__starts_at")
-    )
-    upcoming = [r for r in registrations if r.event.ends_at >= now and r.is_confirmed]
-    past = [r for r in registrations if r.event.ends_at < now or not r.is_confirmed][::-1]
-    results = Result.objects.filter(
-        registration__person=request.user, status=Result.Status.PUBLISHED
-    ).select_related("event")
-    suggestions = []
-    if not upcoming:
-        suggestions = Event.objects.public().upcoming()[:3]
-    return render(
-        request,
-        "registrations/my_registrations.html",
-        {
-            "next_up": upcoming[0] if upcoming else None,
-            "upcoming": upcoming[1:],
-            "past": past,
-            "results": results,
-            "suggestions": suggestions,
-        },
-    )
-
-
 def _owned_registration(request, code) -> Registration:
     registration = get_object_or_404(Registration.objects.select_related("event", "person"), pass_code=code)
     user = request.user
@@ -146,7 +114,7 @@ def cancel_view(request, code):
             messages.success(request, "Registration cancelled. Your seat is free for someone else.")
         except RegistrationError as exc:
             messages.error(request, str(exc))
-    return redirect("my_registrations")
+    return redirect("my_events")
 
 
 def my_events_for(person):

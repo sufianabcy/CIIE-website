@@ -157,22 +157,19 @@ def test_a_list_of_events_knows_what_may_be_done_at_each(admin_user, make_person
         with_rights(person, Event.objects.all())
 
 
-def test_the_work_someone_has_opens_their_menus(admin_user, make_person, make_event, hack):
+def test_only_organisers_get_more_in_their_menus(admin_user, make_person, make_event, hack):
     def work(person):
         found = Work(person)
-        return {name for name in ("judges", "has_hackathon_rooms", "runs_events", "edits_events") if getattr(found, name)}
+        return {name for name in ("runs_events", "edits_events") if getattr(found, name)}
 
     over = make_event(starts_at=timezone.now() - timedelta(days=2), ends_at=timezone.now() - timedelta(days=1))
-    expected = [
-        ((hack, Job.JUDGE), {"judges"}), ((hack, Job.VOLUNTEER), {"has_hackathon_rooms"}), ((make_event(), Job.VOLUNTEER), {"runs_events"}),
-        ((over, Job.VOLUNTEER), set()), ((over, Job.ORGANISER), {"runs_events", "edits_events"}),
-    ]
-    for (event, job), opens in expected:
-        person = make_person()
-        row, _ = give_job(event, person, job)
-        assert work(person) == opens, (event, job)
-        change_job(row, is_active=False)
-        assert work(person) == set()
+    for event in (hack, make_event(), over):
+        for job in Job:
+            person = make_person()
+            row, _ = give_job(event, person, job)
+            assert work(person) == ({"runs_events", "edits_events"} if job == Job.ORGANISER else set()), (event, job)
+            change_job(row, is_active=False)
+            assert work(person) == set()
     person = make_person()
     give_job(hack, person, Job.ORGANISER, switches={"edit_event": False})
     assert work(person) == {"runs_events"}

@@ -4,7 +4,7 @@
 {% block content %}
 <header class="tool-head">
   <div>
-    <span class="eyebrow">Organisers and volunteers</span>
+    <span class="eyebrow">Organisers</span>
     <h1 class="heading-2">Run events</h1>
     <p>Everything for the day: the door, live counts, judging, the report and the Excel files.</p>
   </div>
@@ -15,7 +15,7 @@
 {% if events %}
 <div class="run-list">
   {% for e in events %}
-  <article class="run-card">
+  <article class="run-card" id="event-{{ e.slug }}">
     <div class="run-main">
       <div class="date-block" aria-hidden="true">
         <span class="m">{{ e.starts_at|date:"M" }}</span>
@@ -78,23 +78,11 @@
   </article>
   {% endfor %}
 </div>
-{% elif not volunteers %}
+{% else %}
 <div class="empty-state">
   <div class="empty-icon">{% include "ui/icon.html" with name="calendar" %}</div>
   <h2 class="heading-5">No events yet</h2>
   <p>Make the first one with New event.</p>
 </div>
-{% endif %}
-
-{% if volunteers %}
-  <h2 class="heading-5{% if events %} mt-5{% endif %} mb-3">Volunteering</h2>
-  <ul class="reg-list">
-    {% for e in volunteers %}
-      <li class="reg-row">
-        <span><a class="r-title" href="{% url 'door' e.slug %}">{{ e.title }}</a><br><span class="caption-2 text-secondary">{{ e.starts_at|date:"D j M, g:i A" }}{% if e.venue %} · {{ e.venue }}{% endif %}</span></span>
-        <a class="btn btn-primary btn-sm" href="{% url 'door' e.slug %}">{% include "ui/icon.html" with name="scan" %}Open the door</a>
-      </li>
-    {% endfor %}
-  </ul>
 {% endif %}
 {% endblock %}
