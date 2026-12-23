@@ -127,7 +127,7 @@ def test_invites_preview_permissions_and_no_double_send(client, hack, admin_user
     client.post(url, {"action": "resend_chosen", "confirm": "1", "chosen": [first.pk]})
     assert OutboxEmail.objects.filter(dedupe_key=f"invite-{hack.pk}-{first.pk}-2").exists()
     mail = OutboxEmail.objects.filter(dedupe_key__startswith="invite-").first()
-    assert "/signin/" in mail.text_body and "KL email" in mail.text_body
+    assert "/signin/" in mail.text_body and f"your email ({mail.to_email})" in mail.text_body
     client.force_login(make_person())
     assert client.get(url).status_code == 403
     client.force_login(admin_user)

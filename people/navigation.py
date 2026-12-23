@@ -16,7 +16,7 @@ def next_page(request) -> str:
 def with_next(name: str, next_url: str) -> str:
     """The address of a page that they leave for next_url."""
     url = reverse(name)
-    return f"{url}?{urlencode({'next': next_url})}" if next_url and next_url != url else url
+    return f"{url}?{urlencode({'next': next_url}, safe='/')}" if next_url and next_url != url else url
 
 
 def home_for(person) -> str:

@@ -34,7 +34,7 @@ def sheet_keys(kind, headers, rows, mapping) -> set:
     return {(key, row[i]) for row in rows for key, i in columns if i is not None and i < len(row) and row[i]}
 
 
-def _people_in_sheet(keys) -> set[int]:
+def people_in_sheet(keys) -> set[int]:
     """Everyone the sheet names, by any ID or email in a row, found the way the import finds them."""
     matches = (find(**{key: value}) for key, value in keys)
     return {match.person.pk for match in matches if match.person}
@@ -61,7 +61,7 @@ def replace_plan(event, kind, keys) -> ReplacePlan:
     """What "Replace the old list" removes: students or faculty not in the sheet, or (teams import) every current team,
     as the sheet makes them again. Kept: anything with allocations, marks, attendance or a round decision."""
     plan = ReplacePlan()
-    in_sheet = _people_in_sheet(keys)
+    in_sheet = people_in_sheet(keys)
     if kind == "students":
         regs = (Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
                 .select_related("person", "team_membership__team").order_by("person__full_name"))

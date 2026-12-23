@@ -4,15 +4,11 @@ someone else through add_person(), and everybody who leaves through cancel(). Th
 
 from dataclasses import dataclass
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import F
-from django.template.loader import render_to_string
 from django.utils import timezone
 
 from events.models import CLOSED_TO_REGISTRATION, Event
-from mailer.models import OutboxEmail
-from mailer.services import enqueue_email
 from people.finder import find_or_create
 from people.models import Person
 from teams.services import leave as leave_team
@@ -176,30 +172,3 @@ def cancel_all(registrations, *, by) -> tuple[int, list[str]]:
         else:
             gone += 1
     return gone, stayed
-
-
-def send_confirmation(registration: Registration) -> None:
-    """Nobody needs an email about an event with neither a pass nor a team: their place shows on My events."""
-    person, event = registration.person, registration.event
-    if not person.email or not (event.has("pass") or event.has("teams")):
-        return
-    context = {
-        "registration": registration,
-        "event": event,
-        "person": person,
-        "pass_url": settings.SITE_URL + registration.get_pass_url(),
-        "home_url": settings.SITE_URL + registration.get_home_url(),
-        "my_url": settings.SITE_URL + "/me/",
-        "club_name": settings.CLUB_NAME,
-        "contact_email": settings.CLUB_CONTACT_EMAIL,
-    }
-    template = "team_confirmation" if event.has("teams") else "registration_confirmation"
-    Registration.objects.filter(pk=registration.pk).update(added_email_at=timezone.now())
-    enqueue_email(
-        to=person.email,
-        subject=f"[{settings.CLUB_NAME}] You're registered: {event.title}",
-        text=render_to_string(f"email/{template}.txt", context),
-        html=render_to_string(f"email/{template}.html", context),
-        kind=OutboxEmail.Kind.CONFIRMATION,
-        person=person,
-    )

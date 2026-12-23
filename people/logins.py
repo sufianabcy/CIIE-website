@@ -11,15 +11,15 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateformat import format as date_format
 
+from mailer.letters import Button, Facts, send_letter
 from mailer.models import OutboxEmail
-from mailer.services import enqueue_email
 
 from .models import Person
+from .navigation import with_next
 from .services import has_own_password, issue_temp_password
 
 TEMP_PASSWORD_DAYS = 7
@@ -77,20 +77,22 @@ def login_states(people) -> dict[int, LoginState]:
     return states
 
 
-def _context(person, password, expires_at, event, role):
-    signin = settings.SITE_URL + reverse("signin")
-    if role in ("faculty", "staff"):
-        home = settings.SITE_URL + reverse("my_events")
-    elif event is not None and event.has("teams"):
-        home = settings.SITE_URL + reverse("my_hackathon", args=[event.slug])
-    else:
-        home = signin
-    return {
-        "person": person, "login": person.email, "login_id": person.login_id, "password": password,
-        "expires_at": expires_at, "event": event, "role": role, "signin_url": signin, "home_url": home,
-        "code_url": settings.SITE_URL + reverse("signin_code"),
-        "club_name": settings.CLUB_NAME, "contact_email": settings.CLUB_CONTACT_EMAIL,
-    }
+def _home(event, role) -> str:
+    """The page that someone goes to after they have signed in with these details."""
+    if role == "student" and event is not None and event.has("teams"):
+        return reverse("my_hackathon" if event.is_hackathon else "own_team", args=[event.slug])
+    return reverse("my_events")
+
+
+def _what_they_see(event, role) -> str:
+    if role == "faculty":
+        return "Once signed in, My events takes you to the teams you mark."
+    if role == "staff":
+        return "Once signed in, My events shows what you do at each event."
+    if event is None or not event.has("teams"):
+        return ""
+    room = ", room" if event.has("rooms") else ""
+    return f"Once signed in you can see your team{room}, round timings and, once released, your marks."
 
 
 def send_login_details(person: Person, *, event=None, role="student") -> bool:
@@ -110,14 +112,15 @@ def send_login_details(person: Person, *, event=None, role="student") -> bool:
             return False
         expires_at = timezone.now() + timedelta(days=TEMP_PASSWORD_DAYS)
         password = issue_temp_password(person, expires_at)
-        ctx = _context(person, password, expires_at, event, role)
-        where = f"{event.title}: " if event is not None else ""
-        enqueue_email(
-            to=person.email,
-            subject=f"[{settings.CLUB_NAME}] {where}your login details",
-            text=render_to_string("email/login_details.txt", ctx),
-            html=render_to_string("email/login_details.html", ctx),
+        login_id = [("Login ID", person.login_id)] if person.login_id else []
+        until = date_format(timezone.localtime(expires_at), "j M Y, g:i A")
+        return send_letter(
+            person, f"{event.title}: your login details" if event else "your login details",
+            f"Here are your login details for the {settings.CLUB_NAME} portal{f', for {event.title}' if event else ''}.",
+            Facts([("Email", person.email), *login_id, ("Temporary password", password)]),
+            Button("Sign in", with_next("signin", _home(event, role))),
+            f"When you sign in you'll choose your own password straight away. The temporary one works until {until}.",
+            _what_they_see(event, role),
+            "Forgot your password later, or this one expired? Get a code on the sign-in page, then choose a new one.",
             kind=OutboxEmail.Kind.LOGIN,
-            person=person,
         )
-    return True

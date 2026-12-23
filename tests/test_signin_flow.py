@@ -35,7 +35,7 @@ def test_the_page_has_two_doors_and_the_one_you_came_for_is_first(client, db):
 
 
 @pytest.mark.parametrize(("old", "new"), [
-    ("/signin/?mode=register&next=/events/", "/signin/code/?next=%2Fevents%2F"),
+    ("/signin/?mode=register&next=/events/", "/signin/code/?next=/events/"),
     ("/signin/password/?next=/faculty/", "/signin/?next=/faculty/"),
     ("/accounts/login/", "/signin/"),
     ("/accounts/signup/", "/signin/code/"),
@@ -65,7 +65,7 @@ def test_a_new_student_makes_an_account_in_three_pages(client, visitor):
     visitor.type_code()
     assert visitor.person == person
     page = client.get(reverse("my_events"))
-    assert page["Location"] == reverse("password_change") + "?next=%2Fme%2F"
+    assert page["Location"] == reverse("password_change") + "?next=/me/"
     page = words(client.get(page["Location"]))
     assert "Step 3 of 3" in page and "Tell us who you are" in page and 'name="current"' not in page and "is confirmed" not in page
     page = words(visitor.choose_password(full_name="", role=""))
@@ -83,7 +83,7 @@ def test_the_rest_of_the_details_come_with_the_first_event(client, visitor, even
     register = reverse("register", args=[event.slug])
     person = visitor.come_in_with_a_code("2300031234@kluniversity.in", full_name="Asha Rao", next=register)
     asked = client.get(register)["Location"]
-    assert asked == reverse("profile") + "?next=" + register.replace("/", "%2F")
+    assert asked == reverse("profile") + "?next=" + register
     page = words(client.get(asked))
     assert "Your details" in page and 'value="Asha Rao"' in page and 'value="KL University"' in page and 'name="designation"' not in page
     details = {"full_name": "Asha Rao", "phone": "9876543210", "institution": "KL University", "branch": "CSE", "year_of_study": "2", "next": register}
@@ -160,7 +160,7 @@ def test_where_you_were_going_stays_through_all_three_pages(client, visitor, mak
     assert 'name="next" value="/events/"' in words(client.get(page["Location"]))
     assert visitor.type_code(next="/events/")["Location"] == "/events/"
     page = client.get("/events/")
-    assert page["Location"] == reverse("password_change") + "?next=%2Fevents%2F"
+    assert page["Location"] == reverse("password_change") + "?next=/events/"
     assert 'name="next" value="/events/"' in words(client.get(page["Location"]))
     assert visitor.choose_password(next="/events/")["Location"] == "/events/"
 

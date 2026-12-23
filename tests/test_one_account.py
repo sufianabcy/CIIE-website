@@ -205,7 +205,7 @@ def test_nothing_else_looks_people_up_by_email_or_id():
         "ops/management/commands/seed_demo.py", "ops/management/commands/ensure_admin.py",
     }
     root = Path(settings.BASE_DIR)
-    apps = ("checkin", "events", "hackathon", "mailer", "ops", "people", "registrations", "results", "sqlconsole")
+    apps = ("access", "checkin", "events", "hackathon", "home", "mailer", "ops", "people", "registrations", "results", "sqlconsole", "teams")
     found = {str(path.relative_to(root)) for app in apps for path in (root / app).rglob("*.py")
              if "migrations" not in path.parts and asks.search(path.read_text())}
     assert found <= allowed

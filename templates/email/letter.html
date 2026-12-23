@@ -1,0 +1,16 @@
+{% comment %}Every email but the codes (mailer/letters.py). Styles stand on each element, because many mail apps drop the rest.{% endcomment %}<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin: 0; padding: 24px 16px; background: #ffffff; color: #003049; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 16px; line-height: 1.5">
+<div style="max-width: 560px; margin: 0 auto">
+<p style="margin: 0 0 24px; padding-bottom: 12px; border-bottom: 1px solid #e3dcc8; color: #c1121f; font-weight: 700">{{ club_name }}</p>
+<p style="margin: 0 0 16px">Hi {{ name }},</p>
+{% for part in parts %}{% if part.rows %}<table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 16px; border-collapse: collapse">
+{% for label, value in part.rows %}<tr><td style="padding: 4px 16px 4px 0; color: #4b6474; vertical-align: top">{{ label }}</td><td style="padding: 4px 0; font-weight: 600; vertical-align: top">{{ value }}</td></tr>
+{% endfor %}</table>
+{% elif part.url %}<p style="margin: 24px 0 12px"><a href="{{ part.url }}" style="display: inline-block; padding: 12px 24px; border-radius: 24px; background: #c1121f; color: #ffffff; font-weight: 600; text-decoration: none">{{ part.label }}</a></p>
+{% else %}<p style="margin: 0 0 16px">{{ part|linebreaksbr }}</p>
+{% endif %}{% endfor %}<p style="margin: 32px 0 0; color: #4b6474; font-size: 14px">{{ club }}<br>Questions: <a href="mailto:{{ questions }}" style="color: #4b6474">{{ questions }}</a></p>
+</div>
+</body>
+</html>

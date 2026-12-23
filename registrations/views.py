@@ -17,8 +17,9 @@ from teams.signup import register_team
 from .answers import answers_of, unanswered
 from .forms import RegistrationForm
 from .models import Registration
+from .notify import notify_signed_up
 from .selectors import signup_state, why_they_stay
-from .services import RegistrationError, cancel, register, save_answers, send_confirmation
+from .services import RegistrationError, cancel, register, save_answers
 
 
 def _welcome(registration) -> str:
@@ -59,7 +60,7 @@ def register_view(request, slug):
             messages.error(request, str(exc))
             return redirect(event)
         else:
-            send_confirmation(registration)
+            notify_signed_up(registration)
             messages.success(request, _welcome(registration))
             return redirect(registration.get_home_url())
     return render(request, "registrations/register.html", {

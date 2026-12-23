@@ -7,12 +7,12 @@
   <div>
     <span class="eyebrow">Email participants</span>
     <h1 class="heading-3">Send sign-in invites</h1>
-    <p>Each registered student gets an email: they can sign in with their KL email to see {% if "teams" in event.blocks %}their team{% if "rooms" in event.blocks %}, room{% endif %} and timings, whether their marks are submitted, and their marks once released{% else %}their registration{% endif %}.</p>
+    <p>{% if event.is_hackathon %}Each registered student gets an email: they can sign in with their KL email{% else %}Everyone who has a place gets an email: they can sign in{% endif %} to see {% if "teams" in event.blocks %}their team{% if "rooms" in event.blocks %}, room{% endif %} and timings, whether their marks are submitted, and their marks once released{% else %}their registration{% endif %}.</p>
   </div>
 </header>
 
 <div class="stat-grid mb-4">
-  <div class="stat-card"><div class="stat-value">{{ counts.students }}</div><div class="stat-label">students</div></div>
+  <div class="stat-card"><div class="stat-value">{{ counts.students }}</div><div class="stat-label">{% if event.is_hackathon %}students{% else %}{{ counts.students|pluralize:"person,people" }}{% endif %}</div></div>
   <div class="stat-card"><div class="stat-value">{{ progress.sent }}</div><div class="stat-label">sent</div></div>
   <div class="stat-card"><div class="stat-value">{{ progress.queued }}</div><div class="stat-label">waiting to send</div></div>
   <div class="stat-card{% if progress.failed %} stat-red{% endif %}"><div class="stat-value">{{ progress.failed }}</div><div class="stat-label">failed</div></div>
@@ -21,7 +21,7 @@
 <section class="panel mb-4">
   <h2 class="panel-title">Before you send</h2>
   <ul class="mb-0">
-    {% if "teams" in event.blocks %}<li>{% if counts.no_team %}<span class="text-danger">{{ counts.no_team }} student{{ counts.no_team|pluralize }} without a team.</span>{% else %}Every student is in a team.{% endif %}</li>{% endif %}
+    {% if "teams" in event.blocks %}<li>{% if counts.no_team %}<span class="text-danger">{{ counts.no_team }} {% if event.is_hackathon %}student{{ counts.no_team|pluralize }}{% else %}{{ counts.no_team|pluralize:"person,people" }}{% endif %} without a team.</span>{% else %}Everyone is in a team.{% endif %}</li>{% endif %}
     {% if "rooms" in event.blocks %}<li>{% if counts.no_room %}<span class="text-danger">{{ counts.no_room }} in teams without a room.</span>{% else %}Every team has a room.{% endif %}</li>{% endif %}
     {% if "mentors" in event.blocks %}<li>{% if counts.no_mentor %}{{ counts.no_mentor }} in teams without a mentor.{% else %}Every team has a mentor.{% endif %}</li>{% endif %}
     {% if "judges" in event.blocks %}<li>{% if allocated %}Faculty are allocated.{% else %}<span class="text-danger">No faculty allocated yet.</span>{% endif %}</li>
@@ -43,7 +43,7 @@
   </div>
   {% endif %}
   <div class="table-responsive mt-3"><table class="table table-sm align-middle mb-0">
-    <thead><tr><th></th><th>Student</th><th>Email</th><th>Invite</th></tr></thead>
+    <thead><tr><th></th><th>{% if event.is_hackathon %}Student{% else %}Name{% endif %}</th><th>Email</th><th>Invite</th></tr></thead>
     <tbody>{% for r, st in rows %}<tr>
       <td><input type="checkbox" name="chosen" value="{{ r.pk }}" class="form-check-input" aria-label="Choose {{ r.person.display_name }}"></td>
       <td>{{ r.person.display_name }}</td><td>{{ r.person.email|default:"—" }}</td>

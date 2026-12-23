@@ -12,6 +12,7 @@ from access.parts import RUN_EVENT
 from access.rules import Rights, is_admin, may_start_events
 from access.selectors import event_for, events_where
 from checkin.models import CheckIn
+from registrations.answers import unanswered
 from registrations.models import Registration
 from registrations.selectors import coming_up, signup_state, why_they_stay
 from results.selectors import prizes
@@ -67,6 +68,7 @@ def event_detail(request, slug):
     registration = None
     if request.user.is_authenticated:
         registration = Registration.objects.filter(event=event, person=request.user, status=Registration.Status.CONFIRMED).first()
+    questions = list(event.questions_asked()) if registration else []
     return render(
         request,
         "events/detail.html",
@@ -74,6 +76,8 @@ def event_detail(request, slug):
             "event": event,
             "registration": registration,
             "can_cancel": registration is not None and not why_they_stay(registration),
+            "questions": questions,
+            "unanswered": unanswered(registration, questions),
             "open_now": open_now,
             "closed_reason": closed_reason,
             "can": can,

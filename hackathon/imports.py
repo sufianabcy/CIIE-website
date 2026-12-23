@@ -10,8 +10,6 @@ from dataclasses import dataclass, field
 from io import BytesIO
 
 from django.db import transaction
-from django.db.models import Q
-from django.db.models.functions import Lower
 from openpyxl.utils import get_column_letter
 
 from access.models import EventJob
@@ -223,12 +221,13 @@ def no_team_rows(headers, rows, mapping, line_numbers, mode="name"):
 
 def leaving_a_team(event, no_team) -> int:
     """How many of the people in those rows are in a team now, and would be taken out of it."""
-    keys = [key.lower() for _, _, key in no_team if key]
-    if not keys:
+    from .bulk import people_in_sheet
+
+    in_teams = TeamMember.objects.filter(team__event=event)
+    if not no_team or not in_teams.exists():
         return 0
-    theirs = [Q(**{f"registration__person__{email}__in": keys}) for email in ("email", "kl_email", "contact_email")]
-    return (TeamMember.objects.filter(team__event=event).annotate(student_id=Lower("registration__person__student_id"))
-            .filter(Q(student_id__in=keys) | theirs[0] | theirs[1] | theirs[2]).count())
+    return in_teams.filter(registration__person__in=people_in_sheet(
+        {("email" if "@" in key else "student_id", key) for _, _, key in no_team if key})).count()
 
 
 def _sheet_data(headers, rows, mapping):

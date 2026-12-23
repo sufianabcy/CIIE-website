@@ -969,24 +969,18 @@ def request_faculty(person, data):
 
 
 def _decision_email(req):
-    from mailer.services import enqueue_email
+    from mailer.letters import send_letter
 
-    if not req.person.email:
-        return
+    note = f"Note from the admin: {req.note}" if req.note else ""
     if req.status == req.Status.APPROVED:
-        subject = "You're registered as faculty"
-        text = (
-            f"Hello {req.full_name},\n\nAn admin approved your faculty registration on the {settings.CLUB_NAME} portal."
-            + (f" You're on the faculty list for {req.event.title}." if req.event_id else "")
-            + "\n\nSign in with your email and password as usual; the Judging page lists the teams allocated to you. "
-            "Forgot your password? The sign-in page can email you a code to choose a new one.\n"
-        )
+        listed = f" You're on the faculty list for {req.event.title}." if req.event_id else ""
+        send_letter(req.person, "You're registered as faculty",
+                    f"An admin approved your faculty registration on the {settings.CLUB_NAME} portal.{listed}",
+                    "Sign in with your email and password as usual; the Judging page lists the teams allocated to you. "
+                    "Forgot your password? The sign-in page can email you a code to choose a new one.", note)
     else:
-        subject = "Your faculty registration"
-        text = f"Hello {req.full_name},\n\nAn admin did not approve your faculty registration this time. Your account stays as it was.\n"
-    if req.note:
-        text += f"\nNote from the admin: {req.note}\n"
-    enqueue_email(to=req.person.email, subject=subject, text=text, person=req.person)
+        send_letter(req.person, "Your faculty registration",
+                    "An admin did not approve your faculty registration this time. Your account stays as it was.", note)
 
 
 @transaction.atomic

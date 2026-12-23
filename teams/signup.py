@@ -7,7 +7,14 @@ from people.finder import find
 from registrations.models import Registration
 from registrations.services import RegistrationError, add_person, register
 
-from .services import TeamError, add_teammate, membership_of, must_be_open, start_team, team_they_lead
+from .services import TeamError, add_teammate, membership_of, must_be_open, size_limits, start_team, team_they_lead
+
+TEAMS_WORTH = 3  # one leader can give a place to as many people as this many full teams have: each of them gets an email
+
+
+def _brought(leader) -> int:
+    """How many people have their place, or had one, because this leader named them."""
+    return leader.event.registrations.filter(created_by=leader.person, source=Registration.Source.ONLINE).exclude(person=leader.person).count()
 
 
 def _place_of(leader, who, may_add) -> Registration:
@@ -21,6 +28,9 @@ def _place_of(leader, who, may_add) -> Registration:
     if place is None:
         if not may_add:
             raise TeamError(f"Nobody with {typed} has a place at this event yet. They need one before they can join your team.")
+        if (brought := _brought(leader)) >= TEAMS_WORTH * size_limits(event)[1]:
+            raise TeamError(f"You have signed up {brought} people for this event already. {typed} can sign up on the event's page, "
+                            "and then you can add them.")
         if match.person is None and not who.get("name"):
             raise TeamError(f"{typed} is new here, so give their name too.", box="name")
         try:

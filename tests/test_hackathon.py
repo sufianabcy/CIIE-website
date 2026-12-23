@@ -179,7 +179,7 @@ def test_temporary_password_must_be_changed_before_anything_else(client, hack):
     faculty.person.refresh_from_db()
     response = client.post(reverse("signin"), {"login": faculty.person.login_id.lower(), "password": temp})
     assert response["Location"] == reverse("password_change")
-    assert client.get(reverse("my_events"))["Location"] == reverse("password_change") + "?next=%2Fme%2F"
+    assert client.get(reverse("my_events"))["Location"] == reverse("password_change") + "?next=/me/"
     assert client.get(reverse("event_list"))["Location"].startswith(reverse("password_change"))
     assert "You came in with a temporary password." in client.get(reverse("password_change")).content.decode()
     client.post(reverse("password_change"), {"password": GOOD_PASSWORD})
