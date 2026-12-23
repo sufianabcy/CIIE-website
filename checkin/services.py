@@ -8,10 +8,10 @@ from django.utils import timezone
 from django.utils.text import capfirst
 
 from events.models import Event
-from people.finder import find_or_create, find_typed
-from people.models import Person, is_kl_email, is_kl_id
+from people.finder import find_typed
+from people.models import is_kl_email, is_kl_id
 from registrations.models import Registration, normalise_pass_code
-from registrations.services import register
+from registrations.services import RegistrationError, add_person
 
 from .models import CheckIn, ScanLog
 
@@ -136,23 +136,19 @@ class WalkInError(Exception):
 
 def walk_in(event: Event, *, name: str, email: str, kl_id: str, phone: str, kind: str, by, gate: str = "") -> DoorResult:
     """kind is CheckIn.Method.WALK_IN (never registered) or MANUAL_ADD (said they did)."""
-    person = find_typed(kl_id or email)  # already here, a faculty member by their employee ID included
-    if person is None:
+    who = find_typed(kl_id or email)  # already here, a faculty member by their employee ID included
+    if who is None:
         if kl_id and not is_kl_id(kl_id):
             raise WalkInError("Nobody has this ID yet, and it doesn't look like a KL ID. Enter their KL ID or an email address.")
-        found = find_or_create(
-            name=name, student_id=kl_id, email=email, phone=phone, source=Person.Source.WALK_IN, id_first=True, fill=False,
-            institution="KL University" if kl_id or is_kl_email(email) else "",
-        )
-        if found.problem:
-            raise WalkInError(capfirst(found.public_problem) + ".")
-        person = found.person
+        who = {"name": name, "student_id": kl_id, "email": email, "phone": phone, "id_first": True,
+               "institution": "KL University" if kl_id or is_kl_email(email) else ""}
     source = Registration.Source.WALK_IN if kind == CheckIn.Method.WALK_IN else Registration.Source.MANUAL
-    registration = Registration.objects.filter(event=event, person=person).first()
-    if registration is None or not registration.is_confirmed:
-        registration, _ = register(event=event, person=person, source=source, created_by=by)
-    elif not event.has("pass"):
+    try:
+        added = add_person(event, who, source=source, by=by)
+    except RegistrationError as exc:
+        raise WalkInError(capfirst(str(exc))) from None
+    if not added.new_here and not event.has("pass"):
         kind = CheckIn.Method.LIST  # they were on the list of names all along
-    result = check_in(registration, method=kind, by=by, gate=gate)
-    _log(event, f"{kind}: {name}", result.outcome, by=by, gate=gate, registration=registration)
+    result = check_in(added.registration, method=kind, by=by, gate=gate)
+    _log(event, f"{kind}: {name}", result.outcome, by=by, gate=gate, registration=added.registration)
     return result

@@ -208,7 +208,12 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .tick-list .choice { width: 100%; height: 100%; align-items: flex-start; }
 .tick-list .choice:has(:disabled) { background: var(--surface-2); cursor: default; opacity: .75; }
 
-/* Boxes that only matter with another answer: the answers of a question to pick from, and the times of sign-up */
+/* The teammates of a new team, a line for each: teams/_new_team.html */
+.mate-line { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--s-100); margin-bottom: var(--s-200); }
+@media (max-width: 575.98px) { .mate-line { padding-bottom: var(--s-200); border-bottom: 1px solid var(--line); } }
+
+/* Boxes that only matter with another answer: the answers of a question to pick from, the times of sign-up, and a new team */
 .choices-only { display: none; }
 form:has([name="kind"]:is([value="choice"], [value="multi_choice"]):checked) .choices-only { display: block; }
 form:has([name="registration_enabled"][value="no"]:checked) .field:has([name^="registration_"][type="datetime-local"]) { display: none; }
+form:has([name="team-lead"]):not(:has([name="team-lead"][value="yes"]:checked)) .team-boxes { display: none; }

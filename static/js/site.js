@@ -109,7 +109,7 @@
     });
   });
 
-  // Lines that a form can have more of: a button adds one. On a mark sheet the marks add up while they are typed.
+  // Lines that a form can have more of: a button adds one, up to data-most. On a mark sheet the marks add up while they are typed.
   document.querySelectorAll("[data-lines]").forEach(function (lines) {
     var form = lines.closest("form");
     var count = form.querySelector('[name="' + lines.getAttribute("data-lines") + '-TOTAL_FORMS"]');
@@ -125,10 +125,12 @@
       });
       total.textContent = Math.round(sum * 100) / 100;
     }
-    add.hidden = false;
+    var most = parseInt(lines.getAttribute("data-most"), 10) || Infinity;
+    add.hidden = count.value >= most;
     add.addEventListener("click", function () {
       lines.insertAdjacentHTML("beforeend", empty.innerHTML.replace(/__prefix__/g, count.value));
       count.value = parseInt(count.value, 10) + 1;
+      add.hidden = count.value >= most;
       lines.lastElementChild.querySelector("input:not([type=hidden])").focus();
     });
     form.addEventListener("input", addUp);
@@ -366,7 +368,7 @@
   var emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   // Shows under one answer what is wrong with it, and says whether anything is.
   function isWrong(form, input) {
-    if (input.type === "hidden" || input.disabled) return false;
+    if (input.type === "hidden" || input.disabled || !input.getClientRects().length) return false;  // nor one that another answer hides
     var msg = "";
     var radio = input.type === "radio";
     var value = radio ? form.querySelector('[name="' + input.name + '"]:checked') : (input.value || "").trim();

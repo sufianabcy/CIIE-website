@@ -4,10 +4,32 @@ from django.utils import timezone
 
 from events.models import Event
 from results.models import Result
+from results.selectors import prizes
+from teams.services import locked_reason
 
 from .models import Registration
 
 Status = Event.Status
+
+
+def signup_state(event) -> tuple[bool, str]:
+    """Whether people can sign up for this event now, and if not, why."""
+    is_open, why = event.registration_state()
+    if is_open and prizes(event, only_shown=True):
+        return False, "The winners are here already, so sign-up is over."
+    return is_open, why
+
+
+def why_they_stay(registration) -> str:
+    """Why someone can't cancel their own place any more, or "" while they can."""
+    event = registration.event
+    if event.starts_at <= timezone.now():
+        return "The event has started, so you can't cancel your place any more."
+    if registration.active_checkin():
+        return "You were already marked as here, so you keep your place."
+    if event.has("teams") and registration.is_in_a_team and (reason := locked_reason(event)):
+        return f"{reason} Tell the organisers if you can't come."
+    return ""
 
 
 def _places_of(person):

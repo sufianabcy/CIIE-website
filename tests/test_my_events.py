@@ -13,6 +13,7 @@ from home.cards import cards_for
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import RegistrationError, register
+from tests.signing_up import new_team
 from tests.test_team_import import choose, upload, xlsx
 
 
@@ -26,7 +27,7 @@ def test_closed_registration_refuses_students_but_not_organisers(client, make_ev
         assert "Participants are added by the organisers." in page and reverse("register", args=[event.slug]) not in page
     form = client.post(reverse("register", args=[talk.slug]), {"submit": "1"})
     assert b"Participants are added by the organisers." in form.content and not Registration.objects.filter(event=talk).exists()
-    team = client.post(reverse("register", args=[hack.slug]), {"team-team_name": "Rocket", "team-m2_email": "x@example.com", "team-m2_name": "X"})
+    team = client.post(reverse("register", args=[hack.slug]), new_team("Rocket", ("x@example.com", "X")))
     assert b"Participants are added by the organisers." in team.content and not Team.objects.filter(event=hack).exists()
     with pytest.raises(RegistrationError):
         register(event=talk, person=student)

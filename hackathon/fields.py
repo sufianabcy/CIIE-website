@@ -194,16 +194,24 @@ class DetailsForm(forms.Form):
                     self.add_error(name, f"Someone already uses this {d.label}: {other.display_name} ({other.get_kind_display()}).")
         return cleaned
 
+    def who(self) -> dict:
+        """What was typed about the person themselves, as find_or_create() takes it."""
+        given = {ATTR[d.applies_to][d.builtin]: self.cleaned_data.get(f"f_{d.key}") or "" for d in self.definitions if d.builtin}
+        return {"name": given.pop("full_name", ""), **given}
+
+    def save_extra(self, person) -> None:
+        """Keep the details that only this event asks for."""
+        values = custom_values(self.event, person)
+        values |= {d.key: self.cleaned_data.get(f"f_{d.key}", "") for d in self.definitions if not d.builtin}
+        PersonDetails.objects.update_or_create(event=self.event, person=person, defaults={"values": values})
+
     def find_or_add(self) -> Found:
         """The person these details belong to, or a new one. Someone already on the portal keeps the details they have:
         only blank ones are filled in. The details of this event alone are saved either way."""
-        given = {ATTR[d.applies_to][d.builtin]: self.cleaned_data.get(f"f_{d.key}") or "" for d in self.definitions if d.builtin}
-        found = find_or_create(name=given.pop("full_name", ""), **given)
+        found = find_or_create(**self.who())
         if found.problem:
             raise ValidationError(f"{capfirst(found.problem)}.")
-        values = custom_values(self.event, found.person)
-        values |= {d.key: self.cleaned_data.get(f"f_{d.key}", "") for d in self.definitions if not d.builtin}
-        PersonDetails.objects.update_or_create(event=self.event, person=found.person, defaults={"values": values})
+        self.save_extra(found.person)
         return found
 
     def save_to(self, person):

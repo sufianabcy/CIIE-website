@@ -93,8 +93,8 @@ class Registration(models.Model):
         """The page that is about this person's place at the event, with the words and the icon for its button."""
         event = self.event
         if event.has("teams"):
-            label = "My hackathon" if event.is_hackathon else "My team"
-            return {"url": reverse("my_hackathon", args=[event.slug]), "label": label, "icon": "users"}
+            page, label = ("my_hackathon", "My hackathon") if event.is_hackathon else ("own_team", "My team")
+            return {"url": reverse(page, args=[event.slug]), "label": label, "icon": "users"}
         if event.has("pass"):
             return {"url": self.get_pass_url(), "label": "Show my pass", "icon": "qr"}
         return {"url": event.get_absolute_url(), "label": "See the event", "icon": "calendar"}
@@ -106,6 +106,5 @@ class Registration(models.Model):
         return self.checkins.filter(undone_at__isnull=True).first()
 
     @property
-    def can_be_cancelled(self) -> bool:
-        """By the person themselves: until the event starts, and not once someone has marked them as here."""
-        return self.is_confirmed and self.event.starts_at > timezone.now() and self.active_checkin() is None
+    def is_in_a_team(self) -> bool:
+        return hasattr(self, "team_membership")

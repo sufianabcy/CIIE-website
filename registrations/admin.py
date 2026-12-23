@@ -3,7 +3,7 @@ from django.contrib import admin, messages
 from access.selectors import events_where
 
 from .models import Registration
-from .services import RegistrationError, cancel
+from .services import cancel_all
 
 
 @admin.register(Registration)
@@ -37,11 +37,7 @@ class RegistrationAdmin(admin.ModelAdmin):
 
     @admin.action(description="Cancel selected registrations (frees their seats)")
     def cancel_selected(self, request, queryset):
-        done = 0
-        for registration in queryset:
-            try:
-                cancel(registration, by=request.user)
-                done += 1
-            except RegistrationError as exc:
-                self.message_user(request, f"{registration}: {exc}", messages.WARNING)
+        done, stayed = cancel_all(queryset, by=request.user)
+        for reason in stayed:
+            self.message_user(request, reason, messages.WARNING)
         self.message_user(request, f"{done} registration(s) cancelled.")

@@ -1,0 +1,10 @@
+{% comment %}The boxes for a new team: its name, and a line for each teammate. team: the form, teams.forms.NewTeamForm.{% endcomment %}
+{% include "ui/field.html" with field=team.name %}
+{{ team.lines.management_form }}
+{% if team.most %}
+<div class="form-label">Your teammates</div>
+<p class="form-text mt-0 mb-3">{{ team.how_many }}</p>
+<div data-lines="{{ team.lines.prefix }}" data-most="{{ team.most }}">{% for line in team.lines %}{% include "teams/_mate_line.html" %}{% endfor %}</div>
+<template data-empty-line>{% include "teams/_mate_line.html" with line=team.lines.empty_form %}</template>
+<button class="btn btn-quiet btn-sm mb-4" type="button" data-add-line hidden>{% include "ui/icon.html" with name="plus" %}Add a teammate</button>
+{% endif %}

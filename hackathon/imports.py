@@ -73,12 +73,12 @@ def _all_targets(event, kind) -> list[Target]:
                 key = "branch" if d.builtin == "department" else d.builtin
                 aliases = builtin_aliases.get(key, services.PERSON_COLUMNS.get(key, [])) + [_k(d.label)]
                 if kind == "students" and key in ("email", "student_id"):
-                    # Students are matched by KL ID (sign-in: ID@kluniversity.in): it's required, the email is optional.
+                    # What tells people apart: their KL ID, which they sign in with, or where it will do their email.
                     from .models import FieldDefinition
 
-                    required = key == "student_id"
+                    required = key == "student_id" and event.needs_kl_ids
                     check = FieldDefinition(kind=d.kind, label=d.label, required=required)
-                    label = d.label if required else f"{d.label} (optional)"
+                    label = d.label if required else f"{d.label} (optional)" if event.needs_kl_ids else f"{d.label} (one of the two)"
                     out.append(Target(key, label, required, aliases, check))
                     continue
                 out.append(Target(key, d.label, d.required or d.always_required, aliases, d))
@@ -180,20 +180,15 @@ def team_mode(mapping, options) -> str:
 
 
 def no_team_rows(headers, rows, mapping, line_numbers, mode="name"):
-    """[(Excel row number, student, KL ID)] for student rows with no team name (or, by team number, no number), when
-    that column is used. Those students are listed under "Not in a team" after the import."""
-    i = mapping.get(services.team_column_for(mode))
-    if i is None:
+    """[(Excel row number, their name, what tells them apart)] for the rows of people without a team name (or, by team
+    number, a number), when that column is used. They are listed under "Not in a team" after the import."""
+    if mapping.get(services.team_column_for(mode)) is None:
         return []
-    who = [mapping.get(k) for k in ("name", "student_id")]
-    sid = mapping.get("student_id")
     out = []
-    for n, row in zip(line_numbers, rows):
-        if i < len(row) and row[i]:
-            continue
-        label = next((row[j] for j in who if j is not None and j < len(row) and row[j]), "")
-        student_id = clean_id(row[sid]) if sid is not None and sid < len(row) else ""
-        out.append((n, label, student_id))
+    for n, data in zip(line_numbers, _sheet_data(headers, rows, mapping)):
+        if not data[services.team_column_for(mode)]:
+            student_id, email = clean_id(data.get("student_id")), normalise_email(data.get("email")) or ""
+            out.append((n, data.get("name") or student_id or email, student_id or email))
     return out
 
 
@@ -328,6 +323,8 @@ def sheet_checks(headers, rows, mapping, targets_, kind, team_mode_chosen=""):
     for t in targets_:
         if t.required and mapping.get(t.key) is None:
             errors.append(f"\"{t.label}\" is required, but no column is matched to it.")
+    if kind == "students" and mapping.get("student_id") is None and mapping.get("email") is None and not errors:
+        errors.append("Use a column as their KL ID or their email, so people can be told apart.")
     if kind == "teams" and not any(mapping.get(f"m1_{p}") is not None or mapping.get(f"m2_{p}") is not None for p in ("email", "student_id")):
         errors.append("Use at least one column as a member's email or KL ID, so the members can be found or added.")
     if kind == "people" and mapping.get("employee_id") is None and mapping.get("student_id") is None:

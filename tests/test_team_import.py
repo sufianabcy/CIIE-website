@@ -9,6 +9,7 @@ from hackathon.models import FieldDefinition, ImportMapping, ImportUpload, Team,
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
+from tests.signing_up import new_team
 
 
 def xlsx(rows, sheets=None):
@@ -185,12 +186,13 @@ def test_a_leader_registers_the_whole_team(client, hack, make_person, django_cap
     known = make_person(email="known@example.com", full_name="Known")
     client.force_login(leader)
     url = reverse("register", args=[hack.slug])
-    too_small = client.post(url, {"team-team_name": "Solo Act"})
-    assert b"Teams here have 2 to 3 members, including you. This team has 1." in too_small.content
-    needs_name = client.post(url, {"team-team_name": "Rocket", "team-m2_email": "fresh@example.com"})
-    assert b"Give their name" in needs_name.content
+    too_small = client.post(url, new_team("Solo Act"))
+    assert b"Teams here have 2 to 3 members, including you. This team would have 1." in too_small.content
+    needs_name = client.post(url, new_team("Rocket", "fresh@example.com"))
+    assert b"fresh@example.com is new here, so give their name too." in needs_name.content
+    assert not Registration.objects.filter(event=hack).exists()  # all of them get a place, or nobody does
     with django_capture_on_commit_callbacks(execute=True):
-        response = client.post(url, {"team-team_name": "Rocket", "team-m2_email": "known@example.com", "team-m3_name": "Fresh", "team-m3_email": "fresh@example.com"})
+        response = client.post(url, new_team("Rocket", "known@example.com", ("fresh@example.com", "Fresh")))
     assert response["Location"] == reverse("my_hackathon", args=[hack.slug])
     team = Team.objects.get(event=hack, name="Rocket")
     assert {(m.registration.person.email, m.is_leader) for m in team.members.all()} == {
@@ -203,8 +205,8 @@ def test_a_leader_registers_the_whole_team(client, hack, make_person, django_cap
     # A second team can't take someone already in one.
     other = make_person(email="other@example.com")
     client.force_login(other)
-    clash = client.post(url, {"team-team_name": "Comet", "team-m2_email": "known@example.com"})
-    assert b"already in a team for this event" in clash.content
+    clash = client.post(url, new_team("Comet", "known@example.com"))
+    assert b"known@example.com is already in a team." in clash.content
 
 
 def test_faculty_profile_asks_only_name_department_and_phone(client, make_person):

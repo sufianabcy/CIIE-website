@@ -9,6 +9,7 @@ from hackathon.models import Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
+from tests.signing_up import new_team
 from tests.test_team_import import choose, upload, xlsx
 
 ID, KL_EMAIL, GMAIL = "2300012345", "2300012345@kluniversity.in", "asha@gmail.com"
@@ -46,8 +47,7 @@ def volunteer_sheet(client, hack, kl_id, email):
 
 def team_sign_up(client, hack, kl_id, email):
     client.force_login(Person.objects.get(email="leader@gmail.com"))
-    data = {"team-team_name": "Rocket", "team-m2_name": "As Typed", "team-m2_student_id": kl_id, "team-m2_email": email}
-    assert client.post(reverse("register", args=[hack.slug]), data).status_code == 302
+    assert client.post(reverse("register", args=[hack.slug]), new_team("Rocket", (kl_id or email, "As Typed"))).status_code == 302
 
 
 def as_admin(client):
@@ -72,7 +72,7 @@ WAYS = [
     (student_sheet, ID, ""), (student_sheet, ID, GMAIL), (student_sheet, f"{ID}.0", KL_EMAIL),
     (team_sheet, ID, ""), (team_sheet, "", GMAIL), (team_sheet, ID, GMAIL), (team_sheet, "", KL_EMAIL),
     (volunteer_sheet, ID, ""), (volunteer_sheet, ID, GMAIL),
-    (team_sign_up, ID, ""), (team_sign_up, "", GMAIL), (team_sign_up, ID, GMAIL), (team_sign_up, "", KL_EMAIL),
+    (team_sign_up, ID, ""), (team_sign_up, "", GMAIL), (team_sign_up, "", KL_EMAIL),
     (add_student_form, ID, ""), (add_student_form, "", GMAIL), (add_student_form, ID, GMAIL), (add_student_form, "", KL_EMAIL),
     (new_volunteer_form, ID, ""), (new_volunteer_form, ID, GMAIL),
 ]
@@ -92,11 +92,11 @@ def test_a_student_already_here_is_used_again(client, hack, admin_user, make_per
 
 
 def test_what_one_student_types_about_another_changes_nothing(client, hack, make_person):
-    """A leader names a teammate by KL ID and gets their other details wrong: the teammate joins, as they were."""
+    """A leader names a teammate by KL ID and gets their name wrong: the teammate joins, as they were."""
     leader, mia = make_person(email="leader@gmail.com"), make_person(full_name="Mia Das", email="mia@gmail.com", student_id="2300077777")
     client.force_login(leader)
     url = reverse("register", args=[hack.slug])
-    client.post(url, {"team-team_name": "Rocket", "team-m2_name": "Someone", "team-m2_student_id": "2300077777", "team-m2_email": "leader.other@gmail.com"})
+    client.post(url, new_team("Rocket", ("2300077777", "Someone")))
     mia.refresh_from_db()
     assert (mia.full_name, mia.email, mia.contact_email) == ("Mia Das", "mia@gmail.com", "")
     assert TeamMember.objects.filter(team__name="Rocket", registration__person=mia).exists()
@@ -108,15 +108,13 @@ def test_the_team_form_never_names_the_people_behind_an_id_or_email(client, hack
     make_person(full_name="Ravi Kumar", email="ravi@gmail.com", student_id="2300054321")
     client.force_login(leader)
     url = reverse("register", args=[hack.slug])
-    two_people = {"team-team_name": "Rocket", "team-m2_name": "X", "team-m2_student_id": "2300077777", "team-m2_email": "ravi@gmail.com"}
-    page = client.post(url, two_people).content.decode()
-    assert "These details belong to different people. Check their email and KL ID." in page
-    page = client.post(url, {**two_people, "team-m2_student_id": "2300099999"}).content.decode()
-    assert "This email belongs to someone with a different KL ID. Check their email and KL ID." in page
+    Person.objects.filter(email="ravi@gmail.com").update(email="2300077777@kluniversity.in")  # somebody else's KL email
+    page = client.post(url, new_team("Rocket", "2300077777")).content.decode()
+    assert "2300077777: these details belong to different people. Ask the organisers to sort it out." in page
     taken = Team.objects.create(event=hack, name="Comet")
     TeamMember.objects.create(team=taken, registration=register(event=hack, person=mia)[0], is_leader=True)
-    page = client.post(url, {**two_people, "team-m2_email": ""}).content.decode()
-    assert "This person is already in a team for this event." in page
+    page += client.post(url, new_team("Rocket", "mia@gmail.com")).content.decode()
+    assert "mia@gmail.com is already in a team." in page
     assert "Mia" not in page and "Ravi" not in page and "2300054321" not in page
 
 

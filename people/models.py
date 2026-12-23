@@ -164,6 +164,11 @@ class Person(AbstractBaseUser, PermissionsMixin):
         return self.kl_verified_at is not None
 
     @property
+    def is_from_kl(self) -> bool:
+        """Known as someone from KL University, whether they proved it with a code or only gave a KL email or ID."""
+        return bool(self.kl_verified_at or self.kl_email or self.student_id or self.employee_id or is_kl_email(self.email))
+
+    @property
     def profile_complete(self) -> bool:
         return self.profile_completed_at is not None
 

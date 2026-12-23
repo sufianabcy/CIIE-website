@@ -44,35 +44,16 @@
         </div>
         <a class="small" href="{% url 'profile' %}?next={{ request.path|urlencode }}">Not right? Edit profile</a>
       </div>
-      {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
-      {% for field in form %}
-        <div class="mb-4">
-          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
-          {{ field }}
-          {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
-          {% for e in field.errors %}<div class="field-error">{{ e }}</div>{% endfor %}
-          <div class="field-error" data-error-for="{{ field.id_for_label }}" hidden></div>
-        </div>
-      {% empty %}
-        <p class="text-secondary">No questions for this event. {% if "pass" in event.blocks %}Confirm below and your pass is ready.{% else %}Confirm below and you have a place.{% endif %}</p>
-      {% endfor %}
-      {% if team_form %}
-        <h2 class="heading-6 mt-4 mb-1">Your team</h2>
-        <p class="caption-2 text-secondary">You're the team leader. Teams have {{ event.team_size_min }} to {{ event.team_size_max }} members including you. For each teammate give their email or KL ID (and their name if they're new here); we'll register them and email them.{% if event.team_size_min <= 1 %} Entering alone? Leave the team empty.{% endif %}</p>
-        {% for e in team_form.non_field_errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}
-        <div class="mb-3"><label class="form-label" for="{{ team_form.team_name.id_for_label }}">Team name{% if event.team_size_min > 1 %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>{{ team_form.team_name }}{% for e in team_form.team_name.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
-        {% for n, name, email, kl in team_form.member_rows %}
-        <fieldset class="mb-3"><legend class="caption-2 text-secondary mb-1">Member {{ n }}</legend>
-          <div class="row g-2">
-            <div class="col-md-4">{{ name }}{% for e in name.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
-            <div class="col-md-5">{{ email }}{% for e in email.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
-            <div class="col-md-3">{{ kl }}{% for e in kl.errors %}<div class="field-error">{{ e }}</div>{% endfor %}</div>
-          </div>
-        </fieldset>
-        {% endfor %}
-      {% endif %}
-      <button class="btn btn-primary btn-lg w-100" type="submit">{% if team_form %}Register my team{% else %}Register for free{% endif %}</button>
-      <p class="small text-secondary text-center mt-3 mb-0">{% if "teams" in event.blocks %}Your team shows on My events right away.{% else %}{% if "pass" in event.blocks %}You'll get your pass right away, and a copy by email. {% endif %}You can cancel any time before the event starts.{% endif %}</p>
+      {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+      {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+      {% if team %}
+        {% for error in team.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+        {% if team.fields.lead %}{% include "ui/field.html" with field=team.lead %}{% endif %}
+        <div class="team-boxes">{% include "teams/_new_team.html" %}</div>
+      {% elif no_teams %}<p>{{ no_teams }} You sign up on your own, and they put you in a team.</p>
+      {% elif not form.fields %}<p class="text-secondary">Nothing to fill in here. {% if "pass" in event.blocks %}Confirm below and your pass is ready.{% else %}Confirm below and you have a place.{% endif %}</p>{% endif %}
+      <button class="btn btn-primary btn-lg w-100" type="submit">Register for free</button>
+      <p class="small text-secondary text-center mt-3 mb-0">{% if event.is_hackathon %}Your team shows on My events right away.{% else %}{% if "pass" in event.blocks %}You'll get your pass right away, and a copy by email. {% endif %}You can cancel {% if "teams" in event.blocks %}until the teams are fixed{% else %}any time before the event starts{% endif %}.{% endif %}</p>
     </form>
   {% endif %}
 </div>

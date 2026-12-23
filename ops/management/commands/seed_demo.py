@@ -87,7 +87,8 @@ class Command(BaseCommand):
     def seed_hackathon(self, ten_am, now, organiser):
         """A hackathon with 3 rooms, 9 teams, 2 rounds with rubrics, 4 faculty, 2 organisers, a volunteer and allocations."""
         from hackathon import services
-        from hackathon.models import Criterion, Round, Team, TeamMember
+        from hackathon.models import Criterion, Round, Team
+        from teams.services import join, membership_of
         from people.services import issue_temp_password
 
         event, created = Event.objects.get_or_create(
@@ -161,8 +162,8 @@ class Command(BaseCommand):
             team.save()
             services.set_mentor(team, mentor.person if mentor else None)
             for registration in members:
-                if not TeamMember.objects.filter(registration=registration).exists():
-                    TeamMember.objects.create(team=team, registration=registration)
+                if membership_of(registration) is None:
+                    join(registration, team)
 
         round1, _ = Round.objects.get_or_create(
             event=event, position=1, defaults=dict(name="Round 1: Idea and demo", opens_at=now - timedelta(hours=1), closes_at=now + timedelta(days=3))

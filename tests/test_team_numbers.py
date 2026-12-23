@@ -19,6 +19,7 @@ from events.exports import build_export
 from hackathon import services
 from hackathon.models import Round, Team, TeamMember
 from people.models import Person
+from teams.services import TeamError, name_team, not_in_a_team
 
 HEADERS = ["Sno", "Id", "Name", "Branch", "Team No", "Name of the Team", "Title of the Project", "Category", "Problem Statement"]
 
@@ -117,7 +118,7 @@ def test_form_by_number_named_from_the_team_name_column(client, hack, admin_user
     # IDs like 2500032001.0 are cleaned; Branch goes to the student; no number means Not in a team yet.
     asha = Person.objects.get(student_id="2500032001")
     assert asha.branch == "CSE" and Person.objects.filter(student_id="2500032005").exists()
-    assert sorted(r.person.full_name for r in services.not_in_a_team(hack)) == ["Hari Example", "Indu Example"]
+    assert sorted(r.person.full_name for r in not_in_a_team(hack)) == ["Hari Example", "Indu Example"]
     assert not Team.objects.filter(event=hack, name__in=["Hari Example", "Indu Example"]).exists()
 
 
@@ -142,7 +143,7 @@ def test_form_by_team_name(client, hack, admin_user):
     assert members(teams["Rockets"]) == ["Asha Example", "Bala Example", "Chitra Example"]
     assert members(teams["Comets"]) == ["Gita Example"]
     assert teams["Rockets"].number == ""
-    assert len(services.not_in_a_team(hack)) == 5
+    assert len(not_in_a_team(hack)) == 5
 
 
 def test_two_names_for_one_number_is_an_error_on_each_of_its_rows(client, hack, admin_user):
@@ -171,7 +172,7 @@ def test_a_reimport_finds_the_team_by_number_even_after_it_got_a_name(client, ha
     step(client, start(client, hack, sheet_file()), "import")
     team2 = Team.objects.get(event=hack, number="2")
     leader = TeamMember.objects.get(team=team2, is_leader=True).registration
-    services.leader_rename_team(hack, leader, "Bolts")
+    name_team(leader, "Bolts")
     step(client, start(client, hack, sheet_file()), "import")
     assert Team.objects.filter(event=hack).count() == 3
     team2.refresh_from_db()
@@ -278,5 +279,5 @@ def test_teams_lock_once_faculty_are_allocated(client, hack, admin_user):
     judge = Person.objects.create_user(email="judge.example@kluniversity.in", full_name="Dr. Judge Example")
     services.allocate_room(round_, give_job(hack, judge, "judge")[0], room)
     leader = TeamMember.objects.get(team=team2, is_leader=True).registration
-    with pytest.raises(services.TeamError):
-        services.leader_rename_team(hack, leader, "Bolts")
+    with pytest.raises(TeamError):
+        name_team(leader, "Bolts")

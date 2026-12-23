@@ -1,22 +1,19 @@
-"""Changes to many rows at once: replacing a list on import, and the ticked-rows actions on the Students, Teams and
-Faculty lists. Anything with allocations, marks or attendance is kept and listed, never deleted by these."""
+"""Changes to many rows at once: replacing a list on import, and the ticked-rows actions on the Teams and Faculty lists.
+Anything with allocations, marks or attendance is kept and listed, never deleted by these."""
 
 from dataclasses import dataclass, field
 
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import ProtectedError
 
 from access.models import EventJob
 from access.services import change_job, remove_job
 from people.finder import find
 from registrations.models import Registration
-from registrations.services import RegistrationError, cancel
+from registrations.services import cancel
+from teams.services import drop_if_empty, is_used
 
-from .models import (
-    Assignment, Attendance, AttendanceRequest, PersonDetails, Room, RoundOutcome, SessionMark, Team, TeamMember,
-    clean_team_name,
-)
-from .services import TeamError, _team_is_used, find_team, size_limits
+from .models import Assignment, Attendance, AttendanceRequest, PersonDetails, Room, RoundOutcome, SessionMark, Team
 
 REPLACE_KINDS = ("students", "teams", "faculty")
 
@@ -72,7 +69,7 @@ def replace_plan(event, kind, keys) -> ReplacePlan:
             if reg.person_id in in_sheet:
                 continue
             team = reg.team_membership.team if hasattr(reg, "team_membership") else None
-            if team is not None and _team_is_used(team):
+            if team is not None and is_used(team):
                 plan.keep.append((reg, f"their team {team.name} has allocations, marks or attendance"))
             elif reg.session_marks.exists() or reg.attendance_requests.exists():
                 plan.keep.append((reg, "they have attendance"))
@@ -90,7 +87,7 @@ def replace_plan(event, kind, keys) -> ReplacePlan:
                 plan.remove.append(role)
     else:
         for team in Team.objects.filter(event=event).order_by("name"):
-            if _team_is_used(team):
+            if is_used(team):
                 plan.keep.append((team, "it has allocations, marks, attendance or a round decision"))
             else:
                 plan.remove.append(team)
@@ -101,83 +98,16 @@ def apply_replace(event, kind, keys, by=None) -> ReplacePlan:
     """Do it (inside the import's transaction). Returns what was removed and what was kept."""
     plan = replace_plan(event, kind, keys)
     if kind == "students":
-        touched = set()
-        for reg in plan.remove:
-            membership = TeamMember.objects.filter(registration=reg).select_related("team").first()
-            if membership:
-                touched.add(membership.team)
-                membership.delete()
-            cancel(reg, by=by)
-        for team in touched:
-            if not team.members.exists() and not _team_is_used(team):
-                team.delete()  # emptied by the replace, never judged: it isn't in the new list
+        teams = {cancel(registration, by=by) for registration in plan.remove}
+        for team in filter(None, teams):
+            drop_if_empty(team)  # nobody of it is in the new list
     elif kind == "faculty":
         for role in plan.remove:
             remove_job(role)
     else:
         for team in plan.remove:
-            team.members.all().delete()
-            team.delete()
+            team.delete()  # its members stay on the list, without a team
     return plan
-
-
-# --- Ticked rows: students -------------------------------------------------------------------------
-
-
-@transaction.atomic
-def remove_students(event, registrations, by) -> tuple[int, list[str]]:
-    removed, notes = 0, []
-    for reg in registrations:
-        TeamMember.objects.filter(registration=reg).delete()
-        try:
-            cancel(reg, by=by)
-        except RegistrationError as exc:
-            notes.append(f"{reg.person.display_name}: {exc}")
-        else:
-            removed += 1
-    return removed, notes
-
-
-@transaction.atomic
-def put_in_team(event, registrations, team=None, new_name="") -> tuple[Team, list[str]]:
-    """Put these students in one team (moving them out of any other), within the team size limit. A new team, or a
-    team with no leader, gets the first of them as its leader."""
-    registrations = list(registrations)
-    if not registrations:
-        raise TeamError("Tick at least one student.")
-    if team is not None and clean_team_name(new_name):
-        raise TeamError("Choose an existing team or type a new name, not both.")
-    _, high = size_limits(event)
-    notes = []
-    if team is None:
-        name = clean_team_name(new_name)
-        if not name:
-            raise TeamError("Choose a team, or type a name for a new one.")
-        if find_team(event, name):
-            raise TeamError(f"Another team already has the name \"{name}\". Choose it from the list instead.")
-        try:
-            with transaction.atomic():
-                team = Team.objects.create(event=event, name=name)
-        except IntegrityError:
-            raise TeamError(f"Another team already has the name \"{name}\".") from None
-    elif team.event_id != event.pk:
-        raise TeamError("That team belongs to another event.")
-    staying = team.members.exclude(registration__in=registrations).count()
-    if staying + len(registrations) > high:
-        raise TeamError(f"{team.name} would have {staying + len(registrations)} members; teams here have at most {high}.")
-    leader = not team.members.filter(is_leader=True).exclude(registration__in=registrations).exists()
-    for reg in registrations:
-        membership = TeamMember.objects.filter(registration=reg).select_related("team").first()
-        if membership and membership.team_id == team.pk:
-            continue
-        if membership:
-            old = membership.team
-            if _team_is_used(old):
-                notes.append(f"{reg.person.display_name} left {old.name}, which already has allocations or marks.")
-            membership.delete()
-        TeamMember.objects.create(team=team, registration=reg, is_leader=leader)
-        leader = False
-    return team, notes
 
 
 # --- Ticked rows: teams ----------------------------------------------------------------------------
@@ -190,7 +120,6 @@ def delete_teams(teams) -> tuple[int, list[str]]:
         if team.assignments.exists():
             kept.append(f"{team.name} has faculty allocated, so it was kept. Remove its allocations first.")
             continue
-        team.members.all().delete()
         team.delete()
         deleted += 1
     return deleted, kept

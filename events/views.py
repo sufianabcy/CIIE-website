@@ -13,7 +13,7 @@ from access.rules import Rights, is_admin, may_start_events
 from access.selectors import event_for, events_where
 from checkin.models import CheckIn
 from registrations.models import Registration
-from registrations.selectors import coming_up
+from registrations.selectors import coming_up, signup_state, why_they_stay
 from results.selectors import prizes
 
 from .models import Event
@@ -63,23 +63,21 @@ def event_detail(request, slug):
     can = Rights(request.user, event)
     if (event.is_draft or event.is_practice) and not can.can(RUN_EVENT):
         raise Http404
-    open_now, closed_reason = event.registration_state()
-    winners = prizes(event, only_shown=True)
-    if open_now and winners:
-        open_now, closed_reason = False, "The winners are here already, so sign-up is over."
+    open_now, closed_reason = signup_state(event)
     registration = None
     if request.user.is_authenticated:
-        registration = Registration.objects.filter(event=event, person=request.user).first()
+        registration = Registration.objects.filter(event=event, person=request.user, status=Registration.Status.CONFIRMED).first()
     return render(
         request,
         "events/detail.html",
         {
             "event": event,
             "registration": registration,
+            "can_cancel": registration is not None and not why_they_stay(registration),
             "open_now": open_now,
             "closed_reason": closed_reason,
             "can": can,
-            "prizes": winners,
+            "prizes": prizes(event, only_shown=True),
         },
     )
 

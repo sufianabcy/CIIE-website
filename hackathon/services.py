@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Q
+from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.text import get_text_list
 from openpyxl import load_workbook
@@ -26,8 +26,10 @@ from access.services import give_job
 from people.finder import Found, clean_id, find, find_or_create, find_typed
 from people.models import normalise_email
 from people.services import issue_temp_password, make_faculty
+from registrations.answers import read_answer
 from registrations.models import Registration
-from registrations.services import RegistrationError, register
+from registrations.services import RegistrationError, add_person
+from teams.services import TeamError, drop_if_empty, find_team, join, leave, membership_of, named_after, new_team
 
 from .models import (
     STAR_SCALE, Assignment, Room, Round, Score, Team, TeamMember, clean_team_name, clean_team_number, member_conflict, room_conflict,
@@ -152,17 +154,18 @@ class ImportReport:
 # --- People -------------------------------------------------------------------
 
 
-def person_from_row(data, id_first=False) -> Found:
-    """The person in an import row, found or added. Blanks are filled in; nothing they already have is overwritten.
+def who_in_row(data) -> dict:
+    """What a row of a sheet says about someone, as find_or_create() takes it."""
+    return {
+        **{key: data.get(key) for key in ("name", "student_id", "employee_id", "email", "phone")},
+        "branch": data.get("branch") or "", "year_of_study": data.get("year") or "", "institution": data.get("institution") or "",
+        "designation": " ".join((data.get("designation") or "").split()),
+    }
 
-    id_first: the KL ID is the key (student imports).
-    """
-    return find_or_create(
-        name=data.get("name"), student_id=data.get("student_id"), employee_id=data.get("employee_id"),
-        email=data.get("email"), phone=data.get("phone"), id_first=id_first, branch=data.get("branch") or "",
-        year_of_study=data.get("year") or "", institution=data.get("institution") or "",
-        designation=" ".join((data.get("designation") or "").split()),
-    )
+
+def person_from_row(data) -> Found:
+    """The person in a row, found or added. Blanks are filled in; nothing they already have is overwritten."""
+    return find_or_create(**who_in_row(data))
 
 
 def save_custom_values(event, person, data, applies_to):
@@ -304,31 +307,6 @@ def set_team_room(team, room) -> list[str]:
     team.room = room
     team.save(update_fields=["room"])
     return warnings
-
-
-def find_team(event, name) -> Team | None:
-    """The team with this name at this event, ignoring case and extra spaces (as the database compares them)."""
-    name = clean_team_name(name)
-    return Team.objects.filter(event=event, name__iexact=name).first() if name else None
-
-
-def named_after(team, person) -> bool:
-    """True when the team's name is just this person's name (or email or KL ID): a made-up team of one."""
-    key = clean_team_name(team.name).lower()
-    return bool(key) and key in {clean_team_name(v).lower() for v in (person.full_name, person.email, person.student_id) if v}
-
-
-def _team_is_used(team) -> bool:
-    """Allocations, marks, attendance or a round decision: such a team is never deleted or merged automatically."""
-    return team.assignments.exists() or team.attendance.exists() or team.outcomes.exists()
-
-
-def _drop_empty_team_named_after(team, person) -> bool:
-    """Delete a team that was made for this person alone (named after them) once it is empty and unused."""
-    if not named_after(team, person) or team.members.exists() or _team_is_used(team):
-        return False
-    team.delete()
-    return True
 
 
 # How the students import forms teams (chosen on the column step).
@@ -476,135 +454,145 @@ def _team_for_group(event, group, mode, cache, report_warnings) -> tuple[Team | 
     return result
 
 
+def student_columns_missing(event, used) -> str:
+    """What a sheet of the people who take part still needs, or "" when it has it."""
+    if event.needs_kl_ids and not {"name", "student_id"} <= used:
+        return "The first row needs a Name and a KL ID column: each student is matched by their KL ID."
+    if "name" not in used or not {"student_id", "email"} & used:
+        return "The first row needs a Name column and a KL ID or Email column: people are matched by their KL ID, or by their email."
+    return ""
+
+
+def _student_row_problem(event, data, line, seen) -> str:
+    """Why a row of that sheet can't be used, or "". seen: the row of everyone so far, by their KL ID or their email."""
+    student_id, email = clean_id(data.get("student_id")), normalise_email(data.get("email")) or ""
+    if event.needs_kl_ids and not student_id:
+        return "no KL ID."
+    if not (student_id or email):
+        return "no KL ID and no email."
+    if not " ".join((data.get("name") or "").split()):
+        return "no name."
+    key = (student_id or email).lower()
+    if key in seen:
+        return f"{f'KL ID {student_id}' if student_id else email} is also in row {seen[key]}."
+    seen[key] = line
+    return ""
+
+
+def _answers_in_row(questions, data) -> tuple[dict, list[str]]:
+    """The answers to the questions at sign-up that a row holds, and what is wrong with the cells that hold none."""
+    answers, unread = {}, []
+    for question in questions:
+        cell = data.get(f"q:{question.key}")
+        answer, problem = read_answer(question, cell)
+        if answer:
+            answers[question.key] = answer
+        elif problem:
+            unread.append(f"\"{cell}\" was left out as the answer to \"{question.label}\": {problem}.")
+    return answers, unread
+
+
+def _go_to_team(registration, team, mode, line, report, extra) -> None:
+    """Put someone in the team that their row gives them, or in none, and say which team they left for it."""
+    person, member = registration.person, membership_of(registration)
+    if team is None:
+        left = leave(registration)
+        if left:
+            report.warnings.append(f"Row {line}: {person.display_name} has no {'team name' if mode == 'name' else 'team number'}, "
+                                   f"so they were taken out of {left.name} and are listed under Not in a team.")
+    else:
+        # By number, the first row of a team is its leader. By name, the sheet of a hackathon doesn't say who leads.
+        may_lead = mode != "name" or not team.event.is_hackathon or bool(member and member.is_leader)
+        left = join(registration, team, may_lead=may_lead, extra=extra)
+        if left:
+            report.warnings.append(f"Row {line}: {person.display_name} moved from {left.name} to {team.name}.")
+    if left and named_after(left, person) and drop_if_empty(left):
+        report.warnings.append(f"Row {line}: removed the empty team \"{left.name}\" that was made for {person.display_name} alone.")
+
+
+def _fill_in_team(team, values, data, line, report, by) -> None:
+    """What a row says about its team: the project, the category, the mentor and the room."""
+    event = team.event
+    changed = [name for name, _ in TEAM_VALUE_FIELDS if values.get(name) and getattr(team, name) != values[name]]
+    for name in changed:
+        setattr(team, name, values[name])
+    if data.get("mentor"):
+        mentor = _find_faculty(event.jobs.faculty(), data["mentor"])
+        if mentor and team.mentor_id != mentor.person_id:
+            set_mentor(team, mentor.person, by=by)
+            if team.assignments.filter(faculty__person=mentor.person).exists():
+                report.warnings.append(f"Row {line}: {mentor} now mentors {team.name} but is also allocated to judge it. Remove that allocation.")
+        elif not mentor and team.mentor_name != data["mentor"] and not team.mentor_id:
+            set_mentor(team, None, data["mentor"])
+    if changed:
+        team.save(update_fields=changed)
+    if data.get("room"):
+        room = get_room(event, data["room"])
+        if team.room_id != room.pk:
+            report.warnings += [f"Row {line}: {warning}" for warning in set_team_room(team, room)]
+
+
 @transaction.atomic
 def import_students(event, upload, by=None, columns=None, only_rows=None, team_mode="") -> ImportReport:
-    """Students, their teams, rooms and mentors. The KL ID is the key: an ID already here updates that student.
+    """Everyone who takes part, one row per person, with their teams, rooms and mentors.
 
-    Only Name and KL ID are required. Teams are formed by team name, or by team number (see plan_teams and
-    TEAM_MODES). When the sheet has the column that forms teams, a blank value means "not in a team": a student
-    in a team is taken out of it, and no team is ever made up for them. Without that column, teams are left as
+    A row needs a name and what tells people apart: the KL ID, or, where people from other colleges take part, an email
+    (Event.needs_kl_ids). Whoever is on the list already is updated. Teams are formed by team name, or by team number (see
+    plan_teams and TEAM_MODES). When the sheet has the column that forms teams, a blank value means "not in a team":
+    someone in a team is taken out of it, and no team is ever made up for them. Without that column, everyone stays where
     they are. columns and only_rows come from the import's matching screen (see import_faculty).
     """
     report = ImportReport()
     headers, rows = read_rows(upload)
     questions = list(event.questions.all())
-    also = {}
-    for q in questions:
-        also[q.key] = f"q:{q.key}"
-        also[q.label] = f"q:{q.key}"
-    columns = columns if columns is not None else match_columns(headers, STUDENT_COLUMNS, also)
+    if columns is None:
+        columns = match_columns(headers, STUDENT_COLUMNS, {name: f"q:{q.key}" for q in questions for name in (q.key, q.label)})
     used = set(columns.values())
-    if not {"name", "student_id"} <= used:
-        report.problems.append("The first row needs a Name and a KL ID column: each student is matched by their KL ID.")
+    if missing := student_columns_missing(event, used):
+        report.problems.append(missing)
         return report
     mode = team_mode_for(used, team_mode)
-    team_column = team_column_for(mode) in used
+    forms_teams = team_column_for(mode) in used
     plan = plan_teams([(line, _row_data(headers, row, columns)[0]) for line, row in enumerate(rows, start=2)], mode)
     report.warnings += plan.warnings
-    teams_cache = {}
-    seen = {}
+    teams_cache, seen = {}, {}
     for line, row in enumerate(rows, start=2):
         if only_rows is not None and line not in only_rows:
             continue
         data, extra = _row_data(headers, row, columns)
-        data["student_id"] = clean_id(data.get("student_id"))
-        if not data["student_id"]:
-            report.problems.append(f"Row {line}: no KL ID.")
+        if problem := _student_row_problem(event, data, line, seen):
+            report.problems.append(f"Row {line}: {problem}")
             continue
-        if not " ".join((data.get("name") or "").split()):
-            report.problems.append(f"Row {line}: no name.")
-            continue
-        key = data["student_id"].lower()
-        if key in seen:
-            report.problems.append(f"Row {line}: KL ID {data['student_id']} is also in row {seen[key]}.")
-            continue
-        seen[key] = line
-        if team_column and line in plan.errors:
+        if forms_teams and line in plan.errors:
             report.problems += plan.errors[line]
             continue
-        group = plan.groups.get(plan.row_key.get(line)) if team_column else None
-        answers = {name[2:]: value for name, value in data.items() if name.startswith("q:") and value}
+        group = plan.groups.get(plan.row_key.get(line)) if forms_teams else None
+        answers, unread = _answers_in_row(questions, data)
+        report.warnings += [f"Row {line}: {problem}" for problem in unread]
         with transaction.atomic():
-            planned_team = None
-            if group is not None:
-                planned_team, problem = _team_for_group(event, group, mode, teams_cache, report.warnings)
-                if problem:
-                    report.problems.append(f"Row {line}: {problem}")
-                    continue
-            found = person_from_row(data, id_first=True)
-            if found.problem:
-                report.problems.append(f"Row {line}: {found.problem}.")
+            team, problem = _team_for_group(event, group, mode, teams_cache, report.warnings) if group else (None, "")
+            if problem:
+                report.problems.append(f"Row {line}: {problem}")
                 continue
-            person = found.person
-            save_custom_values(event, person, data, "student")
-            registration = Registration.objects.filter(event=event, person=person).first()
-            if registration and registration.is_confirmed:
-                if answers:
-                    registration.answers = {**registration.answers, **answers}
-                    registration.save(update_fields=["answers"])
-                report.updated += 1
-            else:
-                try:
-                    registration, _ = register(
-                        event=event, person=person, answers=answers, source=Registration.Source.IMPORT, created_by=by
-                    )
-                except RegistrationError as exc:
-                    report.problems.append(f"Row {line}: {exc}")
-                    continue
+            try:
+                added = add_person(event, {**who_in_row(data), "id_first": True}, source=Registration.Source.IMPORT, by=by, answers=answers)
+            except RegistrationError as exc:
+                report.problems.append(f"Row {line}: {exc}")
+                continue
+            registration = added.registration
+            save_custom_values(event, registration.person, data, "student")
+            if added.new_here:
                 report.created += 1
                 report.added.append(registration.pk)
-            membership = TeamMember.objects.filter(registration=registration).select_related("team").first()
-            if planned_team is not None:
-                team = planned_team
-            elif team_column:
-                if membership:
-                    old_team = membership.team
-                    membership.delete()
-                    what = "team name" if mode == "name" else "team number"
-                    report.warnings.append(f"Row {line}: {person.display_name} has no {what}, so they were taken out of "
-                                           f"{old_team.name} and are listed under Not in a team.")
-                    if _drop_empty_team_named_after(old_team, person):
-                        report.warnings.append(f"Row {line}: removed the empty team \"{old_team.name}\" that was made for {person.display_name} alone.")
-                continue
-            elif membership:
-                team = membership.team
             else:
-                continue  # no team column and not in a team: stays under Not in a team
-            if membership and membership.team_id != team.pk:
-                old_team = membership.team
-                report.warnings.append(f"Row {line}: {person.display_name} moved from {old_team.name} to {team.name}.")
-                membership.team = team
-                membership.save(update_fields=["team"])
-                if _drop_empty_team_named_after(old_team, person):
-                    report.warnings.append(f"Row {line}: removed the empty team \"{old_team.name}\" that was made for {person.display_name} alone.")
-            elif not membership:
-                # By number, a team's first row is its leader (the leader can rename a "Team <number>" team).
-                leader = mode != "name" and not team.members.filter(is_leader=True).exists()
-                membership = TeamMember.objects.create(team=team, registration=registration, extra=extra, is_leader=leader)
-            if extra and membership.extra != {**membership.extra, **extra}:
-                membership.extra = {**membership.extra, **extra}
-                membership.save(update_fields=["extra"])
-            changed = []
-            values = group.values if group is not None else {n: data.get(n) for n, _ in TEAM_VALUE_FIELDS}
-            for name, _ in TEAM_VALUE_FIELDS:
-                if values.get(name) and getattr(team, name) != values[name]:
-                    setattr(team, name, values[name])
-                    changed.append(name)
-            if data.get("mentor"):
-                mentor = _find_faculty(event.jobs.faculty(), data["mentor"])
-                if mentor and team.mentor_id != mentor.person_id:
-                    set_mentor(team, mentor.person, by=by)
-                    if team.assignments.filter(faculty__person=mentor.person).exists():
-                        report.warnings.append(f"Row {line}: {mentor} now mentors {team.name} but is also allocated to judge it. Remove that allocation.")
-                elif not mentor and team.mentor_name != data["mentor"] and not team.mentor_id:
-                    set_mentor(team, None, data["mentor"])
-            if changed:
-                team.save(update_fields=changed)
-            if data.get("room"):
-                room = get_room(event, data["room"])
-                if team.room_id != room.pk:
-                    for w in set_team_room(team, room):
-                        report.warnings.append(f"Row {line}: {w}")
+                report.updated += 1
+            if not forms_teams:
+                member = membership_of(registration)
+                team = member.team if member else None
+            _go_to_team(registration, team, mode, line, report, extra)
+            if team:
+                values = group.values if group else {name: data.get(name) for name, _ in TEAM_VALUE_FIELDS}
+                _fill_in_team(team, values, data, line, report, by)
     return report
 
 
@@ -1166,42 +1154,41 @@ def import_teams(event, upload, by=None, columns=None, only_rows=None) -> Import
             report.problems.append(problem)
             continue
         try:
-            with transaction.atomic():
-                team = Team.objects.create(event=event, name=name, project_title=data.get("project_title") or "",
-                                           project_description=data.get("project_description") or "", extra=extra)
-        except IntegrityError:
-            report.problems.append(f"Row {line}: there is already a team called \"{name}\" in this event.")
-            continue
-        with transaction.atomic():
-            if data.get("room"):
-                team.room = get_room(event, data["room"])
-                team.save()
-            if data.get("mentor"):
-                mentor = _find_faculty(event.jobs.faculty(), data["mentor"])
-                set_mentor(team, mentor.person if mentor else None, data["mentor"], by=by)
-            failed = None
-            for n, member in slots:
-                found = person_from_row(member)
-                if found.problem:
-                    failed = f"Row {line}, member {n}: {found.problem}."
-                    break
-                person = found.person
-                registration = Registration.objects.filter(event=event, person=person).first()
-                if not (registration and registration.is_confirmed):
-                    try:
-                        registration, _ = register(event=event, person=person, source=Registration.Source.IMPORT, created_by=by)
-                    except RegistrationError as exc:
-                        failed = f"Row {line}, member {n}: {exc}"
-                        break
-                    report.added.append(registration.pk)
-                TeamMember.objects.create(team=team, registration=registration, is_leader=(n == slots[0][0]))
-            if failed:
-                transaction.set_rollback(True)
-                report.problems.append(failed)
-                report.added = [pk for pk in report.added if Registration.objects.filter(pk=pk).exists()]
-                continue
-        report.created += 1
+            report.added += _team_with_members(event, name, slots, data, extra, by)
+        except _TeamRowRefused as exc:
+            report.problems.append(f"Row {line}{exc}")
+        else:
+            report.created += 1
     return report
+
+
+class _TeamRowRefused(Exception):
+    """Why a team of the sheet was not made, to follow the number of its row."""
+
+
+@transaction.atomic
+def _team_with_members(event, name, slots, data, extra, by) -> list[int]:
+    """Make the team of one row, with its members. Returns the places of those who had none at this event before."""
+    try:
+        team = new_team(event, name)
+    except TeamError as exc:
+        raise _TeamRowRefused(f": {exc}") from None
+    team.project_title, team.project_description, team.extra = data.get("project_title") or "", data.get("project_description") or "", extra
+    team.room = get_room(event, data["room"]) if data.get("room") else None
+    team.save()
+    if data.get("mentor"):
+        mentor = _find_faculty(event.jobs.faculty(), data["mentor"])
+        set_mentor(team, mentor.person if mentor else None, data["mentor"], by=by)
+    new_here = []
+    for n, member in slots:
+        try:
+            added = add_person(event, who_in_row(member), source=Registration.Source.IMPORT, by=by)
+            join(added.registration, team)
+        except (RegistrationError, TeamError) as exc:
+            raise _TeamRowRefused(f", member {n}: {exc}") from None
+        if added.new_here:
+            new_here.append(added.registration.pk)
+    return new_here
 
 
 def team_row_problem(event, line, name, slots, seen_teams, seen_people) -> str:
@@ -1232,259 +1219,6 @@ def team_row_problem(event, line, name, slots, seen_teams, seen_people) -> str:
             if taken:
                 return f"Row {line}, member {n}: {match.person.display_name} is already in team {taken.team.name}."
     return ""
-
-
-@transaction.atomic
-def register_team(event, leader, team_name, members):
-    """The leader registers, the teammates are found (or added as students) and registered, and the team is made.
-
-    What the leader types about a teammate who is already here never changes that teammate's details."""
-    lead_reg, created = register(event=event, person=leader)
-    regs = [(lead_reg, created, True)]
-    for m in members:
-        found = find_or_create(name=m["name"], email=m["email"], student_id=m["student_id"], fill=False)
-        if found.problem:
-            raise RegistrationError(f"{m['email'] or m['student_id']}: {found.public_problem}")
-        person = found.person
-        registration = Registration.objects.filter(event=event, person=person).first()
-        new = not (registration and registration.is_confirmed)
-        if new:
-            registration, _ = register(event=event, person=person, created_by=leader)
-        regs.append((registration, new, False))
-    team_name = clean_team_name(team_name)
-    if not team_name:
-        raise RegistrationError("Give your team a name.")
-    if find_team(event, team_name):
-        raise RegistrationError(f"Another team already has the name \"{team_name}\". Choose another name.")
-    try:
-        with transaction.atomic():
-            team = Team.objects.create(event=event, name=team_name)
-    except IntegrityError:
-        raise RegistrationError(f"Another team already has the name \"{team_name}\". Choose another name.") from None
-    for registration, _, is_leader in regs:
-        TeamMember.objects.create(team=team, registration=registration, is_leader=is_leader)
-    from registrations.notify import notify_added
-
-    transaction.on_commit(lambda: [notify_added(r) for r, new, lead in regs if new and not lead])
-    return team, lead_reg
-
-
-# --- Teams: "Not in a team", teams students form themselves, and tidying made-up teams --------------
-
-
-class TeamError(Exception):
-    """A team change that can't be made, with the reason to show."""
-
-
-def size_limits(event) -> tuple[int, int]:
-    return event.team_size_min or 1, event.team_size_max or 6
-
-
-def not_in_a_team(event):
-    """Confirmed registrations at this event whose student is in no team."""
-    return (Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED, team_membership__isnull=True)
-            .select_related("person").order_by("person__full_name"))
-
-
-def teams_locked_reason(event) -> str:
-    """Why students can't form or change their own teams right now, or "" when they can."""
-    if not event.students_form_teams:
-        return "The organisers have locked teams."
-    if Assignment.objects.filter(round__event=event).exists():
-        if not event.is_hackathon:
-            return "Teams can't change any more, because the judges know which ones they mark."
-        return "Teams are locked: faculty have been allocated to judge them."
-    return ""
-
-
-def _new_team(event, name) -> Team:
-    name = clean_team_name(name)
-    if not name:
-        raise TeamError("Give the team a name.")
-    if find_team(event, name):
-        raise TeamError(f"Another team already has the name \"{name}\". Choose another name.")
-    try:
-        with transaction.atomic():
-            return Team.objects.create(event=event, name=name)
-    except IntegrityError:
-        raise TeamError(f"Another team already has the name \"{name}\". Choose another name.") from None
-
-
-@transaction.atomic
-def add_to_team(event, registrations, team=None, new_name="") -> Team:
-    """Put students who are not in a team into an existing team or a new one, within the team size limits.
-
-    A new team's first student is its leader (change it on the team's page)."""
-    low, high = size_limits(event)
-    registrations = list(registrations)
-    if not registrations:
-        raise TeamError("Tick at least one student.")
-    taken = [r for r in registrations if TeamMember.objects.filter(registration=r).exists()]
-    if taken:
-        raise TeamError(f"{taken[0].person.display_name} is already in a team.")
-    if any(r.event_id != event.pk or not r.is_confirmed for r in registrations):
-        raise TeamError("Only students registered for this event can be put in its teams.")
-    if team is not None and clean_team_name(new_name):
-        raise TeamError("Choose an existing team or type a new name, not both.")
-    if team is None:
-        if not clean_team_name(new_name):
-            raise TeamError("Choose a team, or type a name for a new one.")
-        if not low <= len(registrations) <= high:
-            raise TeamError(f"A new team needs {low} to {high} members; you chose {len(registrations)}.")
-        team = _new_team(event, new_name)
-        leader = True
-    else:
-        if team.event_id != event.pk:
-            raise TeamError("That team belongs to another event.")
-        size = team.members.count()
-        if size + len(registrations) > high:
-            raise TeamError(f"{team.name} has {size} member{'s' if size != 1 else ''}; teams here have at most {high}, "
-                            f"so {len(registrations)} more won't fit.")
-        leader = not team.members.filter(is_leader=True).exists()
-    for registration in registrations:
-        TeamMember.objects.create(team=team, registration=registration, is_leader=leader)
-        leader = False
-    return team
-
-
-def _registrations_by_ids(event, ids):
-    """[(KL ID as typed, registration or None)] for teammates named by KL ID at this event."""
-    confirmed = Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED).select_related("person")
-    out = []
-    for sid in filter(None, map(clean_id, ids)):
-        person = find(student_id=sid).person
-        out.append((sid, confirmed.filter(person=person).first() if person else None))
-    return out
-
-
-def _teammates(event, leader_reg, ids, exclude=()):
-    regs, seen = [], {(leader_reg.person.student_id or "").lower()} - {""}
-    for sid, reg in _registrations_by_ids(event, ids):
-        if sid.lower() in seen:
-            raise TeamError(f"KL ID {sid} is listed twice (or is you).")
-        seen.add(sid.lower())
-        if reg is None:
-            raise TeamError(f"No student with KL ID {sid} is registered for this event. They need to register first.")
-        if reg.pk == leader_reg.pk or reg.pk in exclude:
-            raise TeamError(f"KL ID {sid} is you.")
-        if TeamMember.objects.filter(registration=reg).exists():
-            raise TeamError(f"{reg.person.display_name} ({sid}) is already in a team.")
-        regs.append(reg)
-    return regs
-
-
-@transaction.atomic
-def create_student_team(event, leader_reg, name, teammate_ids) -> Team:
-    """A student not in a team creates one, with teammates by KL ID. They are its leader."""
-    reason = teams_locked_reason(event)
-    if reason:
-        raise TeamError(reason)
-    if TeamMember.objects.filter(registration=leader_reg).exists():
-        raise TeamError("You're already in a team.")
-    mates = _teammates(event, leader_reg, teammate_ids)
-    low, high = size_limits(event)
-    size = len(mates) + 1
-    if not low <= size <= high:
-        raise TeamError(f"Teams here have {low} to {high} members, including you. This team would have {size}.")
-    team = _new_team(event, name)
-    TeamMember.objects.create(team=team, registration=leader_reg, is_leader=True)
-    for reg in mates:
-        TeamMember.objects.create(team=team, registration=reg)
-    return team
-
-
-def _leader_team(event, leader_reg) -> Team:
-    reason = teams_locked_reason(event)
-    if reason:
-        raise TeamError(reason)
-    membership = TeamMember.objects.filter(registration=leader_reg, is_leader=True).select_related("team").first()
-    if membership is None:
-        raise TeamError("Only your team's leader can change its members.")
-    return membership.team
-
-
-@transaction.atomic
-def leader_add_teammate(event, leader_reg, teammate_id) -> Registration:
-    team = _leader_team(event, leader_reg)
-    _, high = size_limits(event)
-    if team.members.count() >= high:
-        raise TeamError(f"Your team already has {high} members, the most allowed here.")
-    reg = _teammates(event, leader_reg, [teammate_id])
-    if not reg:
-        raise TeamError("Type your teammate's KL ID.")
-    TeamMember.objects.create(team=team, registration=reg[0])
-    return reg[0]
-
-
-@transaction.atomic
-def leader_rename_team(event, leader_reg, name) -> Team:
-    """The leader of a "Team <number>" team gives it a name, until teams lock. Never a member's own name or KL ID."""
-    team = _leader_team(event, leader_reg)
-    if not team.has_number_name:
-        raise TeamError("Your team already has a name. Ask the organisers to change it.")
-    name = clean_team_name(name)
-    if not name:
-        raise TeamError("Type a name for your team.")
-    for member in team.members.select_related("registration__person"):
-        if name.lower() in {clean_team_name(v).lower() for v in (member.registration.person.full_name, member.registration.person.student_id) if v}:
-            raise TeamError("Use a team name, not a person's name or KL ID.")
-    clash = find_team(event, name)
-    if clash and clash.pk != team.pk:
-        raise TeamError(f"Another team already has the name \"{name}\". Choose another name.")
-    team.name = name
-    try:
-        with transaction.atomic():
-            team.save(update_fields=["name"])
-    except IntegrityError:
-        raise TeamError(f"Another team already has the name \"{name}\". Choose another name.") from None
-    return team
-
-
-@transaction.atomic
-def leader_remove_teammate(event, leader_reg, member_pk) -> Registration:
-    team = _leader_team(event, leader_reg)
-    member = team.members.filter(pk=member_pk).select_related("registration__person").first()
-    if member is None:
-        raise TeamError("That student isn't in your team.")
-    if member.registration_id == leader_reg.pk:
-        raise TeamError("You're the leader, so you can't remove yourself. Ask the organisers to change the leader.")
-    low, _ = size_limits(event)
-    if team.members.count() - 1 < low:
-        raise TeamError(f"Teams here need at least {low} members. Add someone before removing a teammate.")
-    member.delete()
-    return member.registration
-
-
-def one_person_teams_named_after_member(event):
-    """([teams to move], [(team, why it is kept)]): one-person teams whose name is their member's name.
-
-    Such teams were made up by older imports. Moving them puts the student under "Not in a team" and deletes the
-    team; a team with allocations, marks, attendance or a round decision is kept and listed instead."""
-    move, kept = [], []
-    teams = Team.objects.filter(event=event).annotate(size=Count("members")).filter(size=1)
-    for team in teams.prefetch_related("members__registration__person"):
-        person = team.members.all()[0].registration.person
-        if not named_after(team, person):
-            continue
-        reasons = [label for label, used in (("allocations", team.assignments.exists()),
-                                             ("marks", Score.objects.filter(assignment__team=team).exists()),
-                                             ("attendance", team.attendance.exists()),
-                                             ("a round decision", team.outcomes.exists())) if used]
-        if reasons:
-            kept.append((team, "has " + ", ".join(reasons)))
-        else:
-            move.append(team)
-    return move, kept
-
-
-@transaction.atomic
-def move_one_person_teams(event) -> tuple[int, list]:
-    """Do it: (how many students now under "Not in a team", [(team, why kept)])."""
-    move, kept = one_person_teams_named_after_member(event)
-    for team in move:
-        team.members.all().delete()
-        team.delete()
-    return len(move), kept
 
 
 # --- Volunteers' rooms, and who does what from Excel -----------------------------------------------------

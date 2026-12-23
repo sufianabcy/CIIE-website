@@ -780,7 +780,7 @@ def test_hackathon_registration_goes_to_my_hackathon_not_a_pass(client, hack, ma
 
     student = make_person(email="reg@example.com")
     client.force_login(student)
-    response = client.post(reverse("register", args=[hack.slug]), {"q_track": "Open"})
+    response = client.post(reverse("register", args=[hack.slug]), {"q_track": "Open", "team-lead": "no"})
     assert response["Location"] == reverse("my_hackathon", args=[hack.slug])
     reg = Registration.objects.get(event=hack, person=student)
     # The pass page and its QR send them to My hackathon instead.

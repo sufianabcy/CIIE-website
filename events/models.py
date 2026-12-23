@@ -268,6 +268,11 @@ class Event(models.Model):
     def has_answers(self) -> bool:
         return self.registrations.exists()
 
+    @property
+    def needs_kl_ids(self) -> bool:
+        """Everyone who takes part has a KL ID, and it tells them apart in sheets and teams. Elsewhere an email will do."""
+        return self.kl_only or self.is_hackathon
+
     def questions_asked(self):
         """The questions that someone who signs up has to answer."""
         return self.questions.filter(is_hidden=False) if self.has("questions") else self.questions.none()

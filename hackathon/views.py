@@ -19,16 +19,19 @@ from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, events_where
 from access.services import give_job
 from events.models import Event
-from people.finder import find
+from people.finder import clean_id, find
 from people.navigation import next_page
 from registrations.models import Registration
+from teams import services as team_tools
+from teams.selectors import own_place
+from teams.signup import bring_teammate, create_team
 
 from . import imports, judging_views, rubric, services
 from .day_views import RandomForm
 from .exports import TEMPLATES, credentials_file, template_file
 from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
-from .models import Assignment, Room, Round, RoundOutcome, Team, TeamMember
-from .selectors import rounds_to_judge, teams_to_mentor
+from .models import Assignment, Room, Round, Team, TeamMember
+from .selectors import rounds_for_students, rounds_to_judge, teams_to_mentor
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -49,7 +52,7 @@ def dashboard(request, slug):
     if not event.is_hackathon:
         return redirect("event_home", slug)
     rounds = list(Round.objects.filter(event=event).prefetch_related("criteria"))
-    rooms = list(Room.objects.filter(event=event).annotate(team_count=Count("teams")))
+    rooms = list(Room.objects.filter(event=event).annotate(team_count=Count("teams")).order_by("block", "floor", "name"))
     allocations = (
         Assignment.objects.filter(round__event=event)
         .select_related("faculty__person", "team__room", "round")
@@ -84,7 +87,7 @@ def dashboard(request, slug):
             "teams": teams,
             "faculty": event.jobs.judges().select_related("person").annotate(
                 total=Count("assignments"), done=Count("assignments", filter=Q(assignments__submitted_at__isnull=False))
-            ),
+            ).order_by("person__full_name"),
             "organisers": event.jobs.organisers().select_related("person"),
             "students": confirmed.count(),
             "without_team": confirmed.filter(team_membership__isnull=True).count(),
@@ -271,12 +274,13 @@ def import_step(request, slug, pk):
     no_team = imports.no_team_rows(c_headers, c_rows, c_mapping, numbers, mode) if item.kind == "students" else []
     teams_preview = imports.team_preview(event, c_headers, c_rows, c_mapping, numbers, mode) if item.kind == "students" else {}
     leaving = 0  # of those, how many are in a team now (they'll be taken out of it)
-    ids = [sid.lower() for _, _, sid in no_team if sid]
-    if ids:
+    keys = [key.lower() for _, _, key in no_team if key]  # their KL ID, else their email
+    if keys:
         from django.db.models.functions import Lower
 
+        theirs = [Q(**{f"registration__person__{email}__in": keys}) for email in ("email", "kl_email", "contact_email")]
         leaving = (TeamMember.objects.filter(team__event=event).annotate(sid=Lower("registration__person__student_id"))
-                   .filter(sid__in=ids).count())
+                   .filter(Q(sid__in=keys) | theirs[0] | theirs[1] | theirs[2]).count())
     errors, warnings = imports.sheet_checks(c_headers, c_rows, c_mapping, targets_, item.kind, item.options.get("team_mode", ""))
     warnings += teams_preview.get("warnings", [])
     errors = twice + errors
@@ -554,78 +558,35 @@ def mentor_event(request, slug):
 # --- Students ---------------------------------------------------------------------
 
 
-def team_marks(team, round_):
-    """A team's marks for one round: per criterion, the average of submitted marks. Only for published rounds."""
-    criteria = list(round_.criteria.all())
-    submitted = list(
-        Assignment.objects.filter(round=round_, team=team, submitted_at__isnull=False).prefetch_related("scores")
-    )
-    if not submitted:
-        return None
-    rows = []
-    for c in criteria:
-        given = [s.marks for a in submitted for s in a.scores.all() if s.criterion_id == c.pk]
-        rows.append((c, (sum(given, Decimal("0")) / len(given)).quantize(Decimal("0.01")) if given else None))
-    totals = [a.total() for a in submitted]
-    return {"rows": rows, "total": (sum(totals, Decimal("0")) / len(totals)).quantize(Decimal("0.01")), "judges": len(submitted)}
-
-
-# What a student sees about their own team. Mentor and jury are hidden; set these to True to show them again.
+# What a student sees about their own team. The mentor is hidden; set this to True to show them again.
 SHOW_MENTOR_TO_STUDENTS = False
-SHOW_JURY_TO_STUDENTS = False
-
-
-def _own_registration(request, slug) -> Registration:
-    """The place that whoever is asking has at this event, if it is one with teams."""
-    return get_object_or_404(
-        Registration.objects.select_related("event", "person"),
-        ~Q(event__status=Event.Status.DRAFT),
-        event__slug=slug, event__blocks__contains=["teams"], person=request.user, status=Registration.Status.CONFIRMED,
-    )
 
 
 @never_cache
 @login_required
 def my_hackathon(request, slug):
-    """A student's own page at an event with teams. Never shows another team's data."""
-    registration = _own_registration(request, slug)
+    """A student's own page at a hackathon. Never shows another team's data."""
+    registration = own_place(request.user, slug)
     event = registration.event
+    if not event.is_hackathon:
+        return redirect("own_team", slug)
     membership = TeamMember.objects.filter(registration=registration).select_related("team__room", "team__mentor").first()
     team = membership.team if membership else None
     members = (
         [m.registration.person for m in team.members.select_related("registration__person").order_by("registration__person__full_name")]
         if team else [request.user]
     )
-    rounds = []
-    for round_ in Round.objects.filter(event=event).prefetch_related("criteria"):
-        still_in = rubric.eligible_team_ids(round_)
-        if team and still_in is not None and team.pk not in still_in and not event.is_hackathon:
-            break  # their team didn't go on to this round
-        jury = []
-        if team and SHOW_JURY_TO_STUDENTS and event.show_jury_to_students:
-            jury = [
-                a.faculty.person.display_name
-                for a in Assignment.objects.filter(round=round_, team=team).select_related("faculty__person").order_by("faculty__person__full_name")
-            ]
-        released = round_.marks_released()
-        marks = team_marks(team, round_) if team and released else None
-        allocations = list(Assignment.objects.filter(round=round_, team=team).values_list("submitted_at", flat=True)) if team else []
-        # Before release: only whether the marks are in, never numbers.
-        status = ("submitted" if all(allocations) else "pending") if allocations else None
-        decided = RoundOutcome.objects.filter(round=round_, team=team).first() if team and rubric.eliminating(event) else None
-        rounds.append({"round": round_, "jury": jury, "marks": marks, "released": released, "status": status,
-                       "outcome": decided, "next": rubric.next_round(round_)})
     from .fields import custom_values, display, ensure_fields
 
     values = custom_values(event, request.user)
     extra_details = [(d.label, display(d, values.get(d.key))) for d in ensure_fields(event, "student") if not d.builtin and values.get(d.key) not in (None, "")]
-    low, high = services.size_limits(event)
+    low, high = team_tools.size_limits(event)
     team_members = list(team.members.select_related("registration__person").order_by("registration__person__full_name")) if team else []
     return render(
         request, "hackathon/my_hackathon.html",
-        {"event": event, "registration": registration, "person": request.user, "team": team, "members": members, "rounds": rounds,
+        {"event": event, "registration": registration, "person": request.user, "team": team, "members": members, "rounds": rounds_for_students(event, team),
          "extra_details": extra_details, "show_mentor": SHOW_MENTOR_TO_STUDENTS,
-         "locked_reason": services.teams_locked_reason(event), "is_leader": bool(membership and membership.is_leader),
+         "locked_reason": team_tools.locked_reason(event), "is_leader": bool(membership and membership.is_leader),
          "team_members": team_members, "low": low, "high": high, "mate_slots": range(1, high),
          "form_name": request.session.pop("team_form_name", ""), "form_ids": request.session.pop("team_form_ids", [])},
     )
@@ -634,32 +595,36 @@ def my_hackathon(request, slug):
 @login_required
 @require_POST
 def my_team(request, slug):
-    """A student's own team: create it (they lead it), or, as its leader, add or remove teammates by KL ID."""
-    registration = _own_registration(request, slug)
+    """A student's own team at a hackathon: create it (they lead it), or, as its leader, add or remove teammates by KL ID."""
+    registration = own_place(request.user, slug)
     event = registration.event
     action = request.POST.get("action")
     try:
         if action == "create":
             ids = [request.POST.get(f"mate_{n}", "") for n in range(1, (event.team_size_max or 6))]
             try:
-                team = services.create_student_team(event, registration, request.POST.get("name", ""), ids)
-            except services.TeamError:
+                mates = [{"student_id": student_id} for student_id in map(clean_id, ids) if student_id]
+                team = create_team(registration, request.POST.get("name", ""), mates)
+            except team_tools.TeamError:
                 request.session["team_form_name"] = request.POST.get("name", "")[:150]
                 request.session["team_form_ids"] = [i[:20] for i in ids]
                 raise
             messages.success(request, f"Team {team.name} created. You're its leader.")
         elif action == "add":
-            added = services.leader_add_teammate(event, registration, request.POST.get("student_id", ""))
+            student_id = clean_id(request.POST.get("student_id"))
+            if not student_id:
+                raise team_tools.TeamError("Type your teammate's KL ID.")
+            added = bring_teammate(registration, {"student_id": student_id})
             messages.success(request, f"{added.person.display_name} added to your team.")
         elif action == "remove":
-            removed = services.leader_remove_teammate(event, registration, request.POST.get("member"))
+            removed = team_tools.remove_teammate(registration, request.POST.get("member"))
             messages.success(request, f"{removed.person.display_name} removed from your team.")
         elif action == "rename":
-            team = services.leader_rename_team(event, registration, request.POST.get("name", ""))
+            team = team_tools.name_team(registration, request.POST.get("name", ""))
             messages.success(request, f"Your team is now called {team.name}.")
         else:
             raise Http404
-    except services.TeamError as exc:
+    except team_tools.TeamError as exc:
         messages.error(request, str(exc))
     return redirect("my_hackathon", slug)
 

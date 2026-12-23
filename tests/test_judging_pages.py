@@ -369,7 +369,7 @@ def test_a_team_sees_its_marks_when_they_are_shown(client, ideathon, judge_at, m
     judge = judge_at(ideathon, "Prof. Secret")
     give_marks(*give(judge, round_, team))
     client.force_login(student)
-    my_team = lambda: client.get(reverse("my_hackathon", args=[ideathon.slug])).content.decode()  # noqa: E731
+    my_team = lambda: client.get(reverse("own_team", args=[ideathon.slug])).content.decode()  # noqa: E731
     page = my_team()
     assert "<title>My team" in page and "My hackathon" not in page and "Room" not in page and "Mentor" not in page
     assert "The judges have marked your team." in page and "round-marks" not in page and "Prof. Secret" not in page
@@ -480,7 +480,7 @@ def test_an_admin_chooses_who_goes_on(client, two_rounds, boss, make_person):
     mine = {}
     for name, person in people.items():
         client.force_login(person)
-        mine[name] = words(client.get(reverse("my_hackathon", args=[two_rounds.slug])).content.decode())
+        mine[name] = words(client.get(reverse("own_team", args=[two_rounds.slug])).content.decode())
     assert "Your team goes on to Final." in mine["Lotus"] and "Final Time to be announced" in mine["Lotus"]
     assert "Your team doesn't go on." in mine["Rocket"] and "Final" not in mine["Rocket"]
 

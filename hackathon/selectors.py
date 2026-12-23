@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from decimal import Decimal
 
 from django.db.models import Count, Q, prefetch_related_objects
 from django.utils import timezone
@@ -13,7 +14,7 @@ from access.selectors import events_where
 from events.models import Event
 
 from . import rubric
-from .models import Assignment, AttendanceSession, Round, Team, team_number_order
+from .models import Assignment, AttendanceSession, Round, RoundOutcome, Team, team_number_order
 
 
 # --- Rooms and attendance ---------------------------------------------------------------------------
@@ -94,7 +95,7 @@ def rounds_with_counts(event) -> list[Round]:
     """The rounds of an event with their criteria, how many mark sheets the judges have (round.sheets), how many of those are
     in (round.handed_in), and how many teams go on (round.going_on) of those it was decided for (round.decided)."""
     rounds = list(event.rounds.prefetch_related("criteria").annotate(
-        decided=Count("outcomes"), going_on=Count("outcomes", filter=Q(outcomes__advanced=True))))
+        decided=Count("outcomes"), going_on=Count("outcomes", filter=Q(outcomes__advanced=True))).order_by("position"))
     for round_ in rounds:
         counted = rubric.sheets_of(round_).aggregate(sheets=Count("pk"), handed_in=Count("submitted_at"))
         round_.sheets, round_.handed_in = counted["sheets"], counted["handed_in"]
@@ -174,3 +175,44 @@ def teams_to_mentor(job: EventJob, *also) -> list[Team]:
     """The teams of this mentor. also: what else to fetch with each team."""
     teams = job.event.teams.filter(mentor=job.person_id).select_related("room").prefetch_related(*also)
     return sorted(teams, key=team_number_order)
+
+
+# --- What the people of a team see ------------------------------------------------------------------
+
+SHOW_JURY_TO_STUDENTS = False  # the judges are hidden from them, whatever the event's own switch says
+
+
+def _marks_of(team, round_) -> dict | None:
+    """A team's marks in one round: for each criterion, the average of the marks that are in. Only for a round whose marks are shown."""
+    criteria = list(round_.criteria.all())
+    submitted = list(Assignment.objects.filter(round=round_, team=team, submitted_at__isnull=False).prefetch_related("scores"))
+    if not submitted:
+        return None
+    rows = []
+    for c in criteria:
+        given = [s.marks for a in submitted for s in a.scores.all() if s.criterion_id == c.pk]
+        rows.append((c, (sum(given, Decimal("0")) / len(given)).quantize(Decimal("0.01")) if given else None))
+    totals = [a.total() for a in submitted]
+    return {"rows": rows, "total": (sum(totals, Decimal("0")) / len(totals)).quantize(Decimal("0.01")), "judges": len(submitted)}
+
+
+def rounds_for_students(event, team) -> list[dict]:
+    """The rounds as the people of this team see them, or as someone without a team does: when each one is, whether the judges
+    have marked the team, whether it goes on, and its marks once they are shown."""
+    rounds = []
+    for round_ in event.rounds.prefetch_related("criteria"):
+        still_in = rubric.eligible_team_ids(round_)
+        if team and still_in is not None and team.pk not in still_in and not event.is_hackathon:
+            break  # their team didn't go on to this round
+        sheets = list(Assignment.objects.filter(round=round_, team=team).select_related("faculty__person")
+                      .order_by("faculty__person__full_name")) if team else []
+        released = round_.marks_released()
+        rounds.append({
+            "round": round_, "released": released, "next": rubric.next_round(round_),
+            "jury": [sheet.faculty.person.display_name for sheet in sheets] if SHOW_JURY_TO_STUDENTS and event.show_jury_to_students else [],
+            "marks": _marks_of(team, round_) if team and released else None,
+            # Before the marks are shown: only whether they are in, never a number.
+            "status": ("submitted" if all(sheet.submitted_at for sheet in sheets) else "pending") if sheets else None,
+            "outcome": RoundOutcome.objects.filter(round=round_, team=team).first() if team and rubric.eliminating(event) else None,
+        })
+    return rounds

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% comment %}What someone answered at sign-up. can_change: until the event starts; missing: what they still have to answer.{% endcomment %}
+{% block title %}Your answers · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{{ registration.get_home_url }}">{% include "ui/icon.html" with name="arrow-left" %}{% if "teams" in event.blocks or "pass" in event.blocks %}{{ registration.home.label }}{% else %}{{ event.title }}{% endif %}</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">Your answers</h1>
+      <p>{% if can_change %}The organisers asked this at sign-up. You can change it until the event starts.{% else %}The event has started, so these can't change any more.{% endif %}</p>
+    </div>
+  </header>
+  {% if can_change %}
+  <form class="form-card" method="post" novalidate data-validate>
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+    {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  </form>
+  {% else %}
+  <ul class="answers">{% for answer in answers %}<li><div><h2>{{ answer.question.label }}</h2><p>{{ answer.text|default:"No answer" }}</p></div></li>{% endfor %}</ul>
+  {% endif %}
+</div>
+{% endblock %}

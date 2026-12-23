@@ -2,6 +2,8 @@ from django import forms
 
 from events.models import Question
 
+from .answers import read_answer
+
 
 def _field_for(question: Question) -> forms.Field:
     common = {"label": question.label, "help_text": question.help_text, "required": question.required}
@@ -27,16 +29,15 @@ def _field_for(question: Question) -> forms.Field:
 
 
 class RegistrationForm(forms.Form):
-    """Built from the event's visible questions. Answers are saved by permanent ID."""
+    """Built from the event's visible questions. Answers are saved by permanent ID. answers: the ones somebody gave before."""
 
-    def __init__(self, *args, questions, **kwargs):
+    def __init__(self, *args, questions, answers=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.questions = list(questions)
         for question in self.questions:
             field = _field_for(question)
-            if not isinstance(field.widget, (forms.CheckboxSelectMultiple,)):
-                css = "form-select" if isinstance(field.widget, forms.Select) else "form-control"
-                field.widget.attrs.setdefault("class", css)
+            before = (answers or {}).get(question.key)
+            field.initial = before if isinstance(before, list) else read_answer(question, before)[0]
             self.fields[f"q_{question.key}"] = field
 
     def answers(self) -> dict:

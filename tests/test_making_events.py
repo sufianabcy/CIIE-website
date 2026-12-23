@@ -300,7 +300,7 @@ def test_an_event_goes_off_the_website_only_while_nobody_has_a_place(client, sta
     assert event.stage == Stage.DRAFT
     services.publish(event, starter)
     event.refresh_from_db()
-    register(event=event, person=make_person())
+    register(event=event, person=make_person(), source="import")
     page = client.post(reverse("event_hide", args=[event.slug]), follow=True).content.decode()
     event.refresh_from_db()
     assert "Cancel the event instead" in page and event.status == Status.PUBLISHED
@@ -313,10 +313,10 @@ def test_cancelling_tells_everyone_who_has_a_place(client, starter, draft, make_
     services.publish(event, starter)
     event.refresh_from_db()
     student, gone = make_person(email="here@example.com"), make_person(email="gone@example.com")
-    register(event=event, person=student)
+    register(event=event, person=student, source="import")
     from registrations.services import cancel
 
-    cancel(register(event=event, person=gone)[0], by=gone)
+    cancel(register(event=event, person=gone, source="import")[0], by=gone)
     client.force_login(starter)
     assert "Email the one person who has a place" in to(client, "event_cancel", event)
     client.post(reverse("event_cancel", args=[event.slug]), {"email": "on", "note": "The hall is closed."})

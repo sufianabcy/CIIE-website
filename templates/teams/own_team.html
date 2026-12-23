@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% load ui %}{% comment %}Someone's own team at an event, or the boxes to start one. too_few: how many people it still needs; leads: whether
+they lead it and it can still change; may_add: people can still sign up; start, mate: the forms for a new team and for one more
+teammate.{% endcomment %}
+{% block title %}My team · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>
+  <header class="tool-head">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{% if team %}{{ team.name }}{% else %}My team{% endif %}</h1>
+      <p>{{ event.when }}{% if event.venue %} · {{ event.venue }}{% endif %}</p>
+    </div>
+  </header>
+
+  {% if unanswered %}
+  <section class="next-step mb-4" data-testid="unanswered">
+    <div><h2 class="heading-5">{{ unanswered|length }} question{{ unanswered|length|pluralize }} for you</h2><p>The organisers ask everyone at this event. It takes a minute.</p></div>
+    <a class="btn btn-primary" href="{% url 'my_answers' event.slug %}">Answer</a>
+  </section>
+  {% endif %}
+
+  {% if team %}
+  <section class="panel mb-4" aria-labelledby="people">
+    <h2 class="panel-title" id="people">{% include "ui/icon.html" with name="users" %}{{ people|length }} {{ people|length|pluralize:"person,people" }}</h2>
+    {% if too_few %}<div class="alert alert-warning" data-testid="too-few">Your team needs {{ too_few }} more {{ too_few|pluralize:"person,people" }}.{% if locked %} Tell the organisers.{% elif not leads %} Your leader can add them.{% endif %}</div>{% endif %}
+    <ul class="reg-list">
+      {% for member in people %}{% with person=member.registration.person %}
+      <li class="reg-row" data-testid="teammate">
+        <div class="person"><span class="r-title">{{ person.display_name }}</span>{% if person == user %} <span class="tag">You</span>{% endif %}{% if member.is_leader %} <span class="tag tag-blue">Leader</span>{% endif %}</div>
+        {% if leads and person != user %}
+        <form class="person-actions" method="post" action="{% url 'own_team_change' event.slug %}">{% csrf_token %}<input type="hidden" name="member" value="{{ member.pk }}">
+          <button class="btn btn-quiet btn-sm" type="submit" name="action" value="lead" onclick="return confirm('Make {{ person.display_name|escapejs }} the leader? Then only they can change the team.');">Make leader</button>
+          <button class="btn btn-quiet btn-sm" type="submit" name="action" value="remove" onclick="return confirm('Take {{ person.display_name|escapejs }} out of your team? They keep their place at the event.');">Take out</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endwith %}{% endfor %}
+    </ul>
+    {% if mate %}
+    <form class="mt-4" method="post" action="{% url 'own_team_add' event.slug %}" novalidate data-validate data-testid="add-teammate">{% csrf_token %}
+      <h3 class="heading-6 mb-1">Add a teammate</h3>
+      <p class="form-text mt-0 mb-3">{% if may_add %}Someone without a place at this event gets one with it, and an email.{% else %}Sign-up is closed, so they need a place at this event already.{% endif %}</p>
+      {% include "teams/_mate_line.html" with line=mate %}
+      <button class="btn btn-quiet" type="submit">{% include "ui/icon.html" with name="plus" %}Add them</button>
+    </form>
+    {% endif %}
+    {% if leads and team.has_number_name %}
+    <form class="mt-4" method="post" action="{% url 'own_team_change' event.slug %}" data-testid="rename-team">{% csrf_token %}
+      <label class="form-label" for="team-name">Give your team a name</label>
+      <div class="box-and-button"><input class="form-control" id="team-name" name="name" maxlength="150" required><button class="btn btn-quiet" type="submit" name="action" value="rename">Save</button></div>
+    </form>
+    {% endif %}
+    {% if locked %}<p class="job-note mt-3 mb-0">{{ locked }}</p>
+    {% else %}
+    <form class="mt-4" method="post" action="{% url 'own_team_change' event.slug %}">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit" name="action" value="leave" onclick="return confirm('Leave {{ team.name|escapejs }}? You keep your place at the event.');">Leave this team</button></form>
+    {% endif %}
+  </section>
+  {% if team.number or team.room or team.project_title or team.project_description or team.category %}
+  <section class="panel mb-4" aria-labelledby="about">
+    <h2 class="panel-title" id="about">{% include "ui/icon.html" with name="info" %}About your team</h2>
+    <dl class="detail-list mb-0">
+      {% if team.number %}<div><dt>Team number</dt><dd>{{ team.number }}</dd></div>{% endif %}
+      {% if team.room %}<div><dt>Room</dt><dd>{{ team.room.name }}</dd></div>{% endif %}
+      {% if team.project_title %}<div><dt>Idea</dt><dd>{{ team.project_title }}</dd></div>{% endif %}
+      {% if team.category %}<div><dt>Category</dt><dd>{{ team.category }}</dd></div>{% endif %}
+      {% if team.project_description %}<div><dt>Description</dt><dd>{{ team.project_description|linebreaksbr }}</dd></div>{% endif %}
+    </dl>
+  </section>
+  {% endif %}
+  {% elif start %}
+  <form class="form-card mb-4" method="post" action="{% url 'own_team_start' event.slug %}" novalidate data-validate data-testid="start-team">
+    {% csrf_token %}
+    <h2 class="heading-5">You're not in a team yet</h2>
+    <p>Start one here, and you lead it. Or ask a leader to add you: they need your {% if user.student_id %}KL ID, {{ user.student_id }}{% else %}email, {{ user.email }}{% endif %}.</p>
+    <p class="form-text">{% if may_add %}Teammates without a place at this event get one with it, and an email.{% else %}Sign-up is closed, so your teammates need a place at this event already.{% endif %}</p>
+    {% for error in start.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+    {% include "teams/_new_team.html" with team=start %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Start my team</button>
+  </form>
+  {% else %}
+  <section class="panel mb-4" data-testid="no-team-locked"><h2 class="panel-title">{% include "ui/icon.html" with name="users" %}You're not in a team</h2><p class="mb-0">{{ locked }} Ask the organisers to put you in one.</p></section>
+  {% endif %}
+
+  {% if "judges" in event.blocks %}{% include "hackathon/_my_rounds.html" %}{% endif %}
+
+  <div class="link-row mt-5">
+    <a href="{{ event.get_absolute_url }}">About this event</a>
+    {% if questions %}<a href="{% url 'my_answers' event.slug %}">Your answers from sign-up</a>{% endif %}
+  </div>
+  {% if can_cancel %}
+  <form class="mt-3" method="post" action="{% url 'cancel_registration' place.pass_code %}" onsubmit="return confirm('Give your place at {{ event.title|escapejs }} back?{% if team %} You leave your team too.{% endif %}');">{% csrf_token %}<button class="btn btn-link btn-sm text-danger p-0" type="submit">I can't come: cancel my place</button></form>
+  {% endif %}
+</div>
+{% endblock %}

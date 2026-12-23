@@ -18,7 +18,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from django.utils.text import slugify
+from django.utils.text import capfirst, slugify
 
 from access.models import EventJob
 from access.rules import Rights, can, is_admin, must
@@ -28,14 +28,14 @@ from events.fields import MomentInput
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
 from registrations.models import Registration
-from registrations.notify import notify_added
-from registrations.services import RegistrationError, cancel, register
+from registrations.services import RegistrationError, add_person, cancel, cancel_all
+from teams import services as team_tools
 
 from . import fields as detail_fields
 from . import judging_views, services
 from . import rooms as room_tools
 from .forms import BaseCriterionFormSet
-from .models import Assignment, Criterion, FieldDefinition, Room, Round, Team, TeamMember
+from .models import Assignment, Criterion, FieldDefinition, Room, Round, Team
 from .selectors import events_to_copy_from
 
 CLASH = "Not saved: someone else already uses that email, KL ID or employee ID (or this was just saved twice). Check and try again."
@@ -166,25 +166,19 @@ def _team_choice(request, event, current=None) -> list:
     return [_style(TeamChoiceForm(request.POST or None, event=event, initial={"team": current}, prefix="t"))] if event.has("teams") else []
 
 
-def _set_team(event, registration, team):
+def _set_team(registration, team):
     """Put the student in this team, or (team None) take them out of any team. A team is never made up for them."""
-    membership = TeamMember.objects.filter(registration=registration).first()
     if team is None:
-        if membership:
-            membership.delete()
-        return
-    if membership and membership.team_id != team.pk:
-        membership.team = team
-        membership.save(update_fields=["team"])
-    elif not membership:
-        TeamMember.objects.create(team=team, registration=registration)
-
-
-def _say_added(request, found):
-    if found.created:
-        messages.success(request, f"Added {found.person.display_name}.")
+        team_tools.leave(registration)
     else:
-        messages.success(request, f"{found.person.display_name} was already on the portal, so that account was added here. "
+        team_tools.join(registration, team)
+
+
+def _say_added(request, person, new_person):
+    if new_person:
+        messages.success(request, f"Added {person.display_name}.")
+    else:
+        messages.success(request, f"{person.display_name} was already on the portal, so that account was added here. "
                                   "Only blank details were filled in.")
 
 
@@ -201,21 +195,19 @@ def student_add(request, slug):
     if request.method == "POST" and all([form.is_valid() for form in (details, *in_a_team)]):
         try:
             with transaction.atomic():
-                found = details.find_or_add()
-                registration, created = register(event=event, person=found.person, source=Registration.Source.IMPORT, created_by=request.user)
-                if created:
+                added = add_person(event, details.who(), source=Registration.Source.IMPORT, by=request.user, tell=True)
+                details.save_extra(added.registration.person)
+                if added.new_here:
                     for form in in_a_team:
-                        _set_team(event, registration, form.cleaned_data["team"])
-                    transaction.on_commit(lambda: notify_added(registration))
-        except ValidationError as exc:
-            details.add_error(None, exc)
-        except RegistrationError as exc:
-            details.add_error(None, str(exc))
+                        _set_team(added.registration, form.cleaned_data["team"])
+        except (RegistrationError, team_tools.TeamError) as exc:
+            details.add_error(None, capfirst(str(exc)))
         else:
-            if not created:
-                _say_already_here(request, found.person)
-                return redirect("hackathon_manage_student_edit", slug, registration.pk)
-            _say_added(request, found)
+            person = added.registration.person
+            if not added.new_here:
+                _say_already_here(request, person)
+                return redirect("hackathon_manage_student_edit", slug, added.registration.pk)
+            _say_added(request, person, added.new_person)
             return redirect("hackathon_manage_students", slug)
     return _form(request, event, "students", f"Add a {_words(event)[1]}", [details, *in_a_team], back=_url(event, "students"))
 
@@ -235,9 +227,11 @@ def student_edit(request, slug, pk):
             with transaction.atomic():
                 details.save_to(person)
                 for form in in_a_team:
-                    _set_team(event, registration, form.cleaned_data["team"])
+                    _set_team(registration, form.cleaned_data["team"])
         except ValidationError as exc:
             details.add_error(None, exc)
+        except team_tools.TeamError as exc:
+            details.add_error(None, str(exc))
         except IntegrityError:
             details.add_error(None, CLASH)
         else:
@@ -252,7 +246,6 @@ def student_edit(request, slug, pk):
 def student_remove(request, slug, pk):
     event = event_for(request.user, slug, "edit_teams")
     registration = get_object_or_404(_student_regs(event), pk=pk)
-    TeamMember.objects.filter(registration=registration).delete()
     try:
         cancel(registration, by=request.user)
     except RegistrationError as exc:
@@ -336,7 +329,7 @@ class TeamForm(forms.ModelForm):
 def teams(request, slug):
     event = event_for(request.user, slug, block="teams")
     can_edit = can(request.user, "edit_teams", event)
-    low, high = services.size_limits(event)
+    low, high = team_tools.size_limits(event)
     rows = []
     from .models import team_number_order
 
@@ -348,8 +341,8 @@ def teams(request, slug):
                      "edit": _url(event, "team_edit", t.pk) if can_edit else None})
     return render(request, "hackathon/teams.html", _ctx(
         request, event, "teams", title="Teams", rows=rows, can_edit=can_edit, low=low, high=high,
-        free=list(services.not_in_a_team(event)), teams_for_choice=[(r["team"], r["size"]) for r in rows],
-        locked_reason=services.teams_locked_reason(event),
+        free=list(team_tools.not_in_a_team(event)), teams_for_choice=[(r["team"], r["size"]) for r in rows],
+        locked_reason=team_tools.locked_reason(event),
         bulk={"url": _url(event, "teams_bulk"), "teams": None, "rooms": list(Room.objects.filter(event=event)) if event.has("rooms") else None,
               "actions": ([("room", "Move to a room", "")] if event.has("rooms") else [])
                          + [("delete", "Delete", "Delete the N ticked teams? Their members go to Not in a team.")]} if can_edit else None,
@@ -366,13 +359,13 @@ def add_to_team(request, slug):
     event = event_for(request.user, slug, "edit_teams", "teams")
     source = request.POST if request.method == "POST" else request.GET
     chosen = {int(x) for x in source.getlist("r") if str(x).isdigit()}
-    regs = [r for r in services.not_in_a_team(event) if r.pk in chosen]
+    regs = [r for r in team_tools.not_in_a_team(event) if r.pk in chosen]
     back = request.POST.get("back") or ""
     if request.method == "POST":
         team = Team.objects.filter(event=event, pk=request.POST.get("team")).first() if request.POST.get("team") else None
         try:
-            team = services.add_to_team(event, regs, team=team, new_name=request.POST.get("new_name", ""))
-        except services.TeamError as exc:
+            team = team_tools.add_to_team(event, regs, team=team, new_name=request.POST.get("new_name", ""))
+        except team_tools.TeamError as exc:
             messages.error(request, str(exc))
             if back == "one" and regs:
                 return redirect(reverse("hackathon_add_to_team", args=[slug]) + "?" + "&".join(f"r={r.pk}" for r in regs))
@@ -383,7 +376,7 @@ def add_to_team(request, slug):
     if not regs:
         messages.info(request, "Those students are already in teams.")
         return redirect("hackathon_manage_teams", slug)
-    low, high = services.size_limits(event)
+    low, high = team_tools.size_limits(event)
     teams_ = Team.objects.filter(event=event).annotate(size=Count("members"))
     return render(request, "hackathon/add_to_team.html", _ctx(
         request, event, "teams", regs=regs, teams_for_choice=[(t, t.size) for t in teams_], low=low, high=high,
@@ -417,11 +410,11 @@ def one_person_teams(request, slug):
         if not request.POST.get("confirm"):
             messages.error(request, "Tick the box to confirm.")
             return redirect("hackathon_one_person_teams", slug)
-        moved, kept = services.move_one_person_teams(event)
+        moved, kept = team_tools.dissolve_made_up_teams(event)
         messages.success(request, f"{moved} student{'s' if moved != 1 else ''} moved to Not in a team; their made-up teams were deleted."
                          + (f" {len(kept)} team{'s' if len(kept) != 1 else ''} kept (allocations, marks or attendance)." if kept else ""))
         return redirect(reverse("hackathon_manage_teams", args=[slug]) + "#not-in-a-team")
-    move, kept = services.one_person_teams_named_after_member(event)
+    move, kept = team_tools.made_up_teams(event)
     return render(request, "hackathon/one_person_teams.html", _ctx(request, event, "teams", move=move, kept=kept))
 
 
@@ -468,17 +461,17 @@ def team_edit(request, slug, pk=None):
 def _team_members(request, event, team):
     if request.POST["member_action"] == "add":
         registration = get_object_or_404(_student_regs(event), pk=request.POST.get("registration"))
-        _set_team(event, registration, team)
+        _set_team(registration, team)
         messages.success(request, f"{registration.person.display_name} added.")
+        return redirect("hackathon_manage_team_edit", event.slug, team.pk)
+    member = team.members.filter(pk=request.POST.get("member")).select_related("team", "registration__person").first()
+    if member is None:
+        messages.info(request, "They aren't in this team any more.")
     elif request.POST["member_action"] == "leader":
-        member = get_object_or_404(TeamMember, team=team, pk=request.POST.get("member"))
-        with transaction.atomic():
-            team.members.update(is_leader=False)
-            member.is_leader = True
-            member.save(update_fields=["is_leader"])
+        team_tools.make_leader(member)
         messages.success(request, f"{member.registration.person.display_name} is now the team leader.")
     else:
-        TeamMember.objects.filter(team=team, pk=request.POST.get("member")).delete()
+        team_tools.leave(member.registration)
         messages.success(request, "Member removed from the team.")
     return redirect("hackathon_manage_team_edit", event.slug, team.pk)
 
@@ -491,7 +484,6 @@ def team_delete(request, slug, pk):
     if team.assignments.exists():
         messages.error(request, f"{team.name} has faculty allocated. Remove those allocations first.")
         return redirect("hackathon_manage_team_edit", slug, pk)
-    team.members.all().delete()
     team.delete()
     messages.success(request, "Team deleted. Its members are now without a team.")
     return redirect("hackathon_manage_teams", slug)
@@ -527,7 +519,7 @@ def rooms(request, slug):
     can_edit = can(request.user, "edit_teams", event)
     rows = [
         ([r.name, f"{r.n} / {r.capacity}" if r.capacity else f"{r.n} / no max set"], _url(event, "room_edit", r.pk) if can_edit else None)
-        for r in Room.objects.filter(event=event).annotate(n=Count("teams"))
+        for r in Room.objects.filter(event=event).annotate(n=Count("teams")).order_by("block", "floor", "name")
     ]
     return _list(request, event, "rooms", "Rooms", ["Room", "Teams / max capacity"], rows,
                  add_url=_url(event, "room_add") if can_edit else None, add_label="Add a room",
@@ -581,7 +573,7 @@ def faculty(request, slug):
     can_edit = can(request.user, "add_judges", event)
     details = {d.person_id: d.values for d in event.person_details.all()}
     rows = []
-    roles = list(event.jobs.judges().select_related("person").annotate(n=Count("assignments")))
+    roles = list(event.jobs.judges().select_related("person").annotate(n=Count("assignments")).order_by("person__full_name"))
     can_send = can_send_logins(request.user, event, "faculty")
     states = login_states([f.person for f in roles]) if can_send else {}
     sendable = {p.pk for p in login_people(request.user, event, "faculty")[0]} if can_send else set()
@@ -733,7 +725,7 @@ def faculty_add(request, slug):
             if not created:
                 _say_already_here(request, found.person)
                 return redirect("hackathon_manage_faculty_edit", slug, role.pk)
-            _say_added(request, found)
+            _say_added(request, found.person, found.created)
             return redirect("hackathon_manage_faculty", slug)
     return _form(request, event, "faculty", "Add a faculty member", [details, active], back=_url(event, "faculty"))
 
@@ -1340,8 +1332,6 @@ def _email_logins(request, event, who, people):
 @login_required
 @require_POST
 def students_bulk(request, slug):
-    from . import bulk
-
     event = event_for(request.user, slug)
     regs = _ticked(request, _student_regs(event))
     action = request.POST.get("do")
@@ -1351,7 +1341,7 @@ def students_bulk(request, slug):
         _email_logins(request, event, "students", [r.person for r in regs])
     elif action == "remove":
         must(request.user, "edit_teams", event)
-        removed, notes = bulk.remove_students(event, regs, request.user)
+        removed, notes = cancel_all(regs, by=request.user)
         messages.success(request, f"{removed} student{'s' if removed != 1 else ''} removed from this event.")
         for note in notes:
             messages.warning(request, note)
@@ -1359,8 +1349,8 @@ def students_bulk(request, slug):
         must(request.user, "edit_teams", event)
         team = Team.objects.filter(event=event, pk=request.POST.get("team")).first() if request.POST.get("team", "").isdigit() else None
         try:
-            team, notes = bulk.put_in_team(event, regs, team=team, new_name=request.POST.get("new_name", ""))
-        except services.TeamError as exc:
+            team, notes = team_tools.put_in_team(event, regs, team=team, new_name=request.POST.get("new_name", ""))
+        except team_tools.TeamError as exc:
             messages.error(request, str(exc))
         else:
             messages.success(request, f"{len(regs)} student{'s' if len(regs) != 1 else ''} now in {team.name}.")

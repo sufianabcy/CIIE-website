@@ -19,6 +19,9 @@ from hackathon.models import Assignment, Attendance, Round, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
+from teams.services import TeamError, locked_reason, not_in_a_team
+from teams.signup import register_team
+from tests.signing_up import new_team
 
 
 def xlsx(rows):
@@ -155,7 +158,7 @@ def test_no_path_makes_a_team_named_after_a_person(client, hack, admin_user, mak
     open_hack = make_event(title="Open Hack", kind="hackathon", team_size_min=1, team_size_max=3)
     solo = make_person(email="solo@example.com", full_name="Solo Example")
     client.force_login(solo)
-    client.post(reverse("register", args=[open_hack.slug]), {"team-team_name": ""})
+    client.post(reverse("register", args=[open_hack.slug]), {"team-lead": "no"})
     solo_reg = Registration.objects.get(event=open_hack, person=solo)
     assert not hasattr(solo_reg, "team_membership") and not Team.objects.filter(event=open_hack).exists()
     assert not Team.objects.filter(event=hack, name__iexact="Portal Example").exists()
@@ -217,14 +220,11 @@ def test_duplicate_team_names_get_a_friendly_error(client, hack, admin_user, mak
     assert portal.status_code == 200 and "Another team already has this name." in portal.content.decode()
     leader = make_person(email="leader@example.com", full_name="Leader Example", student_id="2300001001")
     client.force_login(leader)
-    page = client.post(reverse("register", args=[hack.slug]), {"team-team_name": "rocket", "team-m2_name": "Mate Example",
-                                                               "team-m2_student_id": "2300001002"})
-    assert "Another team already has this name." in page.content.decode()
-    assert Team.objects.filter(event=hack).count() == 1
-    from registrations.services import RegistrationError
-
-    with pytest.raises(RegistrationError, match="already has the name"):
-        services.register_team(hack, leader, " Rocket ", [])
+    page = client.post(reverse("register", args=[hack.slug]), new_team("rocket", ("2300001002", "Mate Example")))
+    assert "Another team already has the name &quot;rocket&quot;. Choose another name." in page.content.decode()
+    assert Team.objects.filter(event=hack).count() == 1 and not Registration.objects.filter(event=hack).exists()
+    with pytest.raises(TeamError, match="already has the name"):
+        register_team(hack, leader, " Rocket ", [{"student_id": "2300001002", "name": "Mate Example"}])
 
 
 # --- 4. Teams tab: "Not in a team yet", ticked or one at a time ----------------------------------------------
@@ -256,7 +256,7 @@ def test_teams_tab_lists_students_not_in_a_team_and_adds_them(client, hack, admi
     one = client.get(url + f"?r={c.pk}").content.decode()
     assert "Free Three" in one and "Fresh Pair (2/3)" in one
     client.post(url, {"r": [c.pk], "team": pair.pk, "back": "one"})
-    assert pair.members.count() == 3 and not services.not_in_a_team(hack).exists()
+    assert pair.members.count() == 3 and not not_in_a_team(hack).exists()
 
 
 def test_only_people_who_edit_teams_can_add_students_to_teams(client, hack, make_person):
@@ -279,7 +279,7 @@ def test_a_student_creates_a_team_and_leads_it(client, hack):
     alone = client.post(url, {"action": "create", "name": "Solo Try"}, follow=True).content.decode()
     assert "Teams here have 2 to 3 members, including you. This team would have 1." in alone
     unknown = client.post(url, {"action": "create", "name": "Our Team", "mate_1": "2300009999"}, follow=True).content.decode()
-    assert "No student with KL ID 2300009999 is registered for this event." in unknown
+    assert "Nobody with 2300009999 has a place at this event yet." in unknown
     assert 'value="Our Team"' in unknown  # what they typed is kept
     client.post(url, {"action": "create", "name": "Our Team", "mate_1": " 2300000002 "})
     team = Team.objects.get(event=hack, name="Our Team")
@@ -287,7 +287,7 @@ def test_a_student_creates_a_team_and_leads_it(client, hack):
     # A teammate already in a team can't be taken.
     client.force_login(other.person)
     taken = client.post(url, {"action": "create", "name": "Other Team", "mate_1": "2300000002"}, follow=True).content.decode()
-    assert "Mate Example (2300000002) is already in a team." in taken
+    assert "2300000002 is already in a team." in taken
     dup = client.post(url, {"action": "create", "name": " our  TEAM ", "mate_1": "2300000004"}, follow=True).content.decode()
     assert "Another team already has the name" in dup and Team.objects.filter(event=hack).count() == 1
 
@@ -326,9 +326,9 @@ def test_teams_lock_by_themselves_once_faculty_are_allocated(client, hack, admin
     team = Team.objects.create(event=hack, name="Judged")
     student(hack, 1, team=team)
     loner = student(hack, 2, "Loner Example")
-    assert services.teams_locked_reason(hack) == ""
+    assert locked_reason(hack) == ""
     allocate(hack, team)
-    assert "faculty have been allocated" in services.teams_locked_reason(hack)
+    assert "faculty have been allocated" in locked_reason(hack)
     client.force_login(loner.person)
     page = client.get(reverse("my_hackathon", args=[hack.slug])).content.decode()
     assert 'data-testid="no-team-locked"' in page and "Create your team" not in page

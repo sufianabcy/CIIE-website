@@ -10,13 +10,14 @@ from dataclasses import dataclass
 from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.db.models.lookups import Exact
 from django.utils import timezone
 
-from .models import Person, is_kl_email, normalise_email, student_id_from_kl_email
+from .models import Person, is_kl_email, is_kl_id, normalise_email, student_id_from_kl_email
 
 # --- Cleaning what was typed or read from Excel ---------------------------------------------------
 
@@ -37,6 +38,22 @@ def kl_email_for(student_id) -> str:
     """The university address of a KL ID, which its owner signs in with: 2300012345 -> 2300012345@kluniversity.in."""
     student_id = clean_id(student_id)
     return (normalise_email(settings.KL_STUDENT_EMAIL_FORMAT.format(id=student_id)) or "") if student_id else ""
+
+
+def id_or_email(text) -> dict:
+    """What was typed in one box for a KL ID or an email, as find() and find_or_create() take it. Nothing for an empty box."""
+    text = clean_id("".join(str(text or "").split()))
+    if not text:
+        return {}
+    if "@" in text:
+        try:
+            validate_email(text)
+        except ValidationError:
+            raise ValidationError(f"{text} isn't a whole email address.") from None
+        return {"student_id": student_id_from_kl_email(text), "email": normalise_email(text)}
+    if not is_kl_id(text):
+        raise ValidationError(f"{text} isn't a KL ID. That is a number of 8 to 12 digits, such as 2300012345.")
+    return {"student_id": text, "email": ""}
 
 
 # --- Looking someone up ---------------------------------------------------------------------------

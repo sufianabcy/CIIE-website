@@ -1,0 +1,4 @@
+{% load ui %}{% comment %}One teammate of a new team. line: their form.{% endcomment %}
+<div class="mate-line" data-line>
+  {% for box in line %}<div><label class="form-label" for="{{ box.auto_id }}">{{ box.label }}</label>{{ box|add_class:"form-control" }}<div class="field-error" id="{{ box.auto_id }}_error"{% if not box.errors %} hidden{% endif %}>{{ box.errors|join:" " }}</div></div>{% endfor %}
+</div>

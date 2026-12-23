@@ -1,0 +1,110 @@
+"""What somebody who takes part does with their own team. A hackathon has a page of its own for that, My hackathon."""
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
+
+from hackathon.selectors import rounds_for_students
+from registrations.answers import unanswered
+from registrations.selectors import signup_state, why_they_stay
+
+from . import services
+from .forms import NewTeamForm, TeammateForm
+from .selectors import own_place
+from .services import TeamError
+from .signup import bring_teammate, create_team
+
+
+def _own_place(request, slug):
+    place = own_place(request.user, slug)
+    if place.event.is_hackathon:
+        raise Http404
+    return place
+
+
+def _team_page(request, place, *, start=None, mate=None):
+    """Someone's own team, or the boxes to start one. start and mate: what was typed for a new team, or for one more teammate,
+    with what is wrong with it."""
+    event, member = place.event, services.membership_of(place)
+    team, locked = member.team if member else None, services.locked_reason(event)
+    people = list(team.members.select_related("registration__person").order_by("-is_leader", "pk")) if team else []
+    low, high = services.size_limits(event)
+    leads = bool(member and member.is_leader and not locked)
+    questions = list(event.questions_asked())
+    return render(request, "teams/own_team.html", {
+        "event": event, "place": place, "team": team, "people": people, "too_few": max(low - len(people), 0), "locked": locked, "leads": leads,
+        "may_add": signup_state(event)[0],
+        "start": None if team or locked else start or NewTeamForm(event=event),
+        "mate": mate or TeammateForm(prefix="mate", event=event) if leads and len(people) < high else None,
+        "rounds": rounds_for_students(event, team), "questions": questions, "unanswered": unanswered(place, questions),
+        "can_cancel": not why_they_stay(place),
+    })
+
+
+@never_cache
+@login_required
+def own_team(request, slug):
+    return _team_page(request, _own_place(request, slug))
+
+
+@never_cache
+@login_required
+@require_POST
+def start_own_team(request, slug):
+    """Someone without a team starts one and leads it. While people can sign up, teammates who have no place yet get one too."""
+    place = _own_place(request, slug)
+    form = NewTeamForm(request.POST, event=place.event)
+    if form.is_valid():
+        try:
+            team = create_team(place, form.cleaned_data["name"], form.teammates, may_add=signup_state(place.event)[0])
+        except TeamError as exc:
+            form.show(exc)
+        else:
+            messages.success(request, f"{team.name} is ready, and you lead it.")
+            return redirect("own_team", slug)
+    return _team_page(request, place, start=form)
+
+
+@never_cache
+@login_required
+@require_POST
+def add_own_teammate(request, slug):
+    """The leader of a team brings one more person into it."""
+    place = _own_place(request, slug)
+    form = TeammateForm(request.POST, prefix="mate", event=place.event)
+    if form.is_valid():
+        try:
+            added = bring_teammate(place, form.teammate, may_add=signup_state(place.event)[0])
+        except TeamError as exc:
+            form.show(exc.lines.get(0, exc))
+        else:
+            messages.success(request, f"{added.person.display_name} is in your team now.")
+            return redirect("own_team", slug)
+    return _team_page(request, place, mate=form)
+
+
+@login_required
+@require_POST
+def change_own_team(request, slug):
+    """What takes one tap or one word. The leader can take someone out, hand over the lead, or name a team that only has a
+    number; and everybody can leave."""
+    place, action, chosen = _own_place(request, slug), request.POST.get("action"), request.POST.get("member")
+    try:
+        if action == "remove":
+            done = f"{services.remove_teammate(place, chosen).person.display_name} is not in your team any more."
+        elif action == "lead":
+            done = f"{services.hand_over(place, chosen).person.display_name} leads your team now."
+        elif action == "rename":
+            done = f"Your team is called {services.name_team(place, request.POST.get('name', '')).name} now."
+        elif action == "leave":
+            done = f"You left {services.leave_own_team(place).name}. You still have your place."
+        else:
+            raise Http404
+    except TeamError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, done)
+    return redirect("own_team", slug)
