@@ -107,8 +107,7 @@ def _all_targets(event, kind) -> list[Target]:
         for key, label in (("name", "Room number (like L502)"), ("capacity", "Max capacity (teams)")):
             out.append(Target(key, label, key == "name", services.ROOM_COLUMNS[key]))
     elif kind == "people":
-        role = "Role (Organiser, Volunteer or Mentor)" if event.has("mentors") else "Role (Organiser or Volunteer)"
-        for key, label, required in (("name", "Name", True), ("role", role, True),
+        for key, label, required in (("name", "Name", True), ("role", f"Role ({services.roles_in_a_sheet(event)})", True),
                                      ("employee_id", "Employee ID (makes a Faculty person if new)", False),
                                      ("student_id", "KL ID (makes a Student if new)", False), ("email", "Email", False),
                                      ("phone", "Phone", False), ("rooms", "Rooms, for volunteers (like L502, L503)", False)):

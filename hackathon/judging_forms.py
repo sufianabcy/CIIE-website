@@ -62,6 +62,12 @@ class RoundForm(forms.ModelForm):
             self.fields["key_criterion"].queryset = round_.criteria.all()
             self.fields["key_min_band"].choices = [("", "—")] + [(band["name"], band["name"]) for band in rubric.bands(round_.event)]
 
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        if self.instance.event.rounds.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("There is a round with this name already.")
+        return name
+
     def clean(self):
         cleaned = super().clean()
         opens, closes = cleaned.get("opens_at"), cleaned.get("closes_at")

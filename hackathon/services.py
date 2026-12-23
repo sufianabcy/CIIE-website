@@ -15,10 +15,11 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Q
 from django.utils import timezone
+from django.utils.text import get_text_list
 from openpyxl import load_workbook
 
 from access.models import EventJob
-from access.parts import PARTS
+from access.parts import PARTS, jobs_at
 from access.rules import is_admin
 from access.selectors import own_password_only
 from access.services import give_job
@@ -1532,6 +1533,11 @@ JOB_WORDS = {"org": EventJob.Job.ORGANISER, "sup": EventJob.Job.ORGANISER, "coo"
 YES_WORDS, NO_WORDS = {"yes", "y", "true", "1", "on", "allow", "allowed"}, {"no", "n", "false", "0", "off", "deny"}
 
 
+def roles_in_a_sheet(event) -> str:
+    """"Organiser, Volunteer or Mentor": what the Role column can say at this event."""
+    return get_text_list([EventJob.Job(job).label for job in jobs_at(event) if job in JOB_WORDS.values()], "or")
+
+
 def switch_columns() -> dict[str, list[str]]:
     """{part: headers that mean it}, such as "Change marks" or "can_change_marks". A row's job decides which ones it can have."""
     out = {}
@@ -1570,8 +1576,8 @@ def import_people(event, upload, by=None, columns=None, only_rows=None) -> Impor
             continue
         data, _ = _row_data(headers, row, columns)
         job = JOB_WORDS.get(_key(data.get("role"))[:3])
-        if not job:
-            report.problems.append(f"Row {line}: the role \"{data.get('role') or ''}\" isn't Organiser, Volunteer or Mentor.")
+        if job not in jobs_at(event):
+            report.problems.append(f"Row {line}: the role \"{data.get('role') or ''}\" isn't {roles_in_a_sheet(event)}.")
             continue
         employee_id = clean_id(data.get("employee_id"))
         if bool(employee_id) == bool(clean_id(data.get("student_id"))):

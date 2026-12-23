@@ -62,7 +62,7 @@ def round_page(request, event, pk=None):
     if request.method == "POST" and form.is_valid() and (sheet is None or sheet.is_valid()):
         try:
             _save_round(form, sheet)
-        except IntegrityError:  # the button was pressed twice
+        except IntegrityError:  # the button was pressed twice in the same moment
             messages.info(request, "This round is saved already.")
         else:
             messages.success(request, f"Saved {round_.name}.")

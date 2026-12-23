@@ -399,6 +399,72 @@ def test_a_volunteer_never_judges_the_teams_they_take_attendance_for(client, pag
     assert mark.status_code == 404  # student attendance is taken with attendance links now
 
 
+# --- Judges, at an event that is no hackathon -------------------------------------------------------
+
+
+@pytest.fixture
+def ideathon(make_event, make_person):
+    """One round and two teams. Prof. Asha marks both of them."""
+    event = make_event(title="Idea Sprint", kind="ideathon")
+    round_ = Round.objects.create(event=event, name="Final")
+    judge = give_job(event, make_person(full_name="Prof. Asha", email="asha@example.com", employee_id="EMP601"), Job.JUDGE)[0]
+    teams = [Team.objects.create(event=event, name=name) for name in ("Rocket", "Comet")]
+    for team in teams:
+        Assignment.objects.create(round=round_, faculty=judge, team=team)
+    return {"event": event, "judge": judge, "teams": teams}
+
+
+def test_judges_are_on_the_same_page_with_their_teams(client, page, ideathon, admin_user, make_person):
+    event, other = ideathon["event"], make_person(full_name="Prof. Ravi", kind="faculty", employee_id="EMP602")
+    client.force_login(admin_user)
+    html = page(event).html(q="ravi")
+    assert html.count('data-testid="judge"') == 1 and "Teams: Comet, Rocket" in html and "Make judge" in html and "Mentor" not in html
+    assert page(event).give(other, "judge")["Location"] == page(event).url()
+    assert event.jobs.get(person=other).job == "judge" and "No teams yet" in page(event).html()
+    assert client.get(reverse("hackathon_manage_faculty", args=[event.slug]))["Location"] == page(event).url()  # where a hackathon lists them
+    student = make_person(full_name="Stu Dent", student_id="2300000801")
+    assert "Make judge" not in page(event).html(q="2300000801") and page(event).give(student, "judge").status_code == 403
+
+
+def test_a_judge_with_teams_is_switched_off_and_comes_back(client, page, ideathon, admin_user):
+    event, judge = ideathon["event"], ideathon["judge"]
+    client.force_login(admin_user)
+    page(event).remove(judge)
+    judge.refresh_from_db()
+    assert not judge.is_active and judge.assignments.count() == 2 and "they were switched off instead" in page(event).html()
+    page(event).change(judge, is_active="on")
+    judge.refresh_from_db()
+    assert judge.is_active
+    Assignment.objects.all().delete()
+    page(event).remove(judge)
+    assert not event.jobs.exists()
+
+
+def test_adding_judges_needs_its_switch(client, page, ideathon, make_person):
+    event, organiser = ideathon["event"], make_person(full_name="Org Example")
+    mine, _ = give_job(event, organiser, Job.ORGANISER)
+    teacher = make_person(full_name="Prof. Ravi", kind="faculty", employee_id="EMP602")
+    client.force_login(organiser)
+    assert "Prof. Asha" in page(event).html() and "Make judge" not in page(event).html(q="ravi")
+    assert page(event).give(teacher, "judge").status_code == 403 and page(event).remove(ideathon["judge"]).status_code == 403
+    change_job(mine, switches={"add_judges": True})
+    assert "Make judge" in page(event).html(q="ravi")
+    page(event).give(teacher, "judge")
+    assert event.jobs.judges().count() == 2
+
+
+def test_judges_get_their_login_details_from_that_page(client, page, ideathon, admin_user, django_capture_on_commit_callbacks):
+    event = ideathon["event"]
+    client.force_login(admin_user)
+    html, url = page(event).html(), reverse("hackathon_login_details", args=[event.slug, "faculty"])
+    assert "Email the judges their login details" in html and url in html
+    details = client.get(url).content.decode()
+    assert "Send to the 1 " in details and f'href="{page(event).url()}"' in details
+    with django_capture_on_commit_callbacks(execute=True):
+        assert client.post(url, {"person": ideathon["judge"].person.pk})["Location"] == page(event).url()
+    assert [message.to for message in mail.outbox] == [["asha@example.com"]]
+
+
 # --- Excel and login details ----------------------------------------------------------------------
 
 
@@ -433,6 +499,13 @@ def test_organisers_and_volunteers_from_excel(client, hack, admin_user, make_per
     sample = client.get(reverse("hackathon_template", args=[event.slug, "people"]))
     report = services.import_people(event, BytesIO(sample.content))
     assert report.problems == [] and report.created == 1
+
+
+def test_a_sheet_gives_only_the_jobs_that_an_event_has(ideathon):
+    report = services.import_people(ideathon["event"], xlsx([
+        ["Name", "Role", "Employee ID"], ["Dr. Org", "Organiser", "EMP401"], ["Dr. Guide", "Mentor", "EMP402"]]))
+    assert report.problems == ["Row 3: the role \"Mentor\" isn't Organiser or Volunteer."]
+    assert not ideathon["event"].jobs.mentors().exists() and ideathon["event"].jobs.organisers().count() == 1
 
 
 def test_a_cell_that_is_neither_yes_nor_no_leaves_the_switch_alone(hack):

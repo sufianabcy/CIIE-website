@@ -21,7 +21,7 @@ from people.models import Person
 from .decorators import admins_only
 from .forms import JobForm, NewPersonForm
 from .models import EventJob, EventStarter
-from .parts import presets_for
+from .parts import jobs_at, presets_for
 from .rules import Rights
 from .selectors import event_for, own_password_only
 from .services import change_job, give_job, let_start_events, remove_job, stop_starting_events
@@ -31,9 +31,7 @@ Job = EventJob.Job
 
 def _jobs_listed(event) -> list:
     """The jobs on this event's page. A hackathon's judges are on its Faculty page."""
-    listed = {Job.ORGANISER: True, Job.VOLUNTEER: event.has("names"), Job.JUDGE: event.has("judges") and not event.is_hackathon,
-              Job.MENTOR: event.has("mentors")}
-    return [job for job, is_listed in listed.items() if is_listed]
+    return [Job(job) for job in jobs_at(event) if not (job == Job.JUDGE and event.is_hackathon)]
 
 
 def _jobs_they_give(rights, event) -> list:

@@ -51,6 +51,8 @@ VOLUNTEER_PARTS = {
 
 PARTS = {"organiser": ORGANISER_PARTS, "volunteer": VOLUNTEER_PARTS}
 
+JOB_NEEDS = {"volunteer": "names", "judge": "judges", "mentor": "mentors"}  # {job: the block without which an event has none}
+
 # What an organiser may do because they may do the other: the volunteers' finer switches.
 FOLLOWS = {"judge_attendance": "take_attendance", "see_progress": "see_floors"}
 
@@ -78,6 +80,11 @@ PRESETS = {
 def presets_for(event) -> dict[str, tuple]:
     """The ready-made sets that mean something at this event. They are for the bigger ones, with judges."""
     return {key: preset for key, preset in PRESETS.items() if event.has("judges") and (key != "floor" or event.has("rooms"))}
+
+
+def jobs_at(event) -> list[str]:
+    """The jobs that people can have at this event."""
+    return ["organiser", *(job for job, block in JOB_NEEDS.items() if event.has(block))]
 
 
 def parts_of(job: str, event) -> dict[str, Part]:
