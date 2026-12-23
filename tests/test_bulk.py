@@ -17,7 +17,8 @@ from hackathon.models import Assignment, Room, Round, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
-from tests.test_hackathon import hack, make_faculty, setup, xlsx  # noqa: F401
+from tests.excel import xlsx
+from tests.test_hackathon import hack, make_faculty, setup  # noqa: F401
 
 
 def student(event, sid, name, team=None):

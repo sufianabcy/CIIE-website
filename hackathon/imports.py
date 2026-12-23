@@ -7,15 +7,15 @@ event's field definitions (hackathon.fields), so custom fields can be matched to
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from io import BytesIO
 
 from django.db import transaction
-from openpyxl.utils import get_column_letter
 
 from access.models import EventJob
 from access.parts import PARTS, parts_of
 from people.finder import clean_id, find
 from people.models import normalise_email
+from spreadsheets.reading import Table, column_letter, column_name, plain, read_table
+from spreadsheets.writing import Book
 
 from . import services
 from .fields import clean_value, ensure_fields
@@ -75,15 +75,6 @@ class Target:
     question: object = None  # the question at sign-up that it answers
 
 
-def _k(text) -> str:
-    return services._key(text)
-
-
-def col_name(i: int, headers) -> str:
-    header = headers[i] if i < len(headers) else ""
-    return f"{get_column_letter(i + 1)} (column {i + 1}): {header or '(no header)'}"
-
-
 def targets(event, kind, user=None) -> list[Target]:
     """What a column of such a sheet can be, at this event."""
     return [target for target in _all_targets(event, kind) if target.key not in COLUMN_NEEDS or event.has(COLUMN_NEEDS[target.key])]
@@ -97,7 +88,7 @@ def _all_targets(event, kind) -> list[Target]:
         for d in ensure_fields(event, applies):
             if d.builtin:
                 key = "branch" if d.builtin == "department" else d.builtin
-                aliases = builtin_aliases.get(key, services.PERSON_COLUMNS.get(key, [])) + [_k(d.label)]
+                aliases = builtin_aliases.get(key, services.PERSON_COLUMNS.get(key, [])) + [plain(d.label)]
                 if kind == "students" and key in ("email", "student_id"):
                     # What tells people apart: their KL ID, which they sign in with, or where it will do their email.
                     from .models import FieldDefinition
@@ -109,14 +100,14 @@ def _all_targets(event, kind) -> list[Target]:
                     continue
                 out.append(Target(key, d.label, d.required or d.always_required, aliases, d))
             else:
-                out.append(Target(f"f:{d.key}", d.label, d.required, [_k(d.label), _k(d.key)], d))
+                out.append(Target(f"f:{d.key}", d.label, d.required, [plain(d.label), plain(d.key)], d))
         if kind == "students":
             for key, label in (("team", "Team name"), ("team_number", "Team number"), ("project_title", "Project title"),
                                ("project_description", "Project description (problem statement)"), ("category", "Category"),
                                ("room", "Room"), ("mentor", "Mentor")):
                 out.append(Target(key, label, False, services.STUDENT_COLUMNS[key]))
             for q in event.questions_asked():
-                out.append(Target(f"q:{q.key}", f"Question: {q.label}", False, [_k(q.label), _k(q.key)], question=q))
+                out.append(Target(f"q:{q.key}", f"Question: {q.label}", False, [plain(q.label), plain(q.key)], question=q))
     elif kind == "teams":
         from .models import FieldDefinition
 
@@ -149,56 +140,6 @@ def _all_targets(event, kind) -> list[Target]:
                            ("team", "Team"), ("member", "Or a team member (email or KL ID)"), ("room", "Or a whole room")):
             out.append(Target(key, label, key == "faculty", services.ALLOCATION_COLUMNS[key]))
     return out
-
-
-def sheets(content) -> list[str]:
-    from openpyxl import load_workbook
-
-    try:
-        return load_workbook(BytesIO(bytes(content)), read_only=True).sheetnames
-    except Exception as exc:  # noqa: BLE001
-        raise services.ImportFileError("That file could not be read as Excel (.xlsx).") from exc
-
-
-def read_sheet(content, sheet_name="", header_row=0):
-    """(headers, rows, real row numbers) for the chosen sheet, starting at the chosen header row (1-based; 0 = first non-empty)."""
-    from openpyxl import load_workbook
-
-    try:
-        # Not read-only: a read-only workbook can't see merged cells (see _unmerged_rows).
-        wb = load_workbook(BytesIO(bytes(content)), data_only=True)
-    except Exception as exc:  # noqa: BLE001
-        raise services.ImportFileError("That file could not be read as Excel (.xlsx).") from exc
-    ws = wb[sheet_name] if sheet_name in wb.sheetnames else wb.worksheets[0]
-    raw = [(n, [services._cell(v) for v in row]) for n, row in enumerate(_unmerged_rows(ws), start=1)]
-    if header_row:
-        raw = [(n, r) for n, r in raw if n >= header_row]
-        if raw and not any(raw[0][1]):
-            raw = raw[1:]
-    raw = [(n, r) for n, r in raw if any(r)]
-    if not raw:
-        return [], [], []
-    headers = raw[0][1]
-    while headers and not headers[-1]:
-        headers = headers[:-1]
-    width = max([len(headers)] + [len(r) for _, r in raw[1:]])
-    headers = headers + [""] * (width - len(headers))
-    return headers, [r + [""] * (width - len(r)) for _, r in raw[1:]], [n for n, _ in raw[1:]]
-
-
-def _unmerged_rows(ws):
-    """The sheet's rows, with a cell merged down several rows (a team name typed once for all its members)
-    copied into every row it covers. Without this only the first of those rows has the value."""
-    rows = [list(row) for row in ws.iter_rows(values_only=True)]
-    for merged in ws.merged_cells.ranges:
-        if merged.min_row == merged.max_row:
-            continue  # merged across one row only (a title): keep it in its first cell, don't repeat it
-        value = ws.cell(merged.min_row, merged.min_col).value
-        for r in range(merged.min_row, merged.max_row + 1):
-            for c in range(merged.min_col, merged.max_col + 1):
-                if r - 1 < len(rows) and c - 1 < len(rows[r - 1]):
-                    rows[r - 1][c - 1] = value
-    return rows
 
 
 def team_mode(mapping, options) -> str:
@@ -269,13 +210,9 @@ def team_preview(event, headers, rows, mapping, line_numbers, mode) -> dict:
     return {"summary": text, "warnings": real_rows(plan.warnings, line_numbers)}
 
 
-def read(content, sheet_name="", header_row=0):
-    headers, rows, _ = read_sheet(content, sheet_name, header_row)
-    return headers, rows
-
-
-def read_item(item):
-    return read_sheet(item.content, item.sheet_name, item.header_row)
+def read_item(item) -> Table:
+    """The sheet that the person chose, with its headings in the row that they said."""
+    return read_table(item.content, item.sheet_name, item.header_row)
 
 
 def with_constants(headers, rows, mapping, constants):
@@ -288,20 +225,6 @@ def with_constants(headers, rows, mapping, constants):
             for r in rows:
                 r.append(value)
     return headers, rows, mapping
-
-
-def normalized(headers, rows):
-    """An in-memory workbook with just the header and data rows, for the import functions."""
-    from openpyxl import Workbook
-
-    wb = Workbook()
-    wb.active.append(headers)
-    for row in rows:
-        wb.active.append(row)
-    buffer = BytesIO()
-    wb.save(buffer)
-    buffer.seek(0)
-    return buffer
 
 
 ROW_REFERENCE = re.compile(r"\b([Rr]ows?) (\d+(?:(?:, | and )\d+)*)")
@@ -326,21 +249,21 @@ def columns_view(headers, rows, mapping):
     out = []
     for i, header in enumerate(headers):
         samples = [r[i] for r in rows if i < len(r) and r[i]][:3]
-        out.append({"index": i, "letter": get_column_letter(i + 1), "header": header, "samples": samples, "target": used.get(i)})
+        out.append({"index": i, "letter": column_letter(i), "header": header, "samples": samples, "target": used.get(i)})
     return out
 
 
 def auto_match(headers, targets_, saved=None) -> dict:
     """{target key: column index or None}: the saved mapping's header first, then by name."""
-    keys = [_k(h) for h in headers]
+    keys = [plain(h) for h in headers]
     used, mapping = set(), {}
     for t in targets_:
         choice = None
         remembered = (saved or {}).get(t.key)
-        if remembered and _k(remembered) in keys:
-            choice = keys.index(_k(remembered))
+        if remembered and plain(remembered) in keys:
+            choice = keys.index(plain(remembered))
         if choice is None:
-            for alias in [_k(t.label)] + list(t.aliases):
+            for alias in [plain(t.label)] + list(t.aliases):
                 if alias in keys and keys.index(alias) not in used:
                     choice = keys.index(alias)
                     break
@@ -375,16 +298,16 @@ def sheet_checks(headers, rows, mapping, targets_, kind, team_mode_chosen=""):
     chosen = [i for i in mapping.values() if i is not None]
     for i, n in Counter(chosen).items():
         if n > 1:
-            errors.append(f"Column {col_name(i, headers)} is matched to more than one field.")
-    counts = Counter(_k(h) for h in headers if h)
+            errors.append(f"Column {column_name(i, headers)} is matched to more than one field.")
+    counts = Counter(plain(h) for h in headers if h)
     for name, n in counts.items():
         if n > 1:
-            cols = ", ".join(get_column_letter(i + 1) for i, h in enumerate(headers) if _k(h) == name)
+            cols = ", ".join(column_letter(i) for i, h in enumerate(headers) if plain(h) == name)
             warnings.append(f"Columns {cols} have the same header \"{name}\". Check which one is matched.")
     for i, h in enumerate(headers):
         if not h and any(i < len(r) and r[i] for r in rows):
-            warnings.append(f"Column {get_column_letter(i + 1)} (column {i + 1}) has data but no header.")
-    extra = [col_name(i, headers) for i, h in enumerate(headers) if h and i not in chosen]
+            warnings.append(f"Column {column_letter(i)} (column {i + 1}) has data but no header.")
+    extra = [column_name(i, headers) for i, h in enumerate(headers) if h and i not in chosen]
     if extra:
         warnings.append("Not matched to any field, so ignored: " + "; ".join(extra) + ". Match them below to use them.")
     return errors, warnings
@@ -414,7 +337,7 @@ def row_checks(event, kind, headers, rows, mapping, targets_, want_new=False, op
                 continue
             t = by_key[key]
             raw = row[i] if i < len(row) else ""
-            where = f"column {get_column_letter(i + 1)} ({headers[i] or t.label})"
+            where = f"column {column_letter(i)} ({headers[i] or t.label})"
             if t.defn is not None:
                 _, error = clean_value(t.defn, raw)
                 if error:
@@ -461,39 +384,38 @@ def replacing(kind, options) -> bool:
     return kind in REPLACE_KINDS and bool((options or {}).get("replace"))
 
 
-def _run(event, kind, content_or_rows, mapping, only_rows, user, options=None, keys=None):
+def _run(event, kind, table, mapping, only_rows, user, options=None, keys=None):
     """The import, and with "Replace the old list" the removal of old rows: teams before the import (the sheet makes
     them again), students and faculty after it (those not in the sheet)."""
     from . import bulk
 
     if not replacing(kind, options) or keys is None:
-        return _import(event, kind, content_or_rows, mapping, only_rows, user, options)
+        return _import(event, kind, table, mapping, only_rows, user, options)
     if kind == "teams":
         plan = bulk.apply_replace(event, kind, keys, by=user)
-        report = _import(event, kind, content_or_rows, mapping, only_rows, user, options)
+        report = _import(event, kind, table, mapping, only_rows, user, options)
     else:
-        report = _import(event, kind, content_or_rows, mapping, only_rows, user, options)
+        report = _import(event, kind, table, mapping, only_rows, user, options)
         plan = bulk.apply_replace(event, kind, keys, by=user)
     report.removed = [bulk._label(r) for r in plan.remove]
     report.kept = [f"{bulk._label(r)}: {why}" for r, why in plan.keep]
     return report
 
 
-def _import(event, kind, content_or_rows, mapping, only_rows, user, options=None):
-    upload = content_or_rows
+def _import(event, kind, table, mapping, only_rows, user, options=None):
     columns = _columns(mapping)
     if kind == "students":
-        return services.import_students(event, upload, by=user, columns=columns, only_rows=only_rows,
+        return services.import_students(event, table, by=user, columns=columns, only_rows=only_rows,
                                         team_mode=team_mode(mapping, options))
     if kind == "faculty":
-        return services.import_faculty(event, upload, by=user, columns=columns, only_rows=only_rows)
+        return services.import_faculty(event, table, by=user, columns=columns, only_rows=only_rows)
     if kind == "people":
-        return services.import_people(event, upload, by=user, columns=columns, only_rows=only_rows)
+        return services.import_people(event, table, by=user, columns=columns, only_rows=only_rows)
     if kind == "rooms":
-        return services.import_rooms(event, upload, columns=columns, only_rows=only_rows)
+        return services.import_rooms(event, table, columns=columns, only_rows=only_rows)
     if kind == "teams":
-        return services.import_teams(event, upload, by=user, columns=columns, only_rows=only_rows)
-    return services.import_allocations(event, upload, columns=columns, only_rows=only_rows)
+        return services.import_teams(event, table, by=user, columns=columns, only_rows=only_rows)
+    return services.import_allocations(event, table, columns=columns, only_rows=only_rows)
 
 
 def _dry_run(event, kind, mapping, rows, headers, skip, options=None):
@@ -501,13 +423,11 @@ def _dry_run(event, kind, mapping, rows, headers, skip, options=None):
     from .bulk import sheet_keys
 
     keys = sheet_keys(kind, headers, rows, mapping) if replacing(kind, options) else None
-    buffer = normalized(headers, rows)
     only = {line for line in range(2, len(rows) + 2) if line not in skip}
     result = services.ImportReport()
     try:
         with transaction.atomic():
-            buffer.seek(0)
-            result = _run(event, kind, buffer, mapping, only, None, options, keys)
+            result = _run(event, kind, Table(headers, rows, []), mapping, only, None, options, keys)
             raise _Rollback
     except _Rollback:
         pass
@@ -515,12 +435,12 @@ def _dry_run(event, kind, mapping, rows, headers, skip, options=None):
 
 
 def run_import(upload, mapping, only_rows, user):
-    headers, rows, _ = read_item(upload)
+    headers, rows, numbers = read_item(upload)
     headers, rows, mapping = with_constants(headers, rows, mapping, upload.constants)
     from .bulk import sheet_keys
 
     keys = sheet_keys(upload.kind, headers, rows, mapping) if replacing(upload.kind, upload.options) else None
-    return _run(upload.event, upload.kind, normalized(headers, rows), mapping, only_rows, user, upload.options, keys)
+    return _run(upload.event, upload.kind, Table(headers, rows, numbers), mapping, only_rows, user, upload.options, keys)
 
 
 def remember(event, kind, headers, mapping):
@@ -537,19 +457,12 @@ def saved_mapping(event, kind) -> dict:
     return row.mapping if row else {}
 
 
-def skipped_workbook(upload) -> bytes:
-    from openpyxl import Workbook
-
+def skipped_rows(upload) -> bytes:
+    """An Excel file of the rows that were not imported, each with its number and why, to put right and upload again."""
     headers, rows, numbers = read_item(upload)
-    by_row = dict(zip(numbers, rows))
-    skipped = upload.result.get("skipped", {})
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Skipped rows"
-    ws.append(["Sheet row", "Why it was skipped"] + headers)
-    for line, reasons in sorted(skipped.items(), key=lambda kv: int(kv[0])):
-        ws.append([int(line), " ".join(reasons)] + by_row.get(int(line), []))
-    buffer = BytesIO()
-    wb.save(buffer)
-    return buffer.getvalue()
-
+    by_number = dict(zip(numbers, rows))
+    skipped = sorted((int(number), reasons) for number, reasons in upload.result.get("skipped", {}).items())
+    book = Book()
+    book.add("Skipped rows", ["Sheet row", "Why it was skipped", *headers],
+             [[number, " ".join(reasons), *by_number.get(number, [])] for number, reasons in skipped], text_columns=headers)
+    return book.content()

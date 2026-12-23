@@ -1,5 +1,5 @@
 import csv
-from io import BytesIO, StringIO
+from io import StringIO
 
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
@@ -7,7 +7,8 @@ from django.db import DatabaseError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
-from openpyxl import Workbook
+
+from spreadsheets.writing import Book, download
 
 from . import engine
 from .models import SqlRun
@@ -124,13 +125,6 @@ class SqlConsoleAdmin(admin.ModelAdmin):
             response = HttpResponse(out.getvalue(), content_type="text/csv")
             response["Content-Disposition"] = f'attachment; filename="query-{run.pk}.csv"'
             return response
-        wb = Workbook()
-        ws = wb.active
-        ws.append(columns)
-        for row in rows:
-            ws.append([v if isinstance(v, (int, float, str)) or v is None else str(v) for v in row])
-        buffer = BytesIO()
-        wb.save(buffer)
-        response = HttpResponse(buffer.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        response["Content-Disposition"] = f'attachment; filename="query-{run.pk}.xlsx"'
-        return response
+        book = Book()
+        book.add("Query", columns, [[v if isinstance(v, (int, float, str)) or v is None else str(v) for v in row] for row in rows])
+        return download(f"query-{run.pk}.xlsx", book.content())

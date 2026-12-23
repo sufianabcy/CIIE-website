@@ -5,28 +5,26 @@ final: only admins change it (latecomers, corrections), and takers ask for chang
 
 from collections import defaultdict
 from datetime import timedelta
-from io import BytesIO
 
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from openpyxl import Workbook
 
 from access.models import EventJob
 from access.rules import is_admin
 from access.selectors import event_for
 from access.services import give_job
-from events.exports import _about, _local, _sheet
+from events.exports import about_this_file
 from events.fields import MomentInput
 from registrations.models import Registration
+from spreadsheets.writing import Book, download
 
 from .models import AttendanceRequest, AttendanceSession, Room, SessionMark, TeamMember, team_number_order
 from .selectors import can_take
@@ -143,15 +141,15 @@ def workbook(event, user) -> bytes:
     marks = {(m.session_id, m.registration_id): m for m in
              SessionMark.objects.filter(session__event=event).select_related("marked_by", "registration__person", "team")}
     roster = {s.pk: [(team, reg) for team, regs in room_students(s.room) for reg in regs] for s in sessions}
-    wb = Workbook()
+    book = Book()
 
     rows = []
     for s in sessions:
         statuses = [status_of(marks.get((s.pk, reg.pk))) for _, reg in roster[s.pk]]
-        rows.append([s.name, s.room.name, _local(s.opens_at), _local(s.expires_at), s.state.capitalize(), len(statuses),
+        rows.append([s.name, s.room.name, s.opens_at, s.expires_at, s.state.capitalize(), len(statuses),
                      statuses.count("Present"), statuses.count("Absent"), statuses.count("Not marked"), s.created_by.display_name])
-    _sheet(wb, "By session", ["Session", "Classroom", "Opens", "Expires", "State", "Students", "Present", "Absent", "Not marked",
-                              "Made by"], rows)
+    book.add("By session", ["Session", "Classroom", "Opens", "Expires", "State", "Students", "Present", "Absent", "Not marked",
+                            "Made by"], rows)
 
     students = {}
     for s in sessions:
@@ -170,41 +168,39 @@ def workbook(event, user) -> bytes:
         rows.append([reg.person.display_name, reg.person.student_id, team.number if team else "", team.name if team else "",
                      team.room.name if team and team.room else ""] + cells
                     + [present, len(held), round(present * 100 / len(held)) if held else None])
-    _sheet(wb, "By student", ["Name", "KL ID", "Team no", "Team", "Classroom"] + labels + ["Present", "Sessions", "Present %"], rows,
-           text_columns=["KL ID", "Team no"])
+    book.add("By student", ["Name", "KL ID", "Team no", "Team", "Classroom"] + labels + ["Present", "Sessions", "Present %"], rows,
+             text_columns=["KL ID", "Team no"])
 
     by_room = defaultdict(lambda: [0, 0, 0])
     for s in sessions:
         for _, reg in roster[s.pk]:
             status = status_of(marks.get((s.pk, reg.pk)))
-            cell = by_room[(s.room.name, s.name, _local(s.opens_at))]
+            cell = by_room[(s.room.name, s.name, s.opens_at)]
             cell[0] += 1
             cell[1] += status == "Present"
             cell[2] += status == "Absent"
     rows = [[room, name, opens, n, p, a, n - p - a, round(p * 100 / n) if n else None]
             for (room, name, opens), (n, p, a) in sorted(by_room.items(), key=lambda kv: (kv[0][0], kv[0][2] or 0))]
-    _sheet(wb, "By classroom", ["Classroom", "Session", "Opens", "Students", "Present", "Absent", "Not marked", "Present %"], rows)
+    book.add("By classroom", ["Classroom", "Session", "Opens", "Students", "Present", "Absent", "Not marked", "Present %"], rows)
 
     by_id = {s.pk: s for s in sessions}
     rows = [[by_id[m.session_id].name, by_id[m.session_id].room.name, m.registration.person.display_name, m.registration.person.student_id,
              m.team.number if m.team else "", m.team.name if m.team else "", "Present" if m.present else "Absent",
-             m.get_source_display(), m.marked_by.display_name, _local(m.marked_at)] for m in marks.values()]
+             m.get_source_display(), m.marked_by.display_name, m.marked_at] for m in marks.values()]
     rows.sort(key=lambda r: (str(r[0]), str(r[1]), str(r[2])))
-    _sheet(wb, "Every mark", ["Session", "Classroom", "Name", "KL ID", "Team no", "Team", "Mark", "How", "Marked by", "Marked at"],
-           rows, text_columns=["KL ID", "Team no"])
+    book.add("Every mark", ["Session", "Classroom", "Name", "KL ID", "Team no", "Team", "Mark", "How", "Marked by", "Marked at"],
+             rows, text_columns=["KL ID", "Team no"])
 
     reqs = AttendanceRequest.objects.filter(session__event=event).select_related(
         "session__room", "registration__person", "requested_by", "decided_by")
-    _sheet(wb, "Requests", ["Session", "Classroom", "Student", "KL ID", "What happened", "Asked for", "Note", "Asked by", "Asked at",
-                            "Decision", "Decided by", "Decided at", "Admin note"],
-           [[r.session.name, r.session.room.name, r.registration.person.display_name, r.registration.person.student_id,
-             r.get_kind_display(), "Present" if r.want_present else "Absent", r.note, r.requested_by.display_name, _local(r.requested_at),
-             r.get_status_display(), r.decided_by.display_name if r.decided_by else "", _local(r.decided_at), r.decision_note]
-            for r in reqs], text_columns=["KL ID"])
-    _about(wb, event, "Attendance (sessions)", user)
-    buffer = BytesIO()
-    wb.save(buffer)
-    return buffer.getvalue()
+    book.add("Requests", ["Session", "Classroom", "Student", "KL ID", "What happened", "Asked for", "Note", "Asked by", "Asked at",
+                          "Decision", "Decided by", "Decided at", "Admin note"],
+             [[r.session.name, r.session.room.name, r.registration.person.display_name, r.registration.person.student_id,
+               r.get_kind_display(), "Present" if r.want_present else "Absent", r.note, r.requested_by.display_name, r.requested_at,
+               r.get_status_display(), r.decided_by.display_name if r.decided_by else "", r.decided_at, r.decision_note]
+              for r in reqs], text_columns=["KL ID"])
+    about_this_file(book, event, "Attendance (sessions)", user)
+    return book.content()
 
 
 # --- Pages -------------------------------------------------------------------------------------------
@@ -325,9 +321,7 @@ def request_decide(request, slug, pk):
 def export(request, slug):
     event = event_for(request.user, slug, "download", "rooms")
     stamp = timezone.localtime().strftime("%Y-%m-%d-%H%M")
-    response = HttpResponse(workbook(event, request.user), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    response["Content-Disposition"] = f'attachment; filename="{event.slug}-attendance-sessions-{stamp}.xlsx"'
-    return response
+    return download(f"{event.slug}-attendance-sessions-{stamp}.xlsx", workbook(event, request.user))
 
 
 @never_cache

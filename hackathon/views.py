@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.http import Http404, HttpResponse
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.text import capfirst
@@ -22,6 +22,8 @@ from events.models import Event
 from people.finder import clean_id, find
 from people.navigation import next_page
 from registrations.models import Registration
+from spreadsheets.reading import NotExcel, column_letter, sheet_names
+from spreadsheets.writing import download
 from teams import services as team_tools
 from teams.selectors import own_place
 from teams.signup import bring_teammate, create_team
@@ -33,15 +35,6 @@ from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, Uploa
 from .models import Assignment, Room, Round, Team, TeamMember
 from .samples import sample_file
 from .selectors import rounds_for_students, rounds_to_judge, teams_to_mentor
-
-XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
-
-def _download(filename, content):
-    response = HttpResponse(content, content_type=XLSX)
-    response["Content-Disposition"] = f'attachment; filename="{filename}"'
-    return response
-
 
 # --- Admins and organisers ------------------------------------------------------
 
@@ -128,8 +121,8 @@ def upload(request, slug, kind):
         return redirect(request.META.get("HTTP_REFERER") or reverse_lazy_dashboard(slug))
     content = form.cleaned_data["file"].read()
     try:
-        imports.sheets(content)
-    except services.ImportFileError as exc:
+        sheet_names(content)
+    except NotExcel as exc:
         messages.error(request, str(exc))
         return redirect("hackathon_dashboard", slug)
     item = ImportUpload.objects.create(event=event, kind=kind, user=request.user, filename=form.cleaned_data["file"].name, content=content)
@@ -186,8 +179,6 @@ def _new_field(event, kind, header):
 @login_required
 def import_step(request, slug, pk):
     """Steps 2 to 4: say what each Excel column is, check every row, then import the valid rows."""
-    from openpyxl.utils import get_column_letter
-
     from .models import ImportUpload
 
     event = event_for(request.user, slug, block="excel")
@@ -226,7 +217,7 @@ def import_step(request, slug, pk):
                 continue
             mapping[key] = cols[0]
             if len(cols) > 1:
-                letters = " and ".join(get_column_letter(c + 1) for c in cols)
+                letters = " and ".join(map(column_letter, cols))
                 twice.append(f"Columns {letters} are both used as \"{known[key].label}\". Use each field once.")
         item.mapping = mapping
         item.save(update_fields=["mapping"])
@@ -307,7 +298,7 @@ def import_step(request, slug, pk):
             return redirect("hackathon_import", slug, item.pk)
     return render(request, "hackathon/import_steps.html", {
         "event": event, "item": item, "title": words.name, "step": step, "targets": targets_,
-        "columns": imports.columns_view(headers, rows, mapping), "sheets": imports.sheets(item.content),
+        "columns": imports.columns_view(headers, rows, mapping), "sheets": sheet_names(item.content),
         "unmapped": [t for t in targets_ if mapping.get(t.key) is None],
         "constant_rows": (list(item.constants.items()) + [("", "")] * 3)[:3],
         "errors": errors, "warnings": warnings, "problems": sorted((problems or {}).items()),
@@ -328,7 +319,7 @@ def import_skipped(request, slug, pk):
     event = event_for(request.user, slug, block="excel")
     item = get_object_or_404(ImportUpload, pk=pk, event=event, imported_at__isnull=False)
     _import_allowed(request, event, item.kind)
-    return _download(f"{event.slug}-{item.kind}-skipped-rows.xlsx", imports.skipped_workbook(item))
+    return download(f"{event.slug}-{item.kind}-skipped-rows.xlsx", imports.skipped_rows(item))
 
 
 @login_required
@@ -337,7 +328,7 @@ def template(request, slug, kind):
     event = event_for(request.user, slug, block="excel")
     if kind not in imports.kinds_for(event, admin=True):
         raise Http404
-    return _download(*sample_file(event, kind))
+    return download(*sample_file(event, kind))
 
 
 @login_required
@@ -431,7 +422,7 @@ def logins(request, slug):
     if not issued:
         messages.info(request, "Everyone already has a password. Choose \"Everyone\" to make new temporary ones.")
         return redirect("hackathon_dashboard", slug)
-    return _download(*credentials_file(event, issued, request.user))
+    return download(*credentials_file(event, issued, request.user))
 
 
 @never_cache

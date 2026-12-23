@@ -11,7 +11,7 @@ from io import BytesIO
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import PatternFill
 
 from access.services import give_job
@@ -20,6 +20,7 @@ from hackathon import services
 from hackathon.models import Round, Team, TeamMember
 from people.models import Person
 from teams.services import TeamError, name_team, not_in_a_team
+from tests.excel import rows_of
 
 HEADERS = ["Sno", "Id", "Name", "Branch", "Team No", "Name of the Team", "Title of the Project", "Category", "Problem Statement"]
 
@@ -227,12 +228,12 @@ def test_teams_tab_and_exports_show_number_and_category(client, hack, admin_user
     page = client.get(reverse("hackathon_manage_teams", args=[hack.slug])).content.decode()
     assert "Campus" in page
     assert page.index("Rockets") < page.index("Team 2") < page.index("Comets") < page.index("Zeta")  # 1, 2, 3, 10
-    teams = list(load_workbook(BytesIO(build_export(hack, "teams", admin_user)[1]))["Teams"].iter_rows(values_only=True))
+    teams = rows_of(build_export(hack, "teams", admin_user)[1], "Teams")
     header = teams[0]
     assert header[:2] == ("Team no", "Team") and "Category" in header
     assert [r[0] for r in teams[1:]] == ["1", "2", "3", "10"]
     assert teams[2][header.index("Category")] == "Campus"
-    students = list(load_workbook(BytesIO(build_export(hack, "teams", admin_user)[1]))["Students"].iter_rows(values_only=True))
+    students = rows_of(build_export(hack, "teams", admin_user)[1], "Students")
     assert students[0][:4] == ("Team no", "Team", "Project title", "Category")
 
 

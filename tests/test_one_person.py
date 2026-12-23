@@ -10,7 +10,8 @@ from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
 from tests.signing_up import new_team
-from tests.test_team_import import choose, upload, xlsx
+from tests.excel import xlsx
+from tests.test_team_import import choose, upload
 
 ID, KL_EMAIL, GMAIL = "2300012345", "2300012345@kluniversity.in", "asha@gmail.com"
 # How a student can already be here.

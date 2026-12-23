@@ -5,7 +5,6 @@ name (with common spellings), keeps columns it doesn't know as extra data, and
 reports problems row by row instead of failing the whole file.
 """
 
-import datetime
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -16,7 +15,6 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.text import get_text_list
-from openpyxl import load_workbook
 
 from access.models import EventJob
 from access.parts import PARTS, jobs_at
@@ -29,6 +27,7 @@ from people.services import issue_temp_password, make_faculty
 from registrations.answers import read_answer
 from registrations.models import Registration
 from registrations.services import RegistrationError, add_person
+from spreadsheets.reading import Table, match_columns, plain, read_table
 from teams.services import TeamError, drop_if_empty, find_team, join, leave, membership_of, named_after, new_team
 
 from .models import (
@@ -76,60 +75,15 @@ ROOM_COLUMNS = {
 }
 
 
-def _key(text) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
-
-
-def _cell(value) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, datetime.datetime):
-        value = value.date() if value.time() == datetime.time() else value
-    if isinstance(value, datetime.date):
-        return value.isoformat()
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    return str(value).strip()
-
-
-def read_rows(upload):
-    """The first sheet as (headers, rows), skipping blank rows. Raises ImportFileError if unreadable."""
-    try:
-        wb = load_workbook(upload, read_only=True, data_only=True)
-    except Exception as exc:  # a damaged or non-Excel file
-        raise ImportFileError("That file could not be read as Excel (.xlsx).") from exc
-    ws = wb.worksheets[0]
-    rows = [[_cell(v) for v in row] for row in ws.iter_rows(values_only=True)]
-    rows = [r for r in rows if any(r)]
-    if not rows:
-        return [], []
-    return rows[0], rows[1:]
-
-
-def match_columns(headers, spec, also=None):
-    """{column index: field} for headers we know, by exact alias; first match wins."""
-    lookup = {}
-    for name, aliases in spec.items():
-        for alias in aliases:
-            lookup.setdefault(alias, name)
-    for alias, name in (also or {}).items():
-        lookup.setdefault(_key(alias), name)
-    columns = {}
-    for i, header in enumerate(headers):
-        name = lookup.get(_key(header))
-        if name and name not in columns.values():
-            columns[i] = name
-    return columns
+def _table(upload) -> Table:
+    """The first sheet of a file. The upload pages have read it already, and give the table itself."""
+    return upload if isinstance(upload, Table) else read_table(upload)
 
 
 def _row_data(headers, row, columns):
     data = {name: (row[i] if i < len(row) else "") for i, name in columns.items()}
     extra = {headers[i]: v for i, v in enumerate(row) if i not in columns and i < len(headers) and headers[i] and v}
     return data, extra
-
-
-class ImportFileError(Exception):
-    pass
 
 
 @dataclass
@@ -194,7 +148,7 @@ def import_faculty(event, upload, by=None, columns=None, only_rows=None) -> Impo
     only_rows limits the import to those sheet rows (the ones that passed the row check).
     """
     report = ImportReport()
-    headers, rows = read_rows(upload)
+    headers, rows, _ = _table(upload)
     columns = columns if columns is not None else match_columns(headers, FACULTY_COLUMNS)
     if "name" not in columns.values():
         report.problems.append("No Name column in the first row of the first sheet.")
@@ -266,8 +220,8 @@ def claim_teams(job) -> list[Team]:
     """A new mentor gets the teams that already named them: a list of students can come before the list of mentors, and
     then a team's mentor is only a name, an email or an employee ID that was in the sheet."""
     person = job.person
-    called = {_key(text) for text in (person.full_name, person.email, person.contact_email, person.employee_id)} - {""}
-    teams = [team for team in job.event.teams.filter(mentor=None).exclude(mentor_name="") if _key(team.mentor_name) in called]
+    called = {plain(text) for text in (person.full_name, person.email, person.contact_email, person.employee_id)} - {""}
+    teams = [team for team in job.event.teams.filter(mentor=None).exclude(mentor_name="") if plain(team.mentor_name) in called]
     for team in teams:
         set_mentor(team, person)
     return teams
@@ -543,7 +497,7 @@ def import_students(event, upload, by=None, columns=None, only_rows=None, team_m
     they are. columns and only_rows come from the import's matching screen (see import_faculty).
     """
     report = ImportReport()
-    headers, rows = read_rows(upload)
+    headers, rows, _ = _table(upload)
     questions = list(event.questions.all())
     if columns is None:
         columns = match_columns(headers, STUDENT_COLUMNS, {name: f"q:{q.key}" for q in questions for name in (q.key, q.label)})
@@ -751,7 +705,7 @@ def find_member_registration(event, text):
 def import_rooms(event, upload, columns=None, only_rows=None) -> ImportReport:
     """Rooms to use, with their max teams. Codes like R206 give the block and floor unless the file says otherwise."""
     report = ImportReport()
-    headers, rows = read_rows(upload)
+    headers, rows, _ = _table(upload)
     columns = columns if columns is not None else match_columns(headers, ROOM_COLUMNS)
     if "name" not in columns.values():
         report.problems.append("The first row needs a Room column.")
@@ -788,7 +742,7 @@ def import_rooms(event, upload, columns=None, only_rows=None) -> ImportReport:
 def import_allocations(event, upload, columns=None, only_rows=None) -> ImportReport:
     """Rows of (round, faculty, room or team). Breaking the one-room rule is allowed but warned; mentors never judge their team."""
     report = ImportReport()
-    headers, rows = read_rows(upload)
+    headers, rows, _ = _table(upload)
     columns = columns if columns is not None else match_columns(headers, ALLOCATION_COLUMNS)
     names = set(columns.values())
     if "faculty" not in names or not ({"room", "team", "member"} & names):
@@ -1094,7 +1048,7 @@ def member_aliases(n: int, part: str) -> list[str]:
                 f"student {n} {word}", f"team member {n} {word}"]
         if n == 1:
             out += [f"leader {word}", f"team leader {word}", f"lead {word}"]
-    return [_key(a) for a in out]
+    return [plain(a) for a in out]
 
 
 TEAM_COLUMNS = {
@@ -1122,7 +1076,7 @@ def import_teams(event, upload, by=None, columns=None, only_rows=None) -> Import
     """One row per team: name, project, mentor and members 1..max (member 1 is the leader). Members are found by
     email, then KL ID, or created as students, registered and put in the team."""
     report = ImportReport()
-    headers, rows = read_rows(upload)
+    headers, rows, _ = _table(upload)
     max_size = event.team_size_max or 6
     if columns is None:
         spec = dict(TEAM_COLUMNS)
@@ -1274,7 +1228,7 @@ def switch_columns() -> dict[str, list[str]]:
     for parts in PARTS.values():
         for name, part in parts.items():
             headers = out.setdefault(name, [])
-            headers += [h for h in map(_key, (part.label, name, f"can {part.label}", f"can {name}", part.also)) if h and h not in headers]
+            headers += [h for h in map(plain, (part.label, name, f"can {part.label}", f"can {name}", part.also)) if h and h not in headers]
     return out
 
 
@@ -1282,7 +1236,7 @@ def _switches(data, job) -> tuple[dict[str, bool], list[str]]:
     """The Yes and No columns of this row that mean something for this job, and the cells that say something else."""
     switches, unread = {}, []
     for name, part in PARTS.get(job, {}).items():
-        word = _key(data.get(name))
+        word = plain(data.get(name))
         if word in YES_WORDS | NO_WORDS:
             switches[name] = word in YES_WORDS
         elif word:
@@ -1295,7 +1249,7 @@ def import_people(event, upload, by=None, columns=None, only_rows=None) -> Impor
     """Who does what, one row per person: Name, Role (organiser, volunteer or mentor), an employee ID or a KL ID, and
     optional Email, Phone and (volunteers) Rooms such as "L502, L503". Switches can be columns too (Yes/No)."""
     report = ImportReport()
-    headers, rows = read_rows(upload)
+    headers, rows, _ = _table(upload)
     columns = columns if columns is not None else match_columns(headers, {**JOB_COLUMNS, **switch_columns()})
     used = set(columns.values())
     if not {"name", "role"} <= used or not ({"employee_id", "student_id"} & used):
@@ -1305,7 +1259,7 @@ def import_people(event, upload, by=None, columns=None, only_rows=None) -> Impor
         if only_rows is not None and line not in only_rows:
             continue
         data, _ = _row_data(headers, row, columns)
-        job = JOB_WORDS.get(_key(data.get("role"))[:3])
+        job = JOB_WORDS.get(plain(data.get("role"))[:3])
         if job not in jobs_at(event):
             report.problems.append(f"Row {line}: the role \"{data.get('role') or ''}\" isn't {roles_in_a_sheet(event)}.")
             continue

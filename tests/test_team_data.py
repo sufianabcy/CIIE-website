@@ -5,13 +5,11 @@ All names, IDs and emails here are made up.
 """
 
 from importlib import import_module
-from io import BytesIO
 
 import pytest
 from django.apps import apps as django_apps
 from django.db import IntegrityError, connection, transaction
 from django.urls import NoReverseMatch, reverse
-from openpyxl import Workbook
 
 from access.services import give_job
 from hackathon import services
@@ -21,18 +19,8 @@ from registrations.models import Registration
 from registrations.services import register
 from teams.services import TeamError, locked_reason, not_in_a_team
 from teams.signup import register_team
+from tests.excel import xlsx
 from tests.signing_up import new_team
-
-
-def xlsx(rows):
-    wb = Workbook()
-    for row in rows:
-        wb.active.append(row)
-    buffer = BytesIO()
-    wb.save(buffer)
-    buffer.seek(0)
-    buffer.name = "students.xlsx"
-    return buffer
 
 
 @pytest.fixture

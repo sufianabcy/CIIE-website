@@ -6,7 +6,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
-from openpyxl import Workbook, load_workbook
+from openpyxl import load_workbook
 
 from access.services import change_job, give_job
 from hackathon import rooms as room_tools
@@ -14,17 +14,7 @@ from hackathon import services
 from hackathon.models import Assignment, Attendance, Criterion, Room, Round, Score, Team, TeamMember, parse_room_code
 from people.models import Person
 from registrations.services import register
-
-
-def xlsx(rows):
-    wb = Workbook()
-    for row in rows:
-        wb.active.append(row)
-    buffer = BytesIO()
-    wb.save(buffer)
-    buffer.seek(0)
-    buffer.name = "upload.xlsx"
-    return buffer
+from tests.excel import rows_of, xlsx
 
 
 def text_of_xlsx(content):
@@ -236,9 +226,9 @@ def test_an_organisers_attendance_and_floor_switches(client, judged, organiser):
 def test_the_file_of_new_logins_has_volunteers_too(client, judged, admin_user):
     event = judged["event"]
     client.force_login(admin_user)
-    rows = load_workbook(BytesIO(client.post(reverse("hackathon_logins", args=[event.slug]), {
-        "which": "new", "expires_at": (timezone.localtime() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")}).content))["Logins"]
-    assert ("Vol Unteer", "Volunteer") in [(r[0], r[1]) for r in rows.iter_rows(values_only=True)]
+    rows = rows_of(client.post(reverse("hackathon_logins", args=[event.slug]), {
+        "which": "new", "expires_at": (timezone.localtime() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")}).content, "Logins")
+    assert ("Vol Unteer", "Volunteer") in [row[:2] for row in rows]
 
 
 def _wizard(client, slug, kind, file):
@@ -265,7 +255,7 @@ def test_exports_have_block_floor_and_room(client, judged, admin_user):
     from events.exports import build_export
 
     event = judged["event"]
-    rows = list(load_workbook(BytesIO(build_export(event, "allocations", admin_user)[1]))["Allocations"].iter_rows(values_only=True))
+    rows = rows_of(build_export(event, "allocations", admin_user)[1], "Allocations")
     assert rows[0][:4] == ("Round", "Block", "Floor", "Room") and rows[1][1] == "R" and rows[1][2] == "2"
 
 

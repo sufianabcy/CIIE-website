@@ -1,6 +1,7 @@
 
 from people.models import Person
-from tests.test_team_import import upload, xlsx
+from tests.excel import xlsx
+from tests.test_team_import import upload
 
 
 SHEET = [

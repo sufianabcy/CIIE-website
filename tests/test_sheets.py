@@ -10,7 +10,7 @@ from events.models import Question
 from hackathon.imports import kinds_for
 from hackathon.models import FieldDefinition, ImportUpload
 from people.models import Person
-from tests.test_team_import import xlsx
+from tests.excel import xlsx
 
 pytestmark = pytest.mark.django_db
 

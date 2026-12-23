@@ -17,7 +17,8 @@ from people.models import Person
 from registrations.models import Registration
 from registrations.notify import notify_added
 from registrations.services import register
-from tests.test_team_import import choose, upload, xlsx
+from tests.excel import xlsx
+from tests.test_team_import import choose, upload
 
 
 @pytest.fixture

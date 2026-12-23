@@ -3,29 +3,14 @@ from io import BytesIO
 import pytest
 from django.db import IntegrityError, transaction
 from django.urls import reverse
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 
 from hackathon.models import FieldDefinition, ImportMapping, ImportUpload, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
+from tests.excel import rows_of, xlsx
 from tests.signing_up import new_team
-
-
-def xlsx(rows, sheets=None):
-    wb = Workbook()
-    wb.active.title = "Sheet1"
-    for row in rows:
-        wb.active.append(row)
-    for name, more in (sheets or {}).items():
-        ws = wb.create_sheet(name)
-        for row in more:
-            ws.append(row)
-    buffer = BytesIO()
-    wb.save(buffer)
-    buffer.seek(0)
-    buffer.name = "upload.xlsx"
-    return buffer
 
 
 @pytest.fixture
@@ -174,7 +159,7 @@ def test_teams_and_students_tabs_show_the_links(client, hack, admin_user, make_p
     assert member.is_leader and not TeamMember.objects.get(registration=lead).is_leader
     from events.exports import build_export
 
-    rows = list(load_workbook(BytesIO(build_export(hack, "teams", admin_user)[1]))["Teams"].iter_rows(values_only=True))
+    rows = rows_of(build_export(hack, "teams", admin_user)[1], "Teams")
     first = rows[0].index("Member 1 name (leader)")
     assert rows[0][first:first + 3] == ("Member 1 name (leader)", "Member 1 email", "Member 1 KL ID") and rows[1][first] == "Other Person"
 

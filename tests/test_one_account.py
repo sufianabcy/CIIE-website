@@ -2,11 +2,9 @@
 
 import re
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.conf import settings
 from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
@@ -16,6 +14,7 @@ from checkin.services import walk_in
 from people.finder import find_or_create
 from people.models import Person
 from people.services import issue_temp_password
+from tests.source import source_files
 
 ID, KL_EMAIL, GMAIL = "2300045678", "2300045678@kluniversity.in", "asha@gmail.com"
 
@@ -204,8 +203,4 @@ def test_nothing_else_looks_people_up_by_email_or_id():
         "checkin/services.py",  # the door's search box: only people registered for that event
         "ops/management/commands/seed_demo.py", "ops/management/commands/ensure_admin.py",
     }
-    root = Path(settings.BASE_DIR)
-    apps = ("access", "checkin", "events", "hackathon", "home", "mailer", "ops", "people", "registrations", "results", "sqlconsole", "teams")
-    found = {str(path.relative_to(root)) for app in apps for path in (root / app).rglob("*.py")
-             if "migrations" not in path.parts and asks.search(path.read_text())}
-    assert found <= allowed
+    assert {path for path, text in source_files().items() if asks.search(text)} <= allowed

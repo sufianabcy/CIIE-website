@@ -8,19 +8,21 @@ from django.contrib import admin as django_admin
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
-from openpyxl import Workbook, load_workbook
+from openpyxl import load_workbook
 
 from access.parts import ORGANISER_PARTS
 from access.services import change_job, give_job
 from events.exports import build_export
 from events.models import Event, EventKind, Question
-from tests.marking import typed_marks
 from hackathon import services
 from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
 from people.models import Person
 from people.services import MAX_FAILED_SIGNINS, issue_temp_password
 from registrations.models import Registration
 from registrations.services import register
+from spreadsheets.reading import NotExcel
+from tests.excel import rows_of, xlsx
+from tests.marking import typed_marks
 
 GOOD_PASSWORD = "river-lantern-42"
 
@@ -37,21 +39,6 @@ def wizard(client, slug, kind, file, mapping=None, action="import"):
     if mapping is not None:
         data.update({f"map_{k}": "" if v is None else v for k, v in mapping.items()})
     return client.post(url, data, follow=True)
-
-
-def xlsx(rows):
-    wb = Workbook()
-    for row in rows:
-        wb.active.append(row)
-    buffer = BytesIO()
-    wb.save(buffer)
-    buffer.seek(0)
-    buffer.name = "upload.xlsx"
-    return buffer
-
-
-def sheet(content, name):
-    return list(load_workbook(BytesIO(content))[name].iter_rows(values_only=True))
 
 
 @pytest.fixture
@@ -148,7 +135,7 @@ def test_student_import_matches_by_kl_id_even_when_the_email_is_someone_elses(ha
 
 
 def test_unreadable_file_and_missing_columns_are_reported(hack):
-    with pytest.raises(services.ImportFileError):
+    with pytest.raises(NotExcel):
         services.import_students(hack, BytesIO(b"not excel"))
     assert services.import_students(hack, xlsx([["Name", "Team"], ["A", "B"]])).problems
     assert services.import_allocations(hack, xlsx([["Round", "Room"], ["1", "R1"]])).problems
@@ -225,7 +212,7 @@ def test_only_admins_make_logins_and_the_excel_holds_them(client, setup, organis
     client.force_login(organiser)
     assert client.post(url, data).status_code == 403
     client.force_login(admin_user)
-    rows = sheet(client.post(url, data).content, "Logins")
+    rows = rows_of(client.post(url, data).content, "Logins")
     assert rows[0][:5] == ("Name", "Role", "Email", "Login ID", "Temporary password")
     by_name = {r[0]: r for r in rows[1:]}
     assert set(by_name) == {"Dr. A", "Dr. B", "Dr. C", "Organiser One"} and by_name["Organiser One"][1] == "Organiser"
@@ -245,7 +232,7 @@ def test_an_admins_password_is_never_in_the_file(client, setup, organiser, admin
     admin_user.save()
     client.force_login(admin_user)
     data = {"which": "all", "expires_at": (timezone.localtime() + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M")}
-    rows = sheet(client.post(reverse("hackathon_logins", args=[event.slug]), data).content, "Logins")
+    rows = rows_of(client.post(reverse("hackathon_logins", args=[event.slug]), data).content, "Logins")
     assert {row[0] for row in rows[1:]} == {"Dr. A", "Dr. B", "Dr. C", "Organiser One"}
     admin_user.refresh_from_db()
     assert admin_user.check_password("my-own-password") and not admin_user.must_change_password
@@ -296,7 +283,7 @@ def test_allocation_import_warns_on_two_rooms_and_refuses_mentors(setup):
     assert len(report.problems) == 3 and "mentors Gamma" in report.problems[0]
     assert not Assignment.objects.filter(faculty=setup["faculty"][2]).exists()
     assert services.room_rule_warnings(event) == ["Dr. A judges in 2 rooms in Round 1: R1, R2."]
-    warnings = sheet(build_export(event, "allocations", None)[1], "Warnings")
+    warnings = rows_of(build_export(event, "allocations", None)[1], "Warnings")
     assert warnings[1][0].startswith("Dr. A judges in 2 rooms")
 
 
@@ -443,11 +430,11 @@ def test_admin_changes_a_submitted_mark_with_a_recorded_reason(client, setup, ad
     assert assignment.scores.get(criterion=demo).marks == 10  # not re-rated: the typed-in mark stays
     change = MarkChange.objects.get(assignment=assignment)
     assert (change.changed_by, change.reason, change.before["Idea"], change.after["Idea"]) == (admin_user, "Typo by judge", 3, 10)
-    rows = sheet(build_export(event, "marks", admin_user)[1], "R1 Round 1")
+    rows = rows_of(build_export(event, "marks", admin_user)[1], "R1 Round 1")
     header = next(r for r in rows if r[0] == "Team no")
     row = next(r for r in rows if r[1] == "Alpha")
     assert row[header.index("Idea (/10)")] == 10 and row[header.index("Idea stars")] == 5
-    log = sheet(build_export(event, "marks", admin_user)[1], "Mark changes")
+    log = rows_of(build_export(event, "marks", admin_user)[1], "Mark changes")
     assert [log[1][log[0].index(h)] for h in ("What", "Round", "Team", "Faculty", "Reason")] == [
         "Marks changed", "Round 1", "Alpha", "Dr. A", "Typo by judge"]
     # Reopening is recorded too, and lets the faculty member edit again.
@@ -484,19 +471,19 @@ def test_marks_export_final_rounds_and_rubric(setup, admin_user):
     _, content = build_export(event, "marks", admin_user)
     names = load_workbook(BytesIO(content)).sheetnames
     assert names[:5] == ["Final", "R1 Round 1", "R2 Round 2", "Rubric", "Mark changes"]
-    rows = sheet(content, "R1 Round 1")
+    rows = rows_of(content, "R1 Round 1")
     assert rows[0][0] == "Marking in progress: 2 of 4 marksheets submitted"
     header = rows[1]
     assert header[:5] == ("Team no", "Team", "Room", "Evaluator", "Employee ID")
     alpha_a = next(r for r in rows[2:] if r[1] == "Alpha" and r[header.index("Evaluator")] == "Dr. A")
     assert alpha_a[header.index("Idea (/10)")] == 8 and alpha_a[header.index("Idea band")] == "Adequate"
     assert alpha_a[header.index("Total")] == 20 and alpha_a[header.index("Status")] == "Submitted"
-    final = sheet(content, "Final")
+    final = rows_of(content, "Final")
     header = final[1]
     alpha = next(r for r in final[2:] if r[header.index("Team")] == "Alpha")
     assert alpha[header.index("Round 1 (out of 100)")] == 70 and alpha[header.index("Rank")] == 1
     assert alpha[header.index("Weighted total (out of 100)")] is None  # Round 2 not marked yet
-    teams = sheet(build_export(event, "teams", admin_user)[1], "Teams")
+    teams = rows_of(build_export(event, "teams", admin_user)[1], "Teams")
     gamma = teams[[r[1] for r in teams].index("Gamma")]
     assert [gamma[teams[0].index(h)] for h in ("Team", "Project title", "Project description", "Room")] == ["Gamma", "Gamma project", None, "R2"]
 
@@ -810,7 +797,7 @@ def test_hackathons_have_no_door(client, hack, admin_user, make_person):
     assert reverse("event_people", args=[hack.slug]) in home
     assert reverse("door", args=[hack.slug]) not in home and reverse("door_list", args=[hack.slug]) not in home
     assert reverse("event_export", args=[hack.slug, "attendance"]) not in home
-    registrations = sheet(build_export(hack, "registrations", admin_user)[1], "Registrations")
+    registrations = rows_of(build_export(hack, "registrations", admin_user)[1], "Registrations")
     assert registrations[0][0] == "Registration ID"
 
 
@@ -831,7 +818,7 @@ def test_normal_events_keep_passes_and_the_door(client, event, admin_user, make_
         assert client.get(reverse(name, args=[event.slug])).status_code == 200, name
     assert client.get(reverse("event_export", args=[event.slug, "attendance"])).status_code == 200
     assert reverse("door", args=[event.slug]) in client.get(reverse("event_home", args=[event.slug])).content.decode()
-    assert sheet(build_export(event, "registrations", admin_user)[1], "Registrations")[0][0] == "Pass code"
+    assert rows_of(build_export(event, "registrations", admin_user)[1], "Registrations")[0][0] == "Pass code"
 
 
 
@@ -906,7 +893,7 @@ def test_the_password_switch_only_resets_plain_faculty(client, setup, running, m
     change_job(running, switches={"make_logins": True})
     give_job(make_event(), setup["faculty"][0].person, "organiser")  # a faculty member with a bigger job elsewhere
     client.force_login(running.person)
-    rows = sheet(client.post(reverse("hackathon_logins", args=[event.slug]), {
+    rows = rows_of(client.post(reverse("hackathon_logins", args=[event.slug]), {
         "which": "all", "expires_at": (timezone.localtime() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"),
     }).content, "Logins")
     names = {r[0] for r in rows[1:]}
@@ -985,7 +972,7 @@ def test_import_auto_matches_by_header_and_shows_columns_by_letter(client, hack,
     item = ImportUpload.objects.get()
     from hackathon import imports
 
-    headers, rows = imports.read(item.content)
+    headers = imports.read_item(item).headings
     mapping = imports.auto_match(headers, imports.targets(hack, "students"))
     assert (mapping["name"], mapping["email"], mapping["f:shirt"], mapping["student_id"]) == (0, 1, 3, 4)
 
@@ -1031,7 +1018,7 @@ def test_import_row_check_names_row_and_column_then_skips_bad_rows(client, hack,
     assert person.contact_email == "good@example.com"  # they sign in with their KL email
     assert Registration.objects.filter(event=hack, person=person).exists()
     assert PersonDetails.objects.get(event=hack, person=person).values == {"shirt": "M"}
-    skipped = sheet(client.get(reverse("hackathon_import_skipped", args=[hack.slug, item.pk])).content, "Skipped rows")
+    skipped = rows_of(client.get(reverse("hackathon_import_skipped", args=[hack.slug, item.pk])).content, "Skipped rows")
     assert [r[0] for r in skipped[1:]] == [3, 4, 5, 6, 7, 8] and "not a valid email" in skipped[1][1]
     assert ImportMapping.objects.get(event=hack, kind="students").mapping["f:shirt"] == "T-shirt size"
 

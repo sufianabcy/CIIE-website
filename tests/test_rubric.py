@@ -10,7 +10,8 @@ from tests.marking import typed_marks
 from hackathon import rubric, services
 from hackathon.forms import MarksForm
 from hackathon.models import Assignment, Round, RoundOutcome, RubricSettings, Score
-from tests.test_hackathon import hack, setup, sheet  # noqa: F401
+from tests.excel import rows_of
+from tests.test_hackathon import hack, setup  # noqa: F401
 
 
 def round_post(round_, criteria, **extra):
@@ -255,7 +256,7 @@ def test_final_sheet_weighted_total_rank_and_round_sheets(setup, admin_user):
     services.allocate_room(round2, a, setup["rooms"][0])
     submit(a.assignments.get(round=round2, team=alpha), {pitch: 4}, recommendation="Pursue as a startup")
     _, content = build_export(event, "marks", admin_user)
-    final = sheet(content, "Final")
+    final = rows_of(content, "Final")
     header = final[0]
     assert header[:7] == ("Team no", "Team", "Project title", "Category", "Members", "Members' KL IDs", "Room")
     rows = {r[1]: r for r in final[1:]}
@@ -270,14 +271,14 @@ def test_final_sheet_weighted_total_rank_and_round_sheets(setup, admin_user):
     assert rows["Alpha"][header.index("Self-score gap (faculty % minus self-score %)")] == 10  # 90 - 80
     assert rows["Alpha"][header.index("Recommendation")] == "Pursue as a startup"
     assert rows["Beta"][header.index("Red flags")] == 1
-    r1 = sheet(content, "R1 Round 1")
+    r1 = rows_of(content, "R1 Round 1")
     h = r1[0]
     for col in ("Idea (/10)", "Idea band", "Total", "One strength to tell the team", "Red flags", "Self-score", "Evaluator",
                 "Employee ID", "Submitted at"):
         assert col in h
     alpha_row = next(r for r in r1[1:] if r[1] == "Alpha")
     assert alpha_row[h.index("Idea band")] == "Strong" and alpha_row[h.index("One strength to tell the team")] == "Clear"
-    rub = sheet(content, "Rubric")
+    rub = rows_of(content, "Rubric")
     assert (None, "Idea", None, 10) == rub[2][:4] and any(r[0] == "Strong" and r[1] == 85 for r in rub)
 
 

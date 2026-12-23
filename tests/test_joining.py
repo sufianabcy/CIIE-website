@@ -21,9 +21,9 @@ from registrations.services import RegistrationError, add_person, cancel, cancel
 from results.models import Result
 from teams.services import TeamError, join, membership_of, new_team
 from teams.signup import register_team
+from tests.excel import xlsx
 from tests.reading import main_words
 from tests.signing_up import new_team as boxes
-from tests.test_team_import import xlsx
 
 Source = Registration.Source
 

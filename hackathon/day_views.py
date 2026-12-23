@@ -4,40 +4,27 @@ Volunteers use the By floor page and attendance; they never see marks. The floor
 only "submitted or not" per faculty and team, for everyone.
 """
 
-from io import BytesIO
-
 from django import forms
 from django.db import transaction
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404, HttpResponse
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from openpyxl import Workbook
 
 from access.models import EventJob
 from access.parts import RUN_EVENT
 from access.rules import Rights, can, must
 from access.selectors import event_for
-from events.exports import _local, _sheet
 from events.models import Event
+from spreadsheets.writing import Book, download
 
 from . import rooms as room_tools
 from .models import Assignment, Attendance, Room, Round, Team
 from .selectors import open_sessions, volunteer_rooms
-
-XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
-
-def _download(filename, wb):
-    buffer = BytesIO()
-    wb.save(buffer)
-    response = HttpResponse(buffer.getvalue(), content_type=XLSX)
-    response["Content-Disposition"] = f'attachment; filename="{filename}"'
-    return response
 
 
 def _round(request, event):
@@ -193,7 +180,7 @@ def by_floor(request, slug):
 def by_floor_export(request, slug):
     event = event_for(request.user, slug, "see_floors", "rooms")
     ctx = _floor_context(request, event)
-    wb = Workbook()
+    book = Book()
     rows = []
     for (block, floor), rooms in ctx["floors"]:
         for r in rooms:
@@ -207,10 +194,10 @@ def by_floor_export(request, slug):
                 progress = ", ".join(f"{f}: {'done' if s else 'pending'}" for f, s in t["progress"]) if ctx["can_progress"] else ""
                 rows.append(row + [t["team"].number, t["team"].name, ", ".join(t["members"]), t["team"].project_title, t["team"].category,
                                    ("Present" if att.present else "Absent") if att else "Not marked", progress])
-    _sheet(wb, "By floor", ["Block", "Floor", "Room", "Max teams", "Faculty", "Team no", "Team", "Members", "Project", "Category",
-                            f"Attendance ({ctx['round'] or 'no round'})", "Marking (done or pending, never marks)"], rows,
-           text_columns=["Team no"])
-    return _download(f"{event.slug}-by-floor.xlsx", wb)
+    book.add("By floor", ["Block", "Floor", "Room", "Max teams", "Faculty", "Team no", "Team", "Members", "Project", "Category",
+                          f"Attendance ({ctx['round'] or 'no round'})", "Marking (done or pending, never marks)"], rows,
+             text_columns=["Team no"])
+    return download(f"{event.slug}-by-floor.xlsx", book.content())
 
 
 # --- Attendance -----------------------------------------------------------------------------------
@@ -256,7 +243,7 @@ def attendance_export(request, slug):
     rights = Rights(request.user, event)
     if not (rights.can("take_attendance") or rights.can("judge_attendance") or rights.can("download")):
         raise PermissionDenied
-    wb = Workbook()
+    book = Book()
     marks = Attendance.objects.filter(round__event=event).select_related(
         "round", "team__room", "faculty__person", "marked_by", "undone_by").order_by("round__position", "marked_at")
     mine = volunteer_rooms(rights)
@@ -274,13 +261,13 @@ def attendance_export(request, slug):
         members = ", ".join(regs.get(i, "?") for i in a.members_present)
         return [a.round.name, "Team" if a.team_id else "Faculty", a.team.number if a.team_id else "", who,
                 a.team.category if a.team_id else "", room, "Present" if a.present else "Absent", members,
-                a.marked_by.display_name, _local(a.marked_at),
-                a.undone_by.display_name if a.undone_by else "", _local(a.undone_at), a.undo_reason]
+                a.marked_by.display_name, a.marked_at,
+                a.undone_by.display_name if a.undone_by else "", a.undone_at, a.undo_reason]
 
     headers = ["Round", "Who", "Team no", "Name", "Category", "Room", "Mark", "Members ticked present", "Marked by", "Marked at", "Undone by", "Undone at", "Why undone"]
-    _sheet(wb, "Attendance", headers, [row(a) for a in marks if not a.undone_at])
-    _sheet(wb, "Undone and replaced", headers, [row(a) for a in marks if a.undone_at])
-    return _download(f"{event.slug}-attendance.xlsx", wb)
+    book.add("Attendance", headers, [row(a) for a in marks if not a.undone_at])
+    book.add("Undone and replaced", headers, [row(a) for a in marks if a.undone_at])
+    return download(f"{event.slug}-attendance.xlsx", book.content())
 
 
 # --- Volunteers' home ------------------------------------------------------------------------------

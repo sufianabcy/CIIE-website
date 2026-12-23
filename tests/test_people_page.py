@@ -4,14 +4,12 @@ own tests. All names, IDs and emails here are made up."""
 import re
 from datetime import timedelta
 from decimal import Decimal
-from io import BytesIO
 
 import pytest
 from django.core import mail
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
-from openpyxl import Workbook
 
 from access.models import EventJob
 from access.parts import ORGANISER_PARTS, PRESETS
@@ -21,19 +19,9 @@ from hackathon import services
 from hackathon.models import Assignment, Attendance, Criterion, Room, Round, Score, Team, TeamMember
 from people.models import Person
 from registrations.services import register
+from tests.excel import xlsx
 
 Job = EventJob.Job
-
-
-def xlsx(rows):
-    wb = Workbook()
-    for row in rows:
-        wb.active.append(row)
-    buffer = BytesIO()
-    wb.save(buffer)
-    buffer.seek(0)
-    buffer.name = "people.xlsx"
-    return buffer
 
 
 @pytest.fixture

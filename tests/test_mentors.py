@@ -16,7 +16,8 @@ from hackathon import services
 from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
 from home.cards import cards_for
 from registrations.services import register
-from tests.test_people_page import Page, refused, xlsx
+from tests.excel import xlsx
+from tests.test_people_page import Page, refused
 
 Job = EventJob.Job
 

@@ -14,7 +14,8 @@ from people.models import Person
 from registrations.models import Registration
 from registrations.services import RegistrationError, register
 from tests.signing_up import new_team
-from tests.test_team_import import choose, upload, xlsx
+from tests.excel import xlsx
+from tests.test_team_import import choose, upload
 
 
 def test_closed_registration_refuses_students_but_not_organisers(client, make_event, make_person, admin_user):

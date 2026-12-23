@@ -1,12 +1,10 @@
 """The winners of an event: one person chooses them, someone else looks at them once more, and then everyone sees them."""
 
 from datetime import timedelta
-from io import BytesIO
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from openpyxl import load_workbook
 
 from access.models import EventJob
 from access.services import change_job, give_job
@@ -16,6 +14,7 @@ from registrations.services import register
 from results.models import Result
 from results.selectors import entrants, prizes
 from results.services import SameEyes, choose, hide, show
+from tests.excel import rows_of
 from tests.reading import words
 
 pytestmark = pytest.mark.django_db
@@ -239,6 +238,6 @@ def test_the_winners_in_the_report_and_in_the_excel_file(client, ideathon, teams
     show(ideathon, by=second)
     assert "The winners (" not in report() and "Winners 1st place: Rocket" in report()
 
-    rows = list(load_workbook(BytesIO(client.get(reverse("event_export", args=[ideathon.slug, "results"])).content))["Results"].values)
+    rows = rows_of(client.get(reverse("event_export", args=[ideathon.slug, "results"])).content, "Results")
     column = rows[0].index("Team")
     assert [(row[1], row[column], row[column + 1]) for row in rows[1:]] == [("1st place", "Rocket", "Asha"), ("1st place", "Rocket", "Ravi")]

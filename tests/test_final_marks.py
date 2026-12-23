@@ -18,13 +18,10 @@ from hackathon import rubric_file, services
 from hackathon.models import Room, Round, RoundOutcome, Team, TeamMember
 from people.models import Person
 from registrations.services import register
+from tests.excel import rows_of
 
 SAMPLE = Path(__file__).with_name("rubric_sample.json")
 PROMPTS = ["Sample prompt: a good point", "Sample prompt: a next step"]
-
-
-def rows(content, name):
-    return list(load_workbook(BytesIO(content))[name].iter_rows(values_only=True))
 
 
 @pytest.fixture
@@ -78,7 +75,7 @@ def test_final_sheet_one_row_per_team(marked, admin_user):
     _, content = build_export(marked["event"], "marks", admin_user)
     assert load_workbook(BytesIO(content)).sheetnames[:6] == [
         "Final", "R1 Sample round one", "R2 Sample round two", "R3 Sample round three", "Rubric", "Mark changes"]
-    final = rows(content, "Final")
+    final = rows_of(content, "Final")
     header = final[0]
     assert list(header) == [
         "Team no", "Team", "Project title", "Category", "Members", "Members' KL IDs", "Room",
@@ -105,7 +102,7 @@ def test_final_sheet_one_row_per_team(marked, admin_user):
 
 def test_one_sheet_per_round_with_a_row_per_evaluator(marked, admin_user):
     _, content = build_export(marked["event"], "marks", admin_user)
-    sheet = rows(content, "R1 Sample round one")
+    sheet = rows_of(content, "R1 Sample round one")
     header = sheet[0]
     for column in ("Team no", "Team", "Sample criterion A (/60)", "Sample criterion A band", "Sample criterion B (/40)",
                    "Sample criterion B band", "Total", *PROMPTS, "Red flags", "Self-score", "Evaluator", "Employee ID", "Submitted at"):
@@ -118,7 +115,7 @@ def test_one_sheet_per_round_with_a_row_per_evaluator(marked, admin_user):
     assert row[header.index("Submitted at")] is not None and row[header.index("Status")] == "Submitted"
     flagged = next(r for r in sheet[1:] if r[1] == "Team 2" and r[header.index("Evaluator")] == "Dr. Evaluator 1")
     assert flagged[header.index("Red flags")] == "Sample flag one."
-    r3 = rows(content, "R3 Sample round three")
+    r3 = rows_of(content, "R3 Sample round three")
     h3 = r3[0]
     rockets_x = next(r for r in r3[1:] if r[1] == "Rockets" and r[h3.index("Evaluator")] == "Dr. Evaluator 1")
     assert rockets_x[h3.index("Self-score")] == 18 and rockets_x[h3.index("Recommendation")] == "Sample: keep going"
@@ -126,7 +123,7 @@ def test_one_sheet_per_round_with_a_row_per_evaluator(marked, admin_user):
 
 def test_rubric_sheet(marked, admin_user):
     _, content = build_export(marked["event"], "marks", admin_user)
-    rub = rows(content, "Rubric")
+    rub = rows_of(content, "Rubric")
     flat = [c for r in rub for c in r if c is not None]
     assert "Sample criterion F" in flat and "Sample strong A" in flat and "Sample focus two" in flat
     assert any(r[0] == "Bright" and r[1] == 80 and r[2] == 100 and r[3] == "Sample meaning for the top band" for r in rub)

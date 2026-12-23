@@ -8,7 +8,6 @@ can never reach. All people, IDs and text are made up; the rubric is tests/rubri
 
 import re
 from datetime import timedelta
-from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -16,7 +15,6 @@ from django.core import mail
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
-from openpyxl import Workbook, load_workbook
 
 from access.models import EventJob
 from access.services import give_job
@@ -24,21 +22,11 @@ from hackathon import rubric_file, services
 from hackathon.models import Assignment, FacultyRequest, Room, Round, RoundOutcome, Score, Team, TeamMember
 from people.models import Person
 from registrations.services import register
+from tests.excel import rows_of, xlsx
 
 SAMPLE = Path(__file__).with_name("rubric_sample.json")
 NEW_PASSWORD = "Quiet-Harbour-Lamp-71"
 PROMPTS = ["Sample prompt: a good point", "Sample prompt: a next step"]
-
-
-def xlsx(rows, name="upload.xlsx"):
-    wb = Workbook()
-    for row in rows:
-        wb.active.append(row)
-    buffer = BytesIO()
-    wb.save(buffer)
-    buffer.seek(0)
-    buffer.name = name
-    return buffer
 
 
 def run_import(client, event, kind, file, **extra):
@@ -177,7 +165,7 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     assert not RoundOutcome.objects.get(round=round1, team=team2).advanced
     response = client.get(reverse("event_export", args=[event.slug, "marks"]))
     assert response.status_code == 200
-    final = list(load_workbook(BytesIO(response.content))["Final"].iter_rows(values_only=True))
+    final = rows_of(response.content, "Final")
     header = final[0]
     by_team = {r[header.index("Team")]: r for r in final[1:]}
     assert by_team["Rockets"][header.index("Round 1 (out of 100)")] == 80

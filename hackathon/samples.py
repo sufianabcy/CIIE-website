@@ -5,16 +5,13 @@ colleges takes an email where the others need a KL ID, and every question at sig
 """
 
 import re
-from io import BytesIO
 
 from django.utils.text import capfirst, slugify
-from openpyxl import Workbook
-from openpyxl.utils import get_column_letter
 
 from access.models import EventJob
 from access.parts import jobs_at
-from events.exports import TEXT, _sheet
 from people.finder import kl_email_for
+from spreadsheets.writing import Book
 
 from . import services
 from .imports import auto_match, sheet_words, targets
@@ -133,16 +130,12 @@ def sample_file(event, kind) -> tuple[str, bytes]:
     # What few sheets need is only listed on the last sheet: every switch of a job, and teams made by number.
     extra = set(services.switch_columns()) if kind == "people" else set() if event.is_hackathon else {"team_number"}
     shown = [i for i, target in enumerate(columns) if target.key not in extra]
-    wb = Workbook()
-    first = _sheet(wb, "Fill this in", [headings[i] for i in shown], [])
-    example = _sheet(wb, "Example", [headings[i] for i in shown],
-                     [[_example(columns[i], row) for i in shown] for row in _example_rows(event, kind)])
-    for letter in map(get_column_letter, range(1, len(shown) + 1)):
-        first.column_dimensions[letter].width = example.column_dimensions[letter].width
-        first.column_dimensions[letter].number_format = TEXT  # an ID or a date stays as it was typed
-    _sheet(wb, "What goes in", ["Column", "Must be there", "What to write"],
-           [[headings[i].removesuffix(" *"), "Yes" if target.required else "" if i in shown else "Add it if you need it", _note(event, kind, target)]
-            for i, target in enumerate(columns)])
-    buffer = BytesIO()
-    wb.save(buffer)
-    return f"{event.slug}-{slugify(sheet_words(event, kind).name)}-sample.xlsx", buffer.getvalue()
+    names = [headings[i] for i in shown]
+    example = [[_example(columns[i], row) for i in shown] for row in _example_rows(event, kind)]
+    book = Book()
+    book.add("Fill this in", names, [], text_columns=names, wide_enough_for=example)  # an ID or a date stays as it was typed
+    book.add("Example", names, example)
+    book.add("What goes in", ["Column", "Must be there", "What to write"],
+             [[headings[i].removesuffix(" *"), "Yes" if target.required else "" if i in shown else "Add it if you need it", _note(event, kind, target)]
+              for i, target in enumerate(columns)])
+    return f"{event.slug}-{slugify(sheet_words(event, kind).name)}-sample.xlsx", book.content()
