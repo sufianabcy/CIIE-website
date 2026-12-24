@@ -14,7 +14,8 @@ from django.utils import timezone
 from access.services import give_job
 from attendance.services import make_links, note
 from hackathon import services
-from hackathon.models import Assignment, Attendance, Round
+from hackathon.models import Attendance
+from judging.models import Assignment, Round
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register

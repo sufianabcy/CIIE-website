@@ -5,10 +5,10 @@ from decimal import Decimal
 from django import forms
 
 from events.fields import MomentInput
+from judging import rubric
+from judging.models import Criterion, Round, RubricSettings
 
-from . import rubric
 from .forms import BaseCriterionFormSet, plain_number
-from .models import Criterion, Round, RubricSettings
 
 
 class RoundForm(forms.ModelForm):

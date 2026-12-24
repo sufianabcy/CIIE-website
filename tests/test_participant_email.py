@@ -10,7 +10,7 @@ from django.utils import timezone
 from access.services import change_job, give_job
 from events.models import Event
 from hackathon import services
-from hackathon.models import Assignment, Criterion, Round, Score
+from judging.models import Assignment, Criterion, Round, Score
 from mailer.models import OutboxEmail
 from mailer.services import current_budget
 from people.models import Person

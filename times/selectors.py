@@ -10,8 +10,8 @@ from datetime import datetime
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from hackathon.rubric import eligible_team_ids, eligible_teams, sheets_of
-from hackathon.selectors import chosen_round
+from judging.rubric import eligible_team_ids, eligible_teams, sheets_of
+from judging.selectors import chosen_round
 from teams.models import team_number_order
 from teams.selectors import membership_of
 

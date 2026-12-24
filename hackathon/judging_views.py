@@ -17,12 +17,12 @@ from django.views.decorators.cache import never_cache
 
 from access.rules import Rights
 from access.selectors import event_for
+from judging import allocation as judging, rubric
+from judging.models import Assignment, Round
+from judging.selectors import chosen_round, events_to_copy_from, rounds_with_counts, standings
 from teams.models import team_number_order
 
-from . import judging, rubric
 from .judging_forms import RoundForm, ShareOutForm, SheetsForm, mark_sheet
-from .models import Assignment, Round
-from .selectors import chosen_round, events_to_copy_from, rounds_with_counts, standings
 
 
 def _address(event, name, *args) -> str:

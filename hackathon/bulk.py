@@ -12,6 +12,7 @@ from attendance.models import Presence
 from attendance.selectors import noted_about
 from attendance.services import forget as forget_attendance
 from checkin.services import forget as forget_scans
+from judging.models import Assignment, RoundOutcome, Score
 from people.finder import find
 from registrations.models import Registration
 from registrations.services import cancel
@@ -19,7 +20,7 @@ from teams.models import Team
 from teams.selectors import is_used
 from teams.services import drop_if_empty
 
-from .models import Assignment, Attendance, PersonDetails, RoundOutcome
+from .models import Attendance, PersonDetails
 
 REPLACE_KINDS = ("students", "teams", "faculty")
 
@@ -142,8 +143,6 @@ def _takes_part(event):
 def clear_counts(event) -> dict:
     """What "Remove all students and teams" would delete, for the confirmation page."""
     from results.models import Result
-    from .models import Score
-
     regs = _takes_part(event)
     assignments = Assignment.objects.filter(team__event=event)
     return {

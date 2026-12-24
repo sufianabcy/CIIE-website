@@ -2,10 +2,10 @@ from django import forms
 
 from access.models import EventJob
 from events.fields import MomentInput
+from judging.models import STAR_SCALE, Round, marks_for_rating
 from people.fields import NameField, PhoneField
 from teams.models import Room
 
-from .models import STAR_SCALE, Round, marks_for_rating
 
 
 def plain_number(value):

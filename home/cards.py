@@ -11,7 +11,8 @@ from access.selectors import events_where
 from attendance.selectors import as_it_stands, open_links, where_to_tick
 from events.models import Event
 from events.selectors import with_counts
-from hackathon.selectors import JudgedRound, rounds_to_judge, teams_to_mentor
+from judging.selectors import JudgedRound, rounds_to_judge
+from teams.selectors import teams_to_mentor
 from times.selectors import by_time
 
 from .words import is_on, moment

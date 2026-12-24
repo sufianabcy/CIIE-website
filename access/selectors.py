@@ -37,6 +37,14 @@ def event_for(person, slug: str, action: str = RUN_EVENT, block: str = "") -> Ev
     return event
 
 
+def volunteer_rooms(rights) -> list[int] | None:
+    """None for organisers (every room), or the ids of the rooms this volunteer looks after (maybe none)."""
+    if rights.can(RUN_EVENT):
+        return None
+    volunteer = rights.jobs.get(EventJob.Job.VOLUNTEER)
+    return list(volunteer.rooms.values_list("pk", flat=True)) if volunteer else []
+
+
 def own_password_only(people, by) -> dict[int, str]:
     """{person id: why} for those of these people who don't get a new password from this person.
 

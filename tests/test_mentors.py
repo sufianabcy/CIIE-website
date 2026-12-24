@@ -13,10 +13,11 @@ from access.models import EventJob
 from access.services import give_job
 from events.models import Event
 from hackathon import services
-from hackathon.models import Assignment, Criterion, Round, Score
 from home.cards import cards_for
+from judging.models import Assignment, Criterion, Round, Score
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
+from teams.services import set_mentor
 from tests.excel import xlsx
 from tests.test_people_page import Page, refused
 
@@ -212,7 +213,7 @@ def judged(hack, make_person, teacher):
         assignment = Assignment.objects.create(round=round_, faculty=judge, team=team)
         Score.objects.create(assignment=assignment, criterion=criterion, marks=Decimal(marks))
         people[name] = teacher(f"Dr. {name} Mentor", f"EMP81{number}")
-        services.set_mentor(team, people[name])
+        set_mentor(team, people[name])
     Assignment.objects.update(submitted_at=timezone.now())
     return people
 

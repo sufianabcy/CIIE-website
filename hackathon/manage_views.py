@@ -29,6 +29,9 @@ from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, own_password_only
 from access.services import change_job, give_job, remove_job
 from events.fields import MomentInput
+from judging import rubric, rubric_file
+from judging.models import Assignment, Criterion, Round
+from judging.selectors import events_to_copy_from
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
 from registrations.models import Registration
@@ -43,8 +46,7 @@ from . import fields as detail_fields
 from . import judging_views, services
 from . import rooms as room_tools
 from .forms import BaseCriterionFormSet
-from .models import Assignment, Criterion, FieldDefinition, Round
-from .selectors import events_to_copy_from
+from .models import FieldDefinition
 
 
 def _ctx(request, event, section, **extra):
@@ -747,8 +749,6 @@ class RoundForm(forms.ModelForm):
         }
 
     def __init__(self, *args, event, **kwargs):
-        from . import rubric
-
         super().__init__(*args, **kwargs)
         self.instance.event = event
         self.fields["key_criterion"].queryset = self.instance.criteria.all() if self.instance.pk else Criterion.objects.none()
@@ -827,8 +827,6 @@ def rounds(request, slug):
 @login_required
 def round_edit(request, slug, pk=None):
     """A round: its times, and (with the fields switch) its rubric. The rubric locks once marks exist."""
-    from . import rubric
-
     event = event_for(request.user, slug, "edit_rounds", "judges")
     if not event.is_hackathon:
         return judging_views.round_page(request, event, pk)
@@ -1149,8 +1147,6 @@ class RubricSettingsForm(forms.Form):
 @never_cache
 @login_required
 def rubric_settings(request, slug):
-    from . import rubric
-
     event = event_for(request.user, slug, "manage_fields", "judges")
     if not event.is_hackathon and "all" not in request.GET and request.POST.get("action") != "copy":
         return judging_views.sheet_settings(request, event)
@@ -1201,8 +1197,6 @@ def rubric_download(request, slug):
     """This event's rubric as a .json file, in the format "Import rubric from a file" reads."""
     from django.http import HttpResponse
 
-    from . import rubric_file
-
     event = event_for(request.user, slug, "manage_fields", "judges")
     response = HttpResponse(rubric_file.export_text(event), content_type="application/json; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{event.slug}-rubric.json"'
@@ -1213,8 +1207,6 @@ def rubric_download(request, slug):
 @login_required
 def rubric_import(request, slug):
     """Import a rubric file: choose the file, see what it holds, then confirm. All or nothing."""
-    from . import rubric_file
-
     event = event_for(request.user, slug, "manage_fields", "judges")
     ctx = {"title": "Import rubric from a file"}
     if request.method == "POST":

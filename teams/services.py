@@ -10,7 +10,10 @@ hold everywhere:
 
 from django.db import IntegrityError, transaction
 
+from access.models import EventJob
+from access.services import give_job
 from registrations.models import Registration
+from spreadsheets.reading import plain
 
 from .models import Room, Team, TeamMember, TeamRules, clean_team_name
 from .selectors import find_team, is_used, locked_reason, made_up_teams, membership_of, size_limits
@@ -199,6 +202,31 @@ def save_room(room) -> Room:
 def move_to_room(teams, room) -> None:
     """Put these teams in one room, or in none. Whether they fit there is asked first (hackathon.rooms.why_not_move)."""
     Team.objects.filter(pk__in=[team.pk for team in teams]).update(room=room)
+
+
+# --- Mentors --------------------------------------------------------------------------------------
+
+
+@transaction.atomic
+def set_mentor(team, person, name="", *, by=None) -> None:
+    """Who mentors this team from now on: this person, who gets the mentor's job here with it. Without a person, only this
+    name, which may be empty. Whoever mentored the team before keeps the job."""
+    team.mentor, team.mentor_name = person, "" if person else name
+    team.save(update_fields=["mentor", "mentor_name"])
+    if person:
+        give_job(team.event, person, EventJob.Job.MENTOR, by=by)
+
+
+@transaction.atomic
+def claim_teams(job) -> list[Team]:
+    """A new mentor gets the teams that already named them: a list of students can come before the list of mentors, and
+    then a team's mentor is only a name, an email or an employee ID that was in the sheet."""
+    person = job.person
+    called = {plain(text) for text in (person.full_name, person.email, person.contact_email, person.employee_id)} - {""}
+    teams = [team for team in job.event.teams.filter(mentor=None).exclude(mentor_name="") if plain(team.mentor_name) in called]
+    for team in teams:
+        set_mentor(team, person)
+    return teams
 
 
 # --- What students do with their own team -------------------------------------------------------

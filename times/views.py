@@ -16,10 +16,9 @@ from django.views.decorators.http import require_POST
 
 from access.parts import RUN_EVENT
 from access.rules import Rights
-from access.selectors import event_for
+from access.selectors import event_for, volunteer_rooms
 from events.models import Event
-from hackathon.judging import without_a_judge
-from hackathon.selectors import volunteer_rooms
+from judging.allocation import without_a_judge
 from teams.selectors import fetch_people
 
 from . import services

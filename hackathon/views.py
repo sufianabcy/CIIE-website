@@ -19,6 +19,9 @@ from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, events_where
 from access.services import give_job
 from events.models import Event
+from judging import rubric, rubric_file, services as marking
+from judging.models import Assignment, Round
+from judging.selectors import rounds_for_students, rounds_to_judge
 from people.finder import clean_id, find
 from people.navigation import next_page
 from registrations.models import Registration
@@ -26,17 +29,15 @@ from spreadsheets.reading import NotExcel, column_letter, sheet_names
 from spreadsheets.writing import download
 from teams import services as team_tools
 from teams.models import Room, Team, TeamMember
-from teams.selectors import locked_reason, own_place, size_limits, work_of
+from teams.selectors import locked_reason, own_place, size_limits, teams_to_mentor, work_of
 from teams.signup import bring_teammate, create_team
 from times.selectors import by_time, next_time, times_of, times_of_each
 
-from . import imports, judging_views, rubric, services
+from . import imports, judging_views, services
 from .day_views import RandomForm
 from .exports import credentials_file
 from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
-from .models import Assignment, Round
 from .samples import sample_file
-from .selectors import rounds_for_students, rounds_to_judge, teams_to_mentor
 
 # --- Admins and organisers ------------------------------------------------------
 
@@ -367,16 +368,16 @@ def round_action(request, slug, pk, action):
     round_ = get_object_or_404(Round, pk=pk, event=event)
     must(request.user, "publish" if action in ("publish", "unpublish") else "edit_rounds", event)
     if action == "open":
-        services.open_round_now(round_)
+        marking.open_round_now(round_)
         messages.success(request, f"{round_} is open for marking now.")
     elif action == "close":
-        services.close_round_now(round_)
+        marking.close_round_now(round_)
         messages.success(request, f"{round_} is closed. Faculty can no longer change marks.")
     elif action == "publish":
-        services.show_marks(round_)
+        marking.show_marks(round_)
         messages.success(request, f"Results for {round_} published: each team sees its own marks.")
     elif action == "unpublish":
-        services.hide_marks(round_)
+        marking.hide_marks(round_)
         messages.success(request, f"Results for {round_} hidden again.")
     else:
         raise Http404
@@ -475,8 +476,6 @@ def mark(request, pk):
         Assignment.objects.select_related("round__event", "team__room", "team__mentor", "faculty"),
         pk=pk, faculty__person=request.user, faculty__is_active=True,
     )
-    from . import rubric_file
-
     round_ = assignment.round
     ids = rubric.eligible_team_ids(round_)
     if ids is not None and assignment.team_id not in ids:
@@ -496,8 +495,8 @@ def mark(request, pk):
         submitting = "submit" in request.POST
         if not submitting or form.require_all():
             try:
-                services.save_ratings(assignment, form.ratings(), form.cleaned_data["remarks"], submitting, form.extra_values())
-            except (services.MarkingClosed, ValidationError) as exc:
+                marking.save_ratings(assignment, form.ratings(), form.cleaned_data["remarks"], submitting, form.extra_values())
+            except (marking.MarkingClosed, ValidationError) as exc:
                 messages.error(request, " ".join(exc.messages) if isinstance(exc, ValidationError) else str(exc))
                 return redirect("hackathon_mark", assignment.pk)
             if submitting:
@@ -706,10 +705,10 @@ def change_marks(request, slug, pk):
         if form.is_valid():
             try:
                 if reopening:
-                    services.reopen_marks(assignment, request.user, form.cleaned_data["reason"])
+                    marking.reopen_marks(assignment, request.user, form.cleaned_data["reason"])
                     messages.success(request, f"Reopened: {assignment.faculty} can change these marks again while the round is open.")
                 else:
-                    services.change_marks(assignment, request.user, form.ratings(), form.cleaned_data["reason"], form.cleaned_data["remarks"])
+                    marking.change_marks(assignment, request.user, form.ratings(), form.cleaned_data["reason"], form.cleaned_data["remarks"])
                     messages.success(request, "Marks changed. The reason is recorded and appears in the marks Excel.")
                 return redirect("hackathon_marks", slug)
             except ValidationError as exc:
@@ -780,8 +779,6 @@ def invites(request, slug):
     from mailer.models import OutboxEmail
     from registrations.notify import send_invite
 
-    from .models import Assignment as Alloc
-
     event = _invite_event(request, slug)
     regs = list(Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
                 .select_related("person", "team_membership__team__room", "team_membership__team__mentor").order_by("person__full_name"))
@@ -819,7 +816,7 @@ def invites(request, slug):
     rate = max(1, conf.MAIL_RATE_PER_MINUTE)
     return render(request, "hackathon/invites.html", {
         "event": event, "regs": regs, "status": status, "counts": counts, "progress": progress,
-        "allocated": Alloc.objects.filter(round__event=event).exists(),
+        "allocated": Assignment.objects.filter(round__event=event).exists(),
         "rounds_set": event.rounds.exclude(opens_at=None).exists(),
         "minutes": math.ceil(max(progress["never"], 1) / rate), "rate": rate,
         "rows": [(r, status.get(r.pk)) for r in regs],

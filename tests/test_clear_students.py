@@ -3,7 +3,7 @@
 from django.urls import reverse
 
 from access.services import give_job
-from hackathon.models import Assignment, Criterion, Round, Score
+from judging.models import Assignment, Criterion, Round, Score
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -65,8 +65,6 @@ def test_button_on_students_tab_for_admins(client, marked, admin_user):
 
 
 def test_remove_all_allocations(client, marked, admin_user):
-    from hackathon.models import Assignment
-
     event = marked["event"]
     clear = reverse("hackathon_manage_allocations_clear", args=[event.slug])
     total = Assignment.objects.filter(round__event=event).count()

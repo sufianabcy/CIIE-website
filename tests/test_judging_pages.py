@@ -12,9 +12,9 @@ from django.utils import timezone
 from access.models import EventJob
 from access.services import change_job, give_job
 from events.models import Event
-from hackathon import judging, rubric
-from hackathon.models import Assignment, Criterion, Round
-from hackathon.services import hide_marks, save_ratings, show_marks
+from judging import allocation as judging, rubric
+from judging.models import Assignment, Criterion, Round
+from judging.services import hide_marks, save_ratings, show_marks
 from registrations.services import register
 from teams.models import Team, TeamMember
 from tests.reading import words

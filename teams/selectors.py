@@ -1,6 +1,7 @@
 """Looking things up about teams: the rules of an event for them, who is in which one, and what they work on."""
 
 import re
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -94,6 +95,23 @@ def own_place(person, slug) -> Registration:
         Registration.objects.select_related("event__kind", "person"), ~Q(event__status=Event.Status.DRAFT),
         event__slug=slug, event__blocks__contains=["teams"], person=person, status=Registration.Status.CONFIRMED,
     )
+
+
+# --- Mentors ------------------------------------------------------------------------------------
+
+
+def mentored_teams(event) -> dict[int, list[Team]]:
+    """{person: the teams they mentor}, for the mentors of this event who have an account."""
+    teams = defaultdict(list)
+    for team in sorted(event.teams.exclude(mentor=None), key=team_number_order):
+        teams[team.mentor_id].append(team)
+    return dict(teams)
+
+
+def teams_to_mentor(job, *also) -> list[Team]:
+    """The teams of this mentor. also: what else to fetch with each team."""
+    teams = job.event.teams.filter(mentor=job.person_id).select_related("room", "problem").prefetch_related(*also)
+    return sorted(teams, key=team_number_order)
 
 
 # --- What teams work on -------------------------------------------------------------------------

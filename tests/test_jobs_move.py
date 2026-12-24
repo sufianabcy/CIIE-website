@@ -11,7 +11,8 @@ from django.utils import timezone
 from access.models import EventJob
 from access.rules import ACTIONS, Rights
 from events.models import Event
-from hackathon.models import Assignment, Attendance
+from hackathon.models import Attendance
+from judging.models import Assignment
 from people.models import Person
 from tests.old_portal import OldPortal, old_portal
 

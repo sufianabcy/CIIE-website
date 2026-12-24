@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 
 from access.rules import can
 from access.selectors import event_for
-from hackathon.selectors import best_teams
+from judging.selectors import best_teams
 
 from . import services
 from .forms import Prizes

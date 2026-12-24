@@ -16,7 +16,8 @@ from access.parts import ORGANISER_PARTS, PRESETS
 from access.services import change_job, give_job
 from events.models import Event
 from hackathon import services
-from hackathon.models import Assignment, Attendance, Criterion, Round, Score
+from hackathon.models import Attendance
+from judging.models import Assignment, Criterion, Round, Score
 from people.models import Person
 from registrations.services import register
 from teams.models import Room, Team, TeamMember

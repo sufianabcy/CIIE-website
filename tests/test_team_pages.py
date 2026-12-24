@@ -8,7 +8,7 @@ from django.urls import reverse
 
 from access.models import EventJob
 from access.services import change_job, give_job
-from hackathon.models import Assignment, Round
+from judging.models import Assignment, Round
 from teams import ideas
 from teams.models import Problem, Room, Team
 from teams.selectors import not_in_a_team

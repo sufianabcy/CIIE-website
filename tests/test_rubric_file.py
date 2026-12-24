@@ -15,8 +15,9 @@ from django.urls import reverse
 
 from tests.marking import typed_marks
 from access.services import change_job, give_job
-from hackathon import rubric, rubric_file, services
-from hackathon.models import Round, Score
+from hackathon import services
+from judging import rubric, rubric_file
+from judging.models import Round, Score
 from tests.test_hackathon import hack, make_faculty, setup  # noqa: F401
 
 SAMPLE = Path(__file__).with_name("rubric_sample.json")

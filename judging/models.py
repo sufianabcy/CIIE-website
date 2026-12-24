@@ -1,0 +1,332 @@
+"""Judging: rounds, each with a mark sheet, who marks which team, the marks, and which teams go on.
+
+The tables were made when this was still part of the hackathon app, and they keep those names. So the version before this one
+still runs if a deploy is rolled back.
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+import pghistory
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+from teams.models import Team, TeamMember
+
+
+STAR_SCALE = 5  # faculty rate each criterion from 1 to 5 stars
+
+
+def marks_for_rating(rating, max_marks) -> Decimal:
+    """Marks for a star rating: rating / 5 x the criterion's maximum, to 2 decimals (halves round up).
+    4 stars out of 10 is 8; 1 star out of 12.25 is 2.45."""
+    return (Decimal(rating) * Decimal(str(max_marks)) / STAR_SCALE).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+@pghistory.track(meta={"db_table": "hackathon_roundevent"})
+class Round(models.Model):
+    """A judging round. Its rubric can be marked only while it is open."""
+
+    event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="rounds")
+    name = models.CharField(max_length=100)
+    position = models.PositiveSmallIntegerField("order", default=1)
+    opens_at = models.DateTimeField(null=True, blank=True, help_text="Marking opens. Empty: closed.")
+    closes_at = models.DateTimeField(null=True, blank=True, help_text="Marking closes. Empty: stays open once opened.")
+    results_published_at = models.DateTimeField(
+        null=True, blank=True, help_text="When set, each team can see its own marks for this round."
+    )
+    focus = models.TextField("focus", blank=True, help_text="What this round is about, shown to faculty.")
+    suggested_questions = models.TextField(blank=True, help_text="Questions faculty can ask, shown on the marksheet.")
+    total_marks = models.DecimalField("round total", max_digits=6, decimal_places=2, default=100,
+                                      help_text="The criteria's max marks should add up to this.")
+    weight = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True,
+                                 help_text="Share of the weighted total, e.g. 0.25. All rounds together make 1.")
+    min_total = models.DecimalField("advance with at least", max_digits=6, decimal_places=2, null=True, blank=True,
+                                    help_text="Optional: the average total a team needs to go to the next round.")
+    key_criterion = models.ForeignKey("Criterion", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                      help_text="Optional: a criterion that must reach a band to advance.")
+    key_min_band = models.CharField("key criterion at least", max_length=40, blank=True)
+    allow_override = models.BooleanField("evaluators may recommend advancing anyway", default=False)
+    comment_prompts = models.JSONField(default=list, blank=True, help_text="One prompt per line, filled in by faculty for each team.")
+    rubric_unlocked = models.BooleanField(default=False, editable=False, help_text="An admin unlocked the rubric after marks exist.")
+    release_marks_at = models.DateTimeField(
+        "show marks to students from", null=True, blank=True,
+        help_text="Teams see their own marks for this round automatically from this time.",
+    )
+
+    class Meta:
+        db_table = "hackathon_round"
+        ordering = ["event", "position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["event", "position"], name="round_position_unique_per_event"),
+            models.CheckConstraint(
+                condition=Q(opens_at__isnull=True) | Q(closes_at__isnull=True) | Q(closes_at__gt=models.F("opens_at")),
+                name="round_closes_after_opens",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def marks_released(self, now=None) -> bool:
+        now = now or timezone.now()
+        return bool(self.results_published_at or (self.release_marks_at and now >= self.release_marks_at))
+
+    def is_open(self, now=None) -> bool:
+        now = now or timezone.now()
+        if not self.opens_at or now < self.opens_at:
+            return False
+        return not self.closes_at or now < self.closes_at
+
+    @property
+    def state(self) -> str:
+        now = timezone.now()
+        if self.is_open(now):
+            return "open"
+        if self.opens_at and now < self.opens_at:
+            return "upcoming"
+        return "closed" if self.opens_at else "not scheduled"
+
+    @property
+    def out_of(self) -> Decimal:
+        return sum((c.max_marks for c in self.criteria.all()), Decimal("0"))
+
+
+@pghistory.track(meta={"db_table": "hackathon_criterionevent"})
+class Criterion(models.Model):
+    """One rubric row of a round, for example "Innovation, out of 10"."""
+
+    round = models.ForeignKey(Round, on_delete=models.CASCADE, related_name="criteria")
+    label = models.CharField(max_length=200)
+    tag = models.CharField(max_length=60, blank=True, help_text="A short tag, e.g. Q3.")
+    strong_text = models.TextField("strong looks like", blank=True)
+    weak_text = models.TextField("weak looks like", blank=True)
+    description = models.CharField(
+        "guidance", max_length=500, blank=True, help_text="What faculty should look for. Shown next to the marks box."
+    )
+    max_marks = models.DecimalField(max_digits=6, decimal_places=2, validators=[MinValueValidator(Decimal("0.5"))])
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        db_table = "hackathon_criterion"
+        ordering = ["round", "position", "id"]
+        verbose_name = "rubric criterion"
+        verbose_name_plural = "rubric criteria"
+        constraints = [models.CheckConstraint(condition=Q(max_marks__gt=0), name="hackathon_criterion_max_positive")]
+
+    def __str__(self):
+        return f"{self.label} (out of {self.max_marks.normalize():f})"
+
+    def clean(self):
+        # Star ratings follow the maximum; only marks typed in before star ratings hold it up.
+        if self.pk and self.max_marks is not None:
+            highest = self.scores.filter(rating__isnull=True).aggregate(m=models.Max("marks"))["m"]
+            if highest is not None and highest > self.max_marks:
+                raise ValidationError({"max_marks": f"A faculty member already gave {highest.normalize():f}. The maximum cannot go below that."})
+
+    def save(self, *args, **kwargs):
+        before = Criterion.objects.filter(pk=self.pk).values_list("max_marks", flat=True).first() if self.pk else None
+        super().save(*args, **kwargs)
+        if before is not None and before != self.max_marks:
+            for score in self.scores.filter(rating__isnull=False):
+                score.criterion = self
+                score.save(update_fields=["marks", "updated_at"])
+
+
+def room_conflict(round_id, faculty_id, team, exclude_pk=None) -> str:
+    """Why this faculty member can't take this team in this round under the one-room rule, or ""."""
+    others = (
+        Assignment.objects.filter(round_id=round_id, faculty_id=faculty_id)
+        .exclude(pk=exclude_pk)
+        .exclude(team__room_id=team.room_id)
+        .select_related("team__room")
+        .first()
+    )
+    if not others:
+        return ""
+    where = others.team.room.name if others.team.room else "no room"
+    here = team.room.name if team.room else "no room"
+    return f"In this round they already judge teams in {where}; one faculty member judges one room per round, and {team.name} is in {here}."
+
+
+def member_conflict(person_id, team) -> str:
+    """Why this person can't judge this team: they are one of its members (a faculty member who is also a student). Or ""."""
+    if team.pk and TeamMember.objects.filter(team=team, registration__person_id=person_id).exists():
+        return f"They are a member of {team.name}, so they can't judge it."
+    return ""
+
+
+def volunteer_conflict(person_id, team) -> str:
+    """Why this person can't judge this team: they volunteer (take attendance) in its room. Or ""."""
+    if not team.room_id:
+        return ""
+    if team.room.volunteers.active().filter(person=person_id).exists():
+        return (f"They volunteer in {team.room.name}, where they take attendance for {team.name}, "
+                "so they can't judge it. Change their rooms under Who does what first.")
+    return ""
+
+
+@pghistory.track(meta={"db_table": "hackathon_assignmentevent"})
+class Assignment(models.Model):
+    """This faculty member judges this team in this round."""
+
+    class Source(models.TextChoices):
+        WEBSITE = "website", "Allocated on the website"
+        IMPORT = "import", "Imported from Excel"
+        RANDOM = "random", "Allocated randomly"
+
+    round = models.ForeignKey(Round, on_delete=models.PROTECT, related_name="assignments")
+    faculty = models.ForeignKey("access.EventJob", on_delete=models.PROTECT, related_name="assignments")
+    team = models.ForeignKey(Team, on_delete=models.PROTECT, related_name="assignments")
+    source = models.CharField(max_length=20, choices=Source.choices, default=Source.WEBSITE)
+    remarks = models.TextField(blank=True)
+    comments = models.JSONField(default=dict, blank=True, help_text="The round's comment prompts and the answers.")
+    red_flags = models.JSONField(default=list, blank=True)
+    self_score = models.DecimalField("student self-score", max_digits=6, decimal_places=2, null=True, blank=True)
+    recommendation = models.CharField(max_length=100, blank=True)
+    advance_anyway = models.BooleanField("recommend advancing anyway", default=False)
+    submitted_at = models.DateTimeField(
+        null=True, blank=True, help_text="Once submitted, the faculty member can no longer change the marks."
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "hackathon_assignment"
+        ordering = ["round", "faculty", "team__name"]
+        verbose_name = "allocation"
+        constraints = [
+            models.UniqueConstraint(fields=["round", "faculty", "team"], name="allocation_unique"),
+        ]
+
+    def __str__(self):
+        return f"{self.round}: {self.faculty} judges {self.team}"
+
+    def clean(self):
+        if not (self.round_id and self.faculty_id and self.team_id):
+            return
+        event_ids = {self.round.event_id, self.faculty.event_id, self.team.event_id}
+        if len(event_ids) > 1:
+            raise ValidationError("The round, faculty member and team must all belong to the same event.")
+        if self.team.mentor_id and self.team.mentor_id == self.faculty.person_id:
+            raise ValidationError(f"{self.faculty} mentors {self.team.name}, so they can't judge it.")
+        if self.source == self.Source.WEBSITE:
+            problem = room_conflict(self.round_id, self.faculty_id, self.team, exclude_pk=self.pk)
+            if problem:
+                raise ValidationError(problem)
+        problem = volunteer_conflict(self.faculty.person_id, self.team) or member_conflict(self.faculty.person_id, self.team)
+        if problem:
+            raise ValidationError(problem)
+
+    @property
+    def is_submitted(self) -> bool:
+        return self.submitted_at is not None
+
+    def total(self):
+        return sum((s.marks for s in self.scores.all()), Decimal("0"))
+
+
+@pghistory.track(meta={"db_table": "hackathon_scoreevent"})
+class Score(models.Model):
+    assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="scores")
+    criterion = models.ForeignKey(Criterion, on_delete=models.PROTECT, related_name="scores")
+    # Stars given (1 to 5). Marks are always worked out from them here, never taken from the page. Empty only on
+    # marks typed in before star ratings, which stay as they were.
+    rating = models.PositiveSmallIntegerField(
+        "stars", null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(STAR_SCALE)]
+    )
+    marks = models.DecimalField(max_digits=6, decimal_places=2)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "hackathon_score"
+        constraints = [
+            models.UniqueConstraint(fields=["assignment", "criterion"], name="hackathon_score_unique"),
+            models.CheckConstraint(condition=Q(marks__gte=0), name="hackathon_score_not_negative"),
+            models.CheckConstraint(condition=Q(rating__isnull=True) | Q(rating__gte=1, rating__lte=STAR_SCALE),
+                                   name="hackathon_score_rating_1_to_5"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.rating is not None:
+            self.marks = marks_for_rating(self.rating, self.criterion.max_marks)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.criterion.label}: {self.marks}"
+
+    def clean(self):
+        if self.criterion_id and self.assignment_id and self.criterion.round_id != self.assignment.round_id:
+            raise ValidationError("That criterion belongs to another round.")
+        if self.criterion_id and self.marks is not None and self.marks > self.criterion.max_marks:
+            raise ValidationError({"marks": f"At most {self.criterion.max_marks.normalize():f}."})
+
+
+class MarkChange(models.Model):
+    """A change to marks by someone other than the faculty member who gave them, or a reopened marksheet."""
+
+    class Kind(models.TextChoices):
+        CHANGED = "changed", "Marks changed"
+        REOPENED = "reopened", "Marksheet reopened"
+
+    assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="changes")
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.CHANGED)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    changed_at = models.DateTimeField(default=timezone.now)
+    reason = models.CharField(max_length=500)
+    before = models.JSONField(default=dict, blank=True, help_text="Criterion label to marks, before.")
+    after = models.JSONField(default=dict, blank=True, help_text="Criterion label to marks, after.")
+
+    class Meta:
+        db_table = "hackathon_markchange"
+        ordering = ["-changed_at"]
+        verbose_name = "mark change"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} by {self.changed_by} on {self.changed_at:%d %b %Y}"
+
+
+DEFAULT_BANDS = [{"name": "Strong", "min": 85}, {"name": "Adequate", "min": 60}, {"name": "Weak", "min": 30}, {"name": "Missing", "min": 0}]
+DEFAULT_PROMPTS = ["One strength to tell the team", "One thing the team must test next"]
+DEFAULT_RECOMMENDATIONS = ["Pursue as a startup", "Refine and re-test", "Pivot to a new problem"]
+
+
+class RubricSettings(models.Model):
+    """Per hackathon: scoring bands, red flags, the self-score scale and recommendation categories."""
+
+    event = models.OneToOneField("events.Event", on_delete=models.CASCADE, related_name="rubric_settings")
+    bands = models.JSONField(default=list, help_text="Highest first: name and the lowest percentage, e.g. Strong from 85%.")
+    red_flags = models.JSONField(default=list, blank=True)
+    self_score_max = models.PositiveSmallIntegerField("student self-score out of", default=50, null=True, blank=True,
+                                                      help_text="Empty: faculty don't record a self-score.")
+    guidance = models.TextField(blank=True, help_text="Shown at the top of every faculty marksheet.")
+    eliminate_teams = models.BooleanField(
+        "teams are eliminated between rounds", default=False,
+        help_text="Off: every team goes through every round. On: after each round an admin confirms which teams go on, "
+                  "using the round's advance rule; the others stop.",
+    )
+    recommendations = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        db_table = "hackathon_rubricsettings"
+
+    def __str__(self):
+        return f"Rubric settings for {self.event}"
+
+
+@pghistory.track(meta={"db_table": "hackathon_roundoutcomeevent"})
+class RoundOutcome(models.Model):
+    """Whether a team goes on from a round, as confirmed by an admin."""
+
+    round = models.ForeignKey(Round, on_delete=models.CASCADE, related_name="outcomes")
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="outcomes")
+    advanced = models.BooleanField()
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "hackathon_roundoutcome"
+        constraints = [models.UniqueConstraint(fields=["round", "team"], name="one_outcome_per_team_round")]

@@ -3,7 +3,10 @@
 from django.apps import apps as global_apps
 from django.contrib.auth.management import create_permissions
 
-ADMIN_APPS = ["people", "events", "registrations", "teams", "attendance", "checkin", "results", "hackathon", "mailer", "ops", "pghistory", "account", "socialaccount", "auth"]
+ADMIN_APPS = [
+    "people", "events", "registrations", "teams", "attendance", "checkin", "results", "judging", "hackathon", "times", "mailer", "ops", "pghistory",
+    "account", "socialaccount", "auth",
+]
 # Rows that are never deleted, even by admins: they deactivate, cancel or undo instead. (checkin is the table from before
 # attendance.Presence: its rights are still there.)
 NEVER_DELETE = {"person", "registration", "presence", "checkin", "scanlog", "result", "event", "outboxemail", "backuprun", "sitesettings"}

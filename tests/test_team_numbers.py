@@ -17,7 +17,7 @@ from openpyxl.styles import PatternFill
 from access.services import give_job
 from home.exports import build_export
 from hackathon import services
-from hackathon.models import Round
+from judging.models import Round
 from people.models import Person
 from teams.models import Room, Team, TeamMember
 from teams.selectors import not_in_a_team

@@ -16,11 +16,12 @@ from django.utils import timezone
 
 from attendance.selectors import last_taken
 from attendance.services import AttendanceError, clear_room
+from judging.models import Assignment, Round, member_conflict, volunteer_conflict
+from judging.rubric import eligible_team_ids, eligible_teams
 from teams.models import Room, Team, team_number_order
-from teams.services import TeamError
+from teams.services import TeamError, set_mentor
 
-from .models import Assignment, Attendance, Round, member_conflict, volunteer_conflict
-from .services import set_mentor
+from .models import Attendance
 
 
 # --- Faculty to teams ---------------------------------------------------------------------
@@ -40,8 +41,6 @@ def random_allocate(round_, per_team=1, copy_from=None, only_unallocated=True, s
     event = round_.event
     made, notes = 0, []
     if copy_from is not None:
-        from .rubric import eligible_team_ids
-
         ids = eligible_team_ids(round_)
         for a in Assignment.objects.filter(round=copy_from).select_related("team", "faculty"):
             if ids is not None and a.team_id not in ids:
@@ -55,8 +54,6 @@ def random_allocate(round_, per_team=1, copy_from=None, only_unallocated=True, s
     if not faculty:
         raise ValidationError("Add faculty first.")
     per_team = max(1, min(int(per_team), len(faculty)))
-    from .rubric import eligible_teams
-
     teams = list(eligible_teams(round_))
     if only_unallocated:
         done = set(Assignment.objects.filter(round=round_).values_list("team_id", flat=True))
@@ -354,8 +351,6 @@ def floors(event, round_, block="", floor="", room_ids=None):
         for a in Assignment.objects.filter(round=round_).select_related("faculty__person", "team"):
             status[a.team_id].append((a.faculty, a.submitted_at is not None))
             room_faculty[a.team.room_id][a.faculty_id] = a.faculty
-    from .rubric import eligible_team_ids
-
     ids = eligible_team_ids(round_) if round_ else None
     out = defaultdict(list)
     people = Team.objects.order_by("name").prefetch_related("members__registration__person")

@@ -13,14 +13,14 @@ from access.models import EventJob
 from access.services import give_job
 from events.models import Event, EventKind, Question
 from hackathon import rooms as room_tools, services
-from hackathon.models import Criterion, Round
+from judging.models import Criterion, Round
 from people.models import Person
 from people.services import issue_temp_password
 from registrations.models import Registration
 from registrations.services import register
 from teams.models import Team
 from teams.selectors import membership_of
-from teams.services import join
+from teams.services import join, set_mentor
 
 
 class Command(BaseCommand):
@@ -161,7 +161,7 @@ class Command(BaseCommand):
             team = Team.objects.filter(event=event, name=name).first() or Team.objects.create(event=event, name=name)
             team.project_title, team.project_description = title, description  # rooms come from the room assignment below
             team.save()
-            services.set_mentor(team, mentor.person if mentor else None)
+            set_mentor(team, mentor.person if mentor else None)
             for registration in members:
                 if membership_of(registration) is None:
                     join(registration, team)

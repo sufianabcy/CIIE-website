@@ -13,7 +13,7 @@ from django.utils import timezone
 from access.services import give_job
 from attendance.services import list_to_tick, note
 from events.models import Question
-from hackathon.models import Assignment, Score
+from judging.models import Assignment, Score
 from teams import ideas
 from teams.models import Problem, Room
 from teams.services import join

@@ -1,4 +1,4 @@
-"""Excel imports, room allocation and marks for hackathons.
+"""Excel imports and room allocation for hackathons.
 
 The Excel layouts are not fixed yet, so every import matches columns by header
 name (with common spellings), keeps columns it doesn't know as extra data, and
@@ -10,7 +10,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -21,6 +20,8 @@ from access.parts import PARTS, jobs_at
 from access.rules import is_admin
 from access.selectors import own_password_only
 from access.services import give_job
+from judging.models import Assignment, Round, member_conflict, room_conflict, volunteer_conflict
+from judging.rubric import eligible_team_ids
 from people.finder import Found, clean_id, find, find_or_create, find_typed
 from people.models import normalise_email
 from people.services import issue_temp_password, make_faculty
@@ -31,9 +32,8 @@ from spreadsheets.reading import Table, match_columns, plain, read_table
 from teams.ideas import fill_in_work, read_work
 from teams.models import Room, Team, TeamMember, clean_room_code, clean_team_name, clean_team_number, parse_room_code
 from teams.selectors import find_team, membership_of, named_after, size_limits, work_of
-from teams.services import TeamError, drop_if_empty, join, leave, new_team
+from teams.services import TeamError, claim_teams, drop_if_empty, join, leave, new_team, set_mentor
 
-from .models import STAR_SCALE, Assignment, Round, Score, member_conflict, room_conflict
 
 # --- Reading Excel ------------------------------------------------------------
 
@@ -217,28 +217,6 @@ def _find_faculty(jobs, text) -> EventJob | None:
     jobs = jobs.select_related("person")
     person = find_typed(text)
     return (jobs.filter(person=person).first() if person else None) or jobs.filter(person__full_name__iexact=text).first()
-
-
-@transaction.atomic
-def set_mentor(team, person, name="", *, by=None) -> None:
-    """Who mentors this team from now on: this person, who gets the mentor's job here with it. Without a person, only this
-    name, which may be empty. Whoever mentored the team before keeps the job."""
-    team.mentor, team.mentor_name = person, "" if person else name
-    team.save(update_fields=["mentor", "mentor_name"])
-    if person:
-        give_job(team.event, person, EventJob.Job.MENTOR, by=by)
-
-
-@transaction.atomic
-def claim_teams(job) -> list[Team]:
-    """A new mentor gets the teams that already named them: a list of students can come before the list of mentors, and
-    then a team's mentor is only a name, an email or an employee ID that was in the sheet."""
-    person = job.person
-    called = {plain(text) for text in (person.full_name, person.email, person.contact_email, person.employee_id)} - {""}
-    teams = [team for team in job.event.teams.filter(mentor=None).exclude(mentor_name="") if plain(team.mentor_name) in called]
-    for team in teams:
-        set_mentor(team, person)
-    return teams
 
 
 def get_room(event, name) -> Room | None:
@@ -594,8 +572,6 @@ def allocate_room(round_, faculty, room) -> tuple[int, list[str]]:
             f"{faculty} already judges in {where} in {round_}. One faculty member judges one room per round; "
             f"remove that allocation first."
         )
-    from .rubric import eligible_team_ids
-
     made, notes = 0, []
     ids = eligible_team_ids(round_)
     for team in room.teams.all():
@@ -626,9 +602,6 @@ def allocate_teams(round_, faculty_list, teams) -> tuple[int, list[str]]:
     The teams must all be in one room (one faculty member judges one room per round). Teams a faculty member mentors,
     belongs to or takes attendance for are skipped for them, with a note. All or nothing when a rule is broken.
     """
-    from .models import volunteer_conflict
-    from .rubric import eligible_team_ids
-
     faculty_list, teams = list(faculty_list), list(teams)
     if not faculty_list or not teams:
         raise AllocationError("Tick at least one faculty member and at least one team.")
@@ -795,8 +768,6 @@ def import_allocations(event, upload, columns=None, only_rows=None) -> ImportRep
                 report.problems.append(f"Row {line}: no room called \"{data.get('room', '')}\".")
                 continue
             teams = list(room.teams.all())
-        from .rubric import eligible_team_ids
-
         ids = eligible_team_ids(round_)
         for team in teams:
             if ids is not None and team.pk not in ids:
@@ -813,8 +784,6 @@ def import_allocations(event, upload, columns=None, only_rows=None) -> ImportRep
             clash = room_conflict(round_.pk, faculty.pk, team)
             if clash:
                 report.warnings.append(f"Row {line}: {faculty}, {team.name}: {clash}")
-            from .models import volunteer_conflict
-
             clash = volunteer_conflict(faculty.person_id, team)
             if clash:
                 report.problems.append(f"Row {line}: {faculty}, {team.name}: {clash}")
@@ -822,96 +791,6 @@ def import_allocations(event, upload, columns=None, only_rows=None) -> ImportRep
             Assignment.objects.create(round=round_, faculty=faculty, team=team, source=Assignment.Source.IMPORT)
             report.created += 1
     return report
-
-
-# --- Rounds and marks ---------------------------------------------------------
-
-
-def open_round_now(round_):
-    now = timezone.now()
-    round_.opens_at = now
-    if round_.closes_at and round_.closes_at <= now:
-        round_.closes_at = None
-    round_.save(update_fields=["opens_at", "closes_at"])
-
-
-def close_round_now(round_):
-    now = timezone.now()
-    if not round_.opens_at or round_.opens_at >= now:
-        round_.opens_at = now - timezone.timedelta(seconds=1)
-    round_.closes_at = now
-    round_.save(update_fields=["opens_at", "closes_at"])
-
-
-def show_marks(round_):
-    """Every team sees its own marks of this round from now on."""
-    round_.results_published_at = timezone.now()
-    round_.save(update_fields=["results_published_at"])
-
-
-def hide_marks(round_):
-    """No team sees its marks any more, also when they came by themselves at a time chosen before."""
-    round_.results_published_at = None
-    if round_.marks_released():
-        round_.release_marks_at = None
-    round_.save(update_fields=["results_published_at", "release_marks_at"])
-
-
-class MarkingClosed(Exception):
-    pass
-
-
-def _check_ratings(assignment, ratings: dict):
-    """Every rating a whole number of stars from 1 to 5 for a criterion of this round, whatever page or tool sent it.
-    Marks are never taken from the page: Score works them out from the stars and the criterion's maximum."""
-    for criterion, value in ratings.items():
-        if criterion.round_id != assignment.round_id:
-            raise ValidationError("That criterion belongs to another round.")
-        if value is None:
-            continue
-        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= STAR_SCALE:
-            raise ValidationError(f"{criterion.label}: choose from 1 to {STAR_SCALE} stars.")
-
-
-def _put_ratings(assignment, ratings: dict):
-    """Store the stars given. A criterion left without stars keeps what it had (nothing, or marks typed in before
-    star ratings): an unrated criterion never counts as zero."""
-    for criterion, value in ratings.items():
-        if value is None:
-            continue
-        score = Score.objects.filter(assignment=assignment, criterion=criterion).first() or Score(assignment=assignment, criterion=criterion)
-        score.criterion, score.rating = criterion, value
-        score.save()
-
-
-def unrated(assignment) -> list:
-    """The round's criteria this marksheet has nothing for yet."""
-    given = set(assignment.scores.values_list("criterion_id", flat=True))
-    return [c for c in assignment.round.criteria.all() if c.pk not in given]
-
-
-@transaction.atomic
-def save_ratings(assignment, ratings: dict, remarks: str, submit: bool, extras: dict | None = None):
-    """Faculty saving their own marksheet. ratings: {criterion: 1-5 stars or None}. extras: comments, red flags,
-    self-score, recommendation and "advance anyway" from the marksheet. Submitting needs every criterion rated."""
-    assignment = Assignment.objects.select_for_update().select_related("round").get(pk=assignment.pk)
-    if assignment.is_submitted:
-        raise MarkingClosed("These marks are already submitted. Ask an admin if something needs changing.")
-    if not assignment.round.is_open():
-        raise MarkingClosed(f"Marking for {assignment.round} is closed.")
-    _check_ratings(assignment, ratings)
-    _put_ratings(assignment, ratings)
-    if submit:
-        missing = unrated(assignment)
-        if missing:
-            raise ValidationError("Rate every criterion before submitting: " + ", ".join(c.label for c in missing) + ".")
-    assignment.remarks = remarks
-    for key, value in (extras or {}).items():
-        setattr(assignment, key, value if value is not None or key == "self_score" else getattr(assignment, key))
-    if submit:
-        assignment.submitted_at = timezone.now()
-    assignment.save()
-    return assignment
 
 
 # --- Faculty self-registration --------------------------------------------------
@@ -997,53 +876,6 @@ def reject_faculty_request(req, by, note=""):
     req.save()
     _decision_email(req)
     return req
-
-
-# --- Changing marks after the fact (admins, or organisers with the switch) -----------
-
-
-def _marks_by_label(assignment):
-    return {s.criterion.label: float(s.marks) for s in assignment.scores.select_related("criterion")}
-
-
-@transaction.atomic
-def change_marks(assignment, by, ratings: dict, reason: str, remarks=None):
-    """Re-rate one allocation, recording who, when, why, and the marks before and after.
-    ratings: {criterion: 1-5 stars or None}; None leaves that criterion as it was."""
-    from .models import MarkChange
-
-    reason = (reason or "").strip()
-    if not reason:
-        raise ValidationError("Give a reason for changing these marks.")
-    assignment = Assignment.objects.select_for_update().get(pk=assignment.pk)
-    before = _marks_by_label(assignment)
-    _check_ratings(assignment, ratings)
-    _put_ratings(assignment, ratings)
-    if remarks is not None:
-        assignment.remarks = remarks
-        assignment.save(update_fields=["remarks", "updated_at"])
-    return MarkChange.objects.create(
-        assignment=assignment, changed_by=by, reason=reason, before=before, after=_marks_by_label(assignment)
-    )
-
-
-@transaction.atomic
-def reopen_marks(assignment, by, reason: str):
-    """Let the faculty member edit a submitted marksheet again (while the round is open)."""
-    from .models import MarkChange
-
-    reason = (reason or "").strip()
-    if not reason:
-        raise ValidationError("Give a reason for reopening.")
-    assignment = Assignment.objects.select_for_update().get(pk=assignment.pk)
-    if not assignment.submitted_at:
-        raise ValidationError("These marks aren't submitted, so there's nothing to reopen.")
-    assignment.submitted_at = None
-    assignment.save(update_fields=["submitted_at", "updated_at"])
-    marks = _marks_by_label(assignment)
-    return MarkChange.objects.create(
-        assignment=assignment, kind=MarkChange.Kind.REOPENED, changed_by=by, reason=reason, before=marks, after=marks
-    )
 
 
 # --- Teams, one row per team ------------------------------------------------------------------

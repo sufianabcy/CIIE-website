@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from hackathon.selectors import rounds_for_students
+from judging.selectors import rounds_for_students
 from registrations.answers import unanswered
 from registrations.selectors import signup_state, why_they_stay
 from times.selectors import next_time, times_of

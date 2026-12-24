@@ -8,8 +8,8 @@ from django.utils import timezone
 
 from access.models import EventJob
 from access.services import change_job, give_job
-from hackathon.models import Assignment, Criterion, Round
-from hackathon.services import save_ratings
+from judging.models import Assignment, Criterion, Round
+from judging.services import save_ratings
 from registrations.services import register
 from results.models import Result
 from results.selectors import entrants, prizes

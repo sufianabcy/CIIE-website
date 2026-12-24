@@ -14,8 +14,9 @@ from openpyxl import load_workbook
 from access.services import change_job, give_job
 from home.exports import build_export
 from tests.marking import typed_marks
-from hackathon import rubric_file, services
-from hackathon.models import Round, RoundOutcome
+from hackathon import services
+from judging import rubric_file
+from judging.models import Round, RoundOutcome
 from people.models import Person
 from registrations.services import register
 from teams.models import Room, Team, TeamMember

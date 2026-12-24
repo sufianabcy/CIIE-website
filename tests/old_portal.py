@@ -32,10 +32,11 @@ class OldPortal:
 
 
 class OldNames:
-    """Today's tables, for a migration from before the teams and the rooms came out of the hackathon app: old_names.get_model(...)."""
+    """Today's tables, for a migration from when they were all in the hackathon app: old_names.get_model("hackathon", "Team")."""
 
     def get_model(self, app, name):
-        return apps.get_model("teams" if app == "hackathon" and name in ("Room", "Team", "TeamMember") else app, name)
+        homes = ("teams", "judging", "hackathon") if app == "hackathon" else (app,)
+        return next(apps.get_model(home, name) for home in homes if name.lower() in apps.all_models[home])
 
 
 old_names = OldNames()

@@ -8,12 +8,14 @@ from django.utils import timezone
 from django.utils.text import get_text_list
 
 from events.exports import PERSON_HEADERS, about_this_file, only_if_filled, person_columns
+from judging import rubric
+from judging.models import Assignment, MarkChange, Round
+from judging.rubric_file import band_rows
 from registrations.answers import answers_of
 from spreadsheets.writing import Book
 from teams.models import Team, TeamMember, team_number_order
 from teams.selectors import size_limits
 
-from .models import Assignment, Round
 from .services import mentor_conflicts, room_rule_warnings
 
 
@@ -141,10 +143,6 @@ def _advance_text(round_) -> str:
 def marks_workbook(event, book):
     """Final (one row per team, ranked), then one sheet per round (one row per evaluator per team), then the rubric."""
     from collections import Counter
-
-    from . import rubric
-    from .models import MarkChange
-    from .rubric_file import band_rows
 
     rounds = list(Round.objects.filter(event=event).select_related("key_criterion").prefetch_related("criteria"))
     teams = sorted(Team.objects.filter(event=event).select_related("problem", "room").prefetch_related("members__registration__person"),

@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from access.models import EventJob
 from access.services import change_job, give_job
-from hackathon.models import Assignment, RoundOutcome
+from judging.models import Assignment, RoundOutcome
 from teams.models import Room
 from teams.services import leave
 from times import services

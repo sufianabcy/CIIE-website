@@ -7,9 +7,10 @@ from django.urls import reverse
 from access.services import give_job
 from home.exports import build_export
 from tests.marking import typed_marks
-from hackathon import rubric, services
+from hackathon import services
 from hackathon.forms import MarksForm
-from hackathon.models import Assignment, Round, RoundOutcome, RubricSettings, Score
+from judging import rubric
+from judging.models import Assignment, Round, RoundOutcome, RubricSettings, Score
 from tests.excel import rows_of
 from tests.test_hackathon import hack, setup  # noqa: F401
 

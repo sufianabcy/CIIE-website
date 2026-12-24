@@ -16,7 +16,7 @@ class TeamTime(models.Model):
     """
 
     team = models.ForeignKey("teams.Team", on_delete=models.CASCADE, related_name="times")
-    round = models.ForeignKey("hackathon.Round", null=True, blank=True, on_delete=models.CASCADE, related_name="times")
+    round = models.ForeignKey("judging.Round", null=True, blank=True, on_delete=models.CASCADE, related_name="times")
     starts_at = models.DateTimeField()
     minutes = models.PositiveSmallIntegerField()
     place = models.CharField(max_length=100, blank=True, help_text="Empty: the team stays in its room.")

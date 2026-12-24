@@ -29,7 +29,7 @@ class AttendanceList(models.Model):
     name = models.CharField(max_length=100, blank=True, help_text="For example After lunch. Empty for the only list of an event.")
     day = models.PositiveSmallIntegerField(null=True, blank=True, help_text="The day of the event it is for: 1 is the first.")
     round = models.ForeignKey(
-        "hackathon.Round", null=True, blank=True, on_delete=models.SET_NULL, related_name="attendance_lists",
+        "judging.Round", null=True, blank=True, on_delete=models.SET_NULL, related_name="attendance_lists",
         help_text="It has only the teams that go on to this round.",
     )
     room = models.ForeignKey(

@@ -18,15 +18,15 @@ from django.views.decorators.http import require_POST
 from access.models import EventJob
 from access.parts import RUN_EVENT
 from access.rules import Rights, can, must
-from access.selectors import event_for
+from access.selectors import event_for, volunteer_rooms
 from attendance.selectors import open_links
 from events.models import Event
+from judging.models import Assignment, Round
 from spreadsheets.writing import Book, download
 from teams.models import Room, Team
 
 from . import rooms as room_tools
-from .models import Assignment, Attendance, Round
-from .selectors import volunteer_rooms
+from .models import Attendance
 
 
 def _round(request, event):

@@ -4,7 +4,8 @@ from decimal import Decimal
 
 from django.utils import timezone
 
-from hackathon.models import Score
+from judging.models import Score
+
 
 
 def typed_marks(assignment, marks: dict, remarks="", submit=False, extras=None):

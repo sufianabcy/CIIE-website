@@ -1,4 +1,4 @@
-"""Looking things up at an event with teams: whose rooms, what a judge has to mark and which teams a mentor has."""
+"""Looking things up about the judging: what a judge has to mark, how the teams did, and what the people of a team see."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -7,7 +7,6 @@ from decimal import Decimal
 from django.db.models import Count, Q, prefetch_related_objects
 
 from access.models import EventJob
-from access.parts import RUN_EVENT
 from access.selectors import events_where
 from events.models import Event
 from teams.models import Team, team_number_order
@@ -16,18 +15,7 @@ from . import rubric
 from .models import Assignment, Round, RoundOutcome
 
 
-# --- Rooms ------------------------------------------------------------------------------------------
-
-
-def volunteer_rooms(rights) -> list[int] | None:
-    """None for organisers (every room), or the ids of the rooms this volunteer looks after (maybe none)."""
-    if rights.can(RUN_EVENT):
-        return None
-    volunteer = rights.jobs.get(EventJob.Job.VOLUNTEER)
-    return list(volunteer.rooms.values_list("pk", flat=True)) if volunteer else []
-
-
-# --- Judging ----------------------------------------------------------------------------------------
+# --- Rounds, and who marks in them ------------------------------------------------------------------
 
 
 @dataclass
@@ -137,23 +125,6 @@ def judged_teams(event) -> dict[int, list[Team]]:
     for assignment in Assignment.objects.filter(round__event=event).select_related("faculty", "team"):
         teams[assignment.faculty.person_id].add(assignment.team)
     return {person: sorted(theirs, key=team_number_order) for person, theirs in teams.items()}
-
-
-# --- Mentors ----------------------------------------------------------------------------------------
-
-
-def mentored_teams(event) -> dict[int, list[Team]]:
-    """{person: the teams they mentor}, for the mentors of this event who have an account."""
-    teams = defaultdict(list)
-    for team in sorted(event.teams.exclude(mentor=None), key=team_number_order):
-        teams[team.mentor_id].append(team)
-    return dict(teams)
-
-
-def teams_to_mentor(job: EventJob, *also) -> list[Team]:
-    """The teams of this mentor. also: what else to fetch with each team."""
-    teams = job.event.teams.filter(mentor=job.person_id).select_related("room", "problem").prefetch_related(*also)
-    return sorted(teams, key=team_number_order)
 
 
 # --- What the people of a team see ------------------------------------------------------------------

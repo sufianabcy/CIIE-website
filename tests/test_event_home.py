@@ -12,12 +12,13 @@ from access.rules import Rights
 from access.services import change_job, give_job
 from attendance.services import add_list
 from events.models import Event
-from hackathon.models import Criterion, Round
-from hackathon.rubric import decide
-from hackathon.services import allocate_teams, save_ratings
+from hackathon.services import allocate_teams
 from home.cards import cards_for
 from home.stops import coming_later, stops_of
 from home.words import moment
+from judging.models import Criterion, Round
+from judging.rubric import decide
+from judging.services import save_ratings
 from registrations.services import register
 from teams.models import Room, Team
 from tests.ticking import tick_here

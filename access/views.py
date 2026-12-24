@@ -14,11 +14,13 @@ from django.views.decorators.http import require_POST
 
 from attendance.selectors import where_to_tick
 from events.models import Event
-from hackathon.selectors import judged_teams, mentored_teams, teams_to_mentor
-from hackathon.services import RoomsRefused, claim_teams, set_volunteer_rooms
+from hackathon.services import RoomsRefused, set_volunteer_rooms
+from judging.selectors import judged_teams
 from people.finder import find_or_create, search
 from people.logins import login_states
 from people.models import Person
+from teams.selectors import mentored_teams, teams_to_mentor
+from teams.services import claim_teams
 
 from .decorators import admins_only
 from .forms import JobForm, NewPersonForm

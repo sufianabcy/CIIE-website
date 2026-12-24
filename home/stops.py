@@ -14,8 +14,8 @@ from attendance.selectors import as_it_stands, days_without_a_list, lists_of, ro
 from events.blocks import BLOCKS
 from events.models import Event
 from events.selectors import missing_in_report, places, report_numbers
-from hackathon.models import Assignment
-from hackathon.rubric import eligible_teams, eliminating, sheets_of
+from judging.models import Assignment
+from judging.rubric import eligible_teams, eliminating, sheets_of
 from registrations.answers import unanswered
 from results.selectors import prizes
 from teams.selectors import ideas_closed, last_moment, problems_are_out, rules_of

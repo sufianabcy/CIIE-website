@@ -15,7 +15,8 @@ from access.services import change_job, give_job
 from home.exports import build_export
 from events.models import Event, EventKind, Question
 from hackathon import services
-from hackathon.models import Assignment, Criterion, Round, Score
+from judging.models import Assignment, Criterion, MarkChange, Round, Score
+from judging.services import close_round_now, open_round_now
 from people.models import Person
 from people.services import MAX_FAILED_SIGNINS, issue_temp_password
 from registrations.models import Registration
@@ -374,10 +375,10 @@ def test_marks_only_while_the_round_is_open_then_submit_locks(client, setup):
 
     # After the round closes, drafts can't be changed either.
     beta = a.assignments.get(round=round1, team__name="Beta")
-    services.close_round_now(round1)
+    close_round_now(round1)
     client.post(reverse("hackathon_mark", args=[beta.pk]), {f"c_{idea.pk}": "5", "save": "1"})
     assert not beta.scores.exists()
-    services.open_round_now(round1)
+    open_round_now(round1)
     client.post(reverse("hackathon_mark", args=[beta.pk]), {f"c_{idea.pk}": "5", "save": "1"})
     assert beta.scores.get().marks == 10
 
@@ -413,8 +414,6 @@ def test_an_organiser_sees_their_hackathon_only_and_cannot_change_marks(client, 
 
 
 def test_admin_changes_a_submitted_mark_with_a_recorded_reason(client, setup, admin_user):
-    from hackathon.models import MarkChange
-
     event = setup["event"]
     a = setup["faculty"][0]
     round1 = setup["rounds"][0]
@@ -634,7 +633,7 @@ def test_marks_show_only_after_publishing_and_only_own_submitted_marks(client, s
     # Drafts never show, even after publishing.
     client.force_login(_student(setup["teams"]["Beta"]))
     b_beta = b.assignments.get(team__name="Beta")
-    services.open_round_now(round1)
+    open_round_now(round1)
     typed_marks(b_beta, {idea: 1, demo: 1}, "", submit=False)
     beta = client.get(url).content
     assert b"29 / 30" in beta and b"Average of" not in beta
@@ -916,11 +915,10 @@ def test_faculty_request_switch_is_per_hackathon(client, setup, running, make_ev
     assert req.status == FacultyRequest.Status.PENDING
 
 
-def test_old_judging_app_is_gone(db):
-    from django.apps import apps
+def test_the_tables_of_the_first_judging_are_gone(db):
+    """Rounds and marks are in tables that were made later, with the hackathons."""
     from django.db import connection
 
-    assert not apps.is_installed("judging")
     assert not [t for t in connection.introspection.table_names() if t.startswith("judging")]
 
 

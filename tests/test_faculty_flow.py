@@ -18,8 +18,11 @@ from django.utils import timezone
 
 from access.models import EventJob
 from access.services import give_job
-from hackathon import rubric_file, services
-from hackathon.models import Assignment, FacultyRequest, Round, RoundOutcome, Score
+from hackathon import services
+from hackathon.models import FacultyRequest
+from judging import rubric, rubric_file
+from judging.models import Assignment, Round, RoundOutcome, RubricSettings, Score
+from judging.services import open_round_now, save_ratings
 from people.models import Person
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
@@ -153,9 +156,6 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     client.force_login(admin_user)
     marks_page = client.get(reverse("hackathon_marks", args=[event.slug])).content.decode()
     assert "Dr. Asha Judge" in marks_page and "Rockets" in marks_page
-    from hackathon import rubric
-    from hackathon.models import RubricSettings
-
     assert not rubric.eliminating(event)  # by default every team goes through; this hackathon eliminates
     RubricSettings.objects.update_or_create(event=event, defaults={"eliminate_teams": True})
     advance_url = reverse("hackathon_advance", args=[event.slug, round1.pk])
@@ -180,7 +180,7 @@ def ready(event, admin_user):
     """The made-up rubric, Round 1 open, two rooms with one numbered team each."""
     rubric_file.apply(event, rubric_file.parse(SAMPLE.read_text()))
     round1 = Round.objects.filter(event=event).first()
-    services.open_round_now(round1)
+    open_round_now(round1)
     rooms, teams = [], []
     for n in (1, 2):
         room = Room.objects.create(event=event, name=f"L50{n + 1}")
@@ -294,7 +294,7 @@ def test_star_ratings_outside_1_to_5_are_refused_and_marks_are_never_taken_from_
     criterion = assignment.round.criteria.first()
     for bad in (6, 0, 2.5, "4", True):
         with pytest.raises(ValidationError):
-            services.save_ratings(assignment, {criterion: bad}, "", False)
+            save_ratings(assignment, {criterion: bad}, "", False)
     # A "marks" value sent alongside is ignored: the server works the marks out from the stars.
     client.post(url, marks_post(assignment, ["2", "3"], marks="60", **{f"marks_{criterion.pk}": "60"}))
     score = Score.objects.get(assignment=assignment, criterion=criterion)
