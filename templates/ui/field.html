@@ -1,6 +1,7 @@
 {% load ui %}{% comment %}
 One question of a form: its name, the box or the answers to pick from (one or more), a hint, and what is wrong with it.
-A password gets a Show button. field: the form field; one whose .one_of_several is set can only stay empty when another is filled in.
+A password gets a Show button. field: the form field; one whose .one_of_several is set isn't called optional, because
+whether it can stay empty depends on another one.
 {% endcomment %}
 {% if field.widget_type == "radioselect" or field.widget_type == "checkboxselectmultiple" %}
 <div class="field" role="{% if field.widget_type == "radioselect" %}radiogroup{% else %}group{% endif %}" aria-labelledby="{{ field.auto_id }}_label">

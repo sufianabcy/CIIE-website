@@ -23,7 +23,7 @@ ORGANISER_PARTS = {
     "edit_event": Part("Edit the event page", "Change the event's details and questions, and see who registered.", True),
     "give_jobs": Part("Add volunteers", "Give people the volunteer job at this event, and take it away again.", True),
     "see_marks": Part("View all marks", "See every faculty member's marks on the marks page.", True, "judges"),
-    "edit_teams": Part("Edit people and teams", "Add and change people, their teams, and what the teams work on.", True,
+    "edit_teams": Part("Edit people and teams", "Add and change people and their teams: what each team works on, where it sits and when it is on.", True,
                        also="Edit rooms, teams and students"),
     "edit_allocations": Part("Edit allocations", "Choose which teams each judge marks in each round.", True, "judges"),
     "edit_rounds": Part("Edit round times", "Change when rounds open and close, including Open now and Close now.", True, "judges"),

@@ -19,6 +19,11 @@
 .box-and-button :is(.form-control, .form-select) { flex: 1 1 220px; width: auto; min-width: 0; }
 .box-and-button .btn { flex: 0 0 auto; }
 
+/* Two short boxes that belong together, such as from and until, with one hint about both below them */
+.two-boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s-100); }
+.two-boxes .field { margin-bottom: 0; }
+.two-boxes + .form-text { margin: var(--s-50) 0 var(--s-300); }
+
 /* Something to switch on or off: ui/switch.html, in a <fieldset class="switches"> */
 .switches { margin-bottom: var(--s-300); }
 .switches legend { margin-bottom: var(--s-50); font-size: 16px; line-height: 24px; font-weight: 600; }
@@ -257,6 +262,15 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .share-out > summary { cursor: pointer; }
 .share-out > summary h2 { display: inline; }
 .share-out[open] > summary { margin-bottom: var(--s-100); }
+
+/* When each team is on, one row after another: times/times.html, in .names */
+.turn { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: var(--s-100); min-height: 56px; padding: var(--s-100) var(--s-200); color: var(--text); text-decoration: none; }
+a.turn:hover { background: var(--surface-2); color: var(--text); }
+a.turn:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.turn time { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.turn.is-on { background: var(--surface-2); }
+.turn-note { padding: var(--s-75) var(--s-200); background: var(--surface-2); font-size: 14px; line-height: 20px; color: var(--muted); }
+@media print { .print-part + .print-part { break-before: page; } }
 
 /* A long list to tick: hackathon/judge_teams.html */
 .tick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s-75); margin: 0 0 var(--s-300); padding: 0; list-style: none; }

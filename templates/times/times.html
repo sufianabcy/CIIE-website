@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% comment %}When each team is on in a round, place by place, for the organisers. queues: times.selectors.queues; clashes: what doesn't fit; rest: the teams without
+a time; move: the form that makes everyone later or earlier; today: the first day is here, so things can run late; needs_a_round: there are judges, but no round
+yet; several_days: they aren't all on the same day.{% endcomment %}
+{% block title %}Times · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+{% querystring round=round.pk as this_round %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Times</h1>
+    <p>When each team is on. A team sees its own time on its page{% if "judges" in event.blocks %}, and the judges see their teams in this order{% endif %}.</p>
+  </div>
+  {% if queues %}<div class="tool-actions"><a class="btn btn-quiet" href="{% url 'event_order' event.slug %}{{ this_round }}">{% include "ui/icon.html" with name="printer" %}List to print</a></div>{% endif %}
+</header>
+{% include "hackathon/_round_tabs.html" %}
+
+{% if not queues %}
+<div class="empty-state mb-4">
+  <div class="empty-icon">{% include "ui/icon.html" with name="clock" %}</div>
+  {% if needs_a_round %}
+  <h2>First a round</h2><p>The judges see the teams in a round, and there is none yet.</p>
+  <a class="btn btn-primary" href="{% url 'hackathon_manage_rounds' event.slug %}">See the rounds</a>
+  {% elif not rest %}
+  <h2>First the teams</h2><p>There is no team with people in it yet.</p>
+  <a class="btn btn-primary" href="{% url 'event_teams' event.slug %}">See the teams</a>
+  {% else %}
+  <h2>No times yet</h2><p>{% if can.edit_teams %}Say when the first team is on, and how long each one has. The website does the rest.{% else %}The organisers who look after the teams can give them their times.{% endif %}</p>
+  {% if can.edit_teams %}<a class="btn btn-primary" href="{% url 'event_times_give' event.slug %}{{ this_round }}">Give every team a time</a>{% endif %}
+  {% endif %}
+</div>
+{% else %}
+
+{% if clashes %}
+<div class="alert alert-warning mb-4" data-testid="clashes">
+  {% if clashes|length == 1 %}{{ clashes.0 }}{% else %}<ul class="mb-0">{% for words in clashes %}<li>{{ words }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endif %}
+
+{% if rest %}
+<section class="next-step mb-4" data-testid="rest">
+  <div>
+    <h2 class="heading-6">{{ rest|length }} {{ rest|length|pluralize:"team has,teams have" }} no time yet</h2>
+    <p>{% for team in rest|slice:":8" %}{% if can.edit_teams %}<a href="{% url 'event_team_time' event.slug team.pk %}{{ this_round }}">{{ team.name }}</a>{% else %}{{ team.name }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% if rest|length > 8 %} and others{% endif %}</p>
+  </div>
+  {% if can.edit_teams %}<form method="post" action="{% url 'event_times_rest' event.slug %}{{ this_round }}">{% csrf_token %}<button class="btn btn-primary btn-sm" type="submit">Put {{ rest|length|pluralize:"it,them" }} after the last one</button></form>{% endif %}
+</section>
+{% endif %}
+
+{% if can.edit_teams %}
+<details class="form-card share-out mb-4"{% if today %} open{% endif %} data-testid="move">
+  <summary><h2 class="heading-5">Running late?</h2></summary>
+  <form method="post" action="{% url 'event_times_move' event.slug %}{{ this_round }}">{% csrf_token %}
+    <p class="text-secondary">Everyone from one team on moves by the same number of minutes. The breaks move too.</p>
+    {% include "ui/field.html" with field=move.first %}
+    {% include "ui/field.html" with field=move.minutes %}
+    {% if move.everywhere %}<div class="switches">{% include "ui/switch.html" with field=move.everywhere %}</div>{% endif %}
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-primary" type="submit" name="way" value="later">Move later</button>
+      <button class="btn btn-quiet" type="submit" name="way" value="earlier">Move earlier</button>
+    </div>
+  </form>
+</details>
+{% endif %}
+
+{% for queue in queues %}{% with first=queue.turns.0.time %}
+<section class="mb-4" aria-labelledby="place-{{ forloop.counter }}" data-testid="queue">
+  <div class="side-by-side mb-2">
+    <div>
+      <h2 class="heading-5 mb-0" id="place-{{ forloop.counter }}">{{ queue.place|default:"In no room yet" }}</h2>
+      <p class="caption-2 text-secondary mb-0">{{ queue.turns|length }} team{{ queue.turns|length|pluralize }}, {{ queue.starts_at|date:"D j M, g:i A" }} to {% if several_days %}{{ queue.ends_at|date:"D j M, g:i A" }}{% else %}{{ queue.ends_at|date:"g:i A" }}{% endif %}</p>
+    </div>
+    {% if can.edit_teams and first.place %}<a class="btn btn-quiet btn-sm" href="{% url 'event_times_place' event.slug %}{% querystring round=round.pk place=first.place %}" aria-label="Another place for the teams in {{ first.place }}">Change the place</a>{% endif %}
+  </div>
+  <ol class="names">
+    {% for turn in queue.turns %}{% with time=turn.time %}
+    {% if several_days %}{% ifchanged time.starts_at|date:"Y-m-d" %}<li class="turn-note">{{ time.starts_at|date:"D j M" }}</li>{% endifchanged %}{% endif %}
+    {% if turn.free_from %}<li class="turn-note">Nobody until {{ time.starts_at|date:"g:i A" }}</li>{% endif %}
+    <li data-testid="turn">
+      {% if can.edit_teams %}<a class="turn{% if time.is_on %} is-on{% endif %}" href="{% url 'event_team_time' event.slug time.team_id %}{{ this_round }}">{% else %}<div class="turn{% if time.is_on %} is-on{% endif %}">{% endif %}
+        <time datetime="{{ time.starts_at|date:'c' }}">{{ time.starts_at|date:"g:i A" }}</time>
+        <span class="tick-name">{{ time.team.name }}{% if turn.judges %}<small>{% for judge in turn.judges %}{{ judge.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</small>{% endif %}</span>
+        {% if time.is_on %}<span class="tag tag-green">Now</span>{% elif time.is_over %}<span class="caption-2 text-secondary">Over</span>{% endif %}
+      {% if can.edit_teams %}</a>{% else %}</div>{% endif %}
+    </li>
+    {% endwith %}{% endfor %}
+  </ol>
+</section>
+{% endwith %}{% endfor %}
+
+{% if can.edit_teams %}<div class="link-row mb-5"><a href="{% url 'event_times_give' event.slug %}{{ this_round }}">Give every team a new time</a></div>{% endif %}
+{% endif %}
+</div>
+{% endblock %}

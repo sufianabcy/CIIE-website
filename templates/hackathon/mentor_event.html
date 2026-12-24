@@ -14,7 +14,7 @@
 
   {% if teams %}
   <div class="row g-4 mb-5">
-    {% for team, members in teams %}
+    {% for team, members, times in teams %}
     <div class="col-lg-6">
       <section class="panel h-100" data-testid="mentored-team">
         <h2 class="panel-title">{% include "ui/icon.html" with name="users" %}{% if team.number and not team.has_number_name %}{{ team.number }}. {% endif %}{{ team.name }}</h2>

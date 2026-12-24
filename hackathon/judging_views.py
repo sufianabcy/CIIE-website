@@ -22,7 +22,7 @@ from teams.models import team_number_order
 from . import judging, rubric
 from .judging_forms import RoundForm, ShareOutForm, SheetsForm, mark_sheet
 from .models import Assignment, Round
-from .selectors import events_to_copy_from, rounds_with_counts, standings
+from .selectors import chosen_round, events_to_copy_from, rounds_with_counts, standings
 
 
 def _address(event, name, *args) -> str:
@@ -105,17 +105,10 @@ def sheet_settings(request, event):
 # --- Who marks which team ---------------------------------------------------------------------------
 
 
-def _chosen_round(request, rounds) -> Round | None:
-    """The one in the address, or the one that is on or comes next."""
-    asked = request.GET.get("round")
-    ahead = [round_ for round_ in rounds if round_.state != "closed"]
-    return next((round_ for round_ in rounds if str(round_.pk) == asked), None) or (ahead or rounds[-1:] or [None])[0]
-
-
 def who_marks(request, event):
     """The judges, each with their teams in a round, and one button that shares the teams out."""
     rights, all_rounds = Rights(request.user, event), list(event.rounds.all())
-    round_, teams = _chosen_round(request, all_rounds), event.teams.count()
+    round_, teams = chosen_round(all_rounds, request.GET.get("round")), event.teams.count()
     judges = list(event.jobs.judges().select_related("person"))
     working = [judge for judge in judges if judge.is_active]
     form = ShareOutForm(request.POST or None, judges=len(working), rounds=len(all_rounds)) if round_ and working and teams else None
@@ -155,7 +148,7 @@ def judge_teams(request, slug, pk):
     event = event_for(request.user, slug, "edit_allocations", "judges")
     judge = get_object_or_404(event.jobs.judges().active().select_related("person"), pk=pk)
     all_rounds = list(event.rounds.all())
-    round_ = _chosen_round(request, all_rounds)
+    round_ = chosen_round(all_rounds, request.GET.get("round"))
     if event.has("rooms") or round_ is None:  # where the teams have rooms, a judge gets the teams of one room
         raise Http404
     teams = sorted(judging.eligible_teams(round_), key=team_number_order)

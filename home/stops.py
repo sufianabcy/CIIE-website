@@ -19,6 +19,7 @@ from hackathon.rubric import eligible_teams, eliminating, sheets_of
 from registrations.answers import unanswered
 from results.selectors import prizes
 from teams.selectors import ideas_closed, last_moment, problems_are_out, rules_of
+from times.selectors import round_to_plan, times_in, without_a_time
 
 from .words import is_on, moment
 
@@ -41,7 +42,7 @@ class Stop:
 
 def stops_of(event, rights) -> list[Stop]:
     """In the order in which an event goes through them, with only what this person may open."""
-    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _who_came, _winners, _report]
+    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _times, _who_came, _winners, _report]
     if event.status == Event.Status.CANCELLED:
         makers = [_page, _who_does_what, _people, _teams]
     stops = [stop for make in makers if (stop := make(event, rights))]
@@ -238,6 +239,24 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
         return f"{round_.name} opens {moment(round_.opens_at)}.", [], "", ""
     sheets = sheets_of(round_).aggregate(all=Count("pk"), done=Count("submitted_at"))
     return f"{round_.name} is {round_.state}. {sheets['done']} of {sheets['all']} mark sheets are in.", [], "", ""
+
+
+def _times(event, rights) -> Stop | None:
+    if not event.has("times"):
+        return None
+    stop, round_ = Stop("Times", "clock", "No times yet.", _to("event_times", event), "See the times"), round_to_plan(event)
+    if event.has("judges") and round_ is None:
+        stop.says = "No times yet. They come after the first round is made."
+        return stop
+    times, rest = list(times_in(event, round_)), without_a_time(event, round_)
+    if times:
+        stop.says = f"{f'{round_}: ' if round_ else ''}{_how_many(len(times), 'team')}, from {moment(times[0].starts_at)}."
+        if rest:
+            stop.says += f" {_how_many(len(rest), 'team has', 'teams have')} no time."
+    elif rest and rights.can("edit_teams"):
+        stop.url, stop.button = _to("event_times_give", event), "Give every team a time"
+    stop.missing = bool(rest) and not event.is_over and not event.is_hackathon
+    return stop
 
 
 # --- On the day, and after --------------------------------------------------------------------------

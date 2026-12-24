@@ -12,6 +12,7 @@ from attendance.selectors import as_it_stands, open_links, where_to_tick
 from events.models import Event
 from events.selectors import with_counts
 from hackathon.selectors import JudgedRound, rounds_to_judge, teams_to_mentor
+from times.selectors import by_time
 
 from .words import is_on, moment
 
@@ -63,7 +64,7 @@ def _give_marks(job) -> list[Card]:
         card.note = NO_TEAMS
         return [] if event.is_over else [card]
     shown = _round_to_show(rounds)
-    card.note = " · ".join([shown.round.name, *shown.rooms])
+    card.note = " · ".join([shown.round.name, *shown.rooms, *_next_team(event, shown)])
     card.done, card.total, card.counted = shown.done, len(shown.assignments), "teams marked"
     if shown.round.state == "open":
         card.state = f"Open until {moment(shown.round.closes_at)}" if shown.round.closes_at else "Open now"
@@ -75,6 +76,12 @@ def _give_marks(job) -> list[Card]:
         card.state = "Closed" if shown.round.state == "closed" else "Not open yet"
         card.over = event.is_over
     return [card]
+
+
+def _next_team(event, judged) -> list[str]:
+    """When the next team of this judge is on, and which one it is, if the teams have times."""
+    left = [sheet for sheet in by_time(event, judged.round, judged.assignments) if sheet.time and not sheet.submitted_at]
+    return [f"{left[0].team.name} is on {moment(left[0].time.starts_at)}"] if left else []
 
 
 def _round_to_show(rounds) -> JudgedRound:

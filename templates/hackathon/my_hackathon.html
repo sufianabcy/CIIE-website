@@ -12,6 +12,7 @@
     </div>
   </header>
 
+  {% include "times/_own.html" with time=next_time %}
   {% if team and work.is_asked %}{% include "teams/_to_do.html" %}{% endif %}
   <div class="row g-4">
     <div class="col-lg-6">
@@ -89,6 +90,7 @@
       {% if r.outcome %}<span class="tag {% if r.outcome.advanced %}tag-green{% else %}tag-amber{% endif %}" data-testid="round-outcome">{% if r.outcome.advanced %}Advanced{% if r.next %} to {{ r.next.name }}{% endif %}{% else %}Not advanced{% endif %}</span>{% endif %}
     </div>
     <p class="caption-2 text-secondary mb-2">{% include "hackathon/_round_time.html" with round=r.round %}</p>
+    {% if r.time %}<p class="mb-2" data-testid="round-time">Your team is on: <strong>{% include "times/_when.html" with time=r.time %}</strong></p>{% endif %}
     {% if r.jury %}<p class="mb-2"><strong>Your jury:</strong> {{ r.jury|join:", " }}</p>{% endif %}
     {% if r.marks %}
       <div class="table-responsive" style="max-width: 460px" data-testid="round-marks"><table class="table table-sm mb-0">

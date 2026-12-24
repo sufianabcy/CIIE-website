@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% comment %}When each team is on, to read or to print: each place on a page of its own. queues: times.selectors.queues.{% endcomment %}
+{% block title %}When each team is on · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center d-print-none mb-4">
+  {% if can.run_event %}<a class="back-link" href="{% url 'event_times' event.slug %}{% querystring round=round.pk %}">{% include "ui/icon.html" with name="arrow-left" %}Times</a>{% else %}<a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>{% endif %}
+  {% if queues %}<button class="btn btn-primary" onclick="window.print()">{% include "ui/icon.html" with name="printer" %}Print</button>{% endif %}
+</div>
+<div class="d-print-none">{% include "hackathon/_round_tabs.html" %}</div>
+{% for queue in queues %}
+<section class="print-part mb-5">
+  <span class="eyebrow d-block mb-1">{{ event.title }}{% if round %} · {{ round.name }}{% endif %}</span>
+  <h1 class="heading-4 mb-1">{{ queue.place|default:"In no room yet" }}</h1>
+  <p class="caption-2 text-secondary">{{ queue.turns|length }} team{{ queue.turns|length|pluralize }}, {{ queue.starts_at|date:"D j M Y, g:i A" }} to {{ queue.ends_at|date:"g:i A" }} · as of {{ printed_at|date:"j M, g:i A" }}</p>
+  <div class="table-responsive"><table class="table table-sm table-bordered door-list">
+    <thead><tr><th>Time</th><th>Team</th><th>People</th>{% if can.run_event and "judges" in event.blocks %}<th>Judges</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for turn in queue.turns %}{% with time=turn.time %}
+    {% ifchanged time.starts_at|date:"Y-m-d" %}{% if not forloop.first %}<tr><th colspan="4">{{ time.starts_at|date:"D j M" }}</th></tr>{% endif %}{% endifchanged %}
+      <tr><td class="text-nowrap">{{ time.starts_at|date:"g:i A" }}</td><td>{{ time.team.name }}</td><td>{% for member in time.team.members.all %}{{ member.registration.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>{% if can.run_event and "judges" in event.blocks %}<td>{% for judge in turn.judges %}{{ judge.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>{% endif %}</tr>
+    {% endwith %}{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% empty %}
+<div class="empty-state"><div class="empty-icon">{% include "ui/icon.html" with name="clock" %}</div><h2>No times yet</h2><p>The organisers still have to say when each team is on.</p></div>
+{% endfor %}
+{% endblock %}

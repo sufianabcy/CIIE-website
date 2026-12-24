@@ -1,0 +1,9 @@
+{% comment %}When somebody's own team is on, at the top of its page. time: times.selectors.next_time.{% endcomment %}
+{% if time %}
+<section class="next-step{% if not time.is_on %} is-quiet{% endif %} mb-4" data-testid="own-time">
+  <div>
+    <h2 class="heading-5">Your team is on {% if time.is_on %}now{% else %}at {{ time.starts_at|date:"g:i A" }}{% endif %}</h2>
+    <p>{{ time.starts_at|date:"D j M" }}{% if time.where %}, {{ time.where }}{% endif %}{% if time.round %} ({{ time.round }}){% endif %}.{% if not time.is_on %} {% if time.ahead %}{{ time.ahead }} team{{ time.ahead|pluralize }} go{{ time.ahead|pluralize:"es," }} before you.{% else %}Nobody goes before you.{% endif %} It can still move, so look here again on the day.{% endif %}</p>
+  </div>
+</section>
+{% endif %}

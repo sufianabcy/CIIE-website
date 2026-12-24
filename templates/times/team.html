@@ -1,0 +1,9 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}The time of one team. swap: the other teams it can swap with, once it has a time itself.{% endcomment %}
+{% block below %}{% if swap %}
+<form class="form-card mt-4" method="post" novalidate data-validate data-testid="swap">{% csrf_token %}<input type="hidden" name="do" value="swap">
+  <h2 class="heading-5">Or swap with another team</h2>
+  {% include "ui/field.html" with field=swap.other %}
+  <button class="btn btn-quiet w-100" type="submit">Swap them</button>
+</form>
+{% endif %}{% endblock %}

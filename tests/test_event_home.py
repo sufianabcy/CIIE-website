@@ -54,17 +54,18 @@ def test_the_stops_follow_what_the_event_has(run, organiser):
     assert list(stops(run("session"), organiser)) == [*first, "Who came", "Report"]
     after = ["Judges and marks", "Who came", "Winners", "Report"]
     assert list(stops(run("ideathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Ideas", *after]
-    assert list(stops(run("pitching"), organiser)) == [*first, "Teams", "Problems", "Ideas", *after]
-    assert list(stops(run("hackathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Projects", "Rooms", *after]
+    timed = ["Judges and marks", "Times", "Who came", "Winners", "Report"]
+    assert list(stops(run("pitching"), organiser)) == [*first, "Teams", "Problems", "Ideas", *timed]
+    assert list(stops(run("hackathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Projects", "Rooms", *timed]
     # An event from before the kinds: a pass for everyone, and winners.
     assert list(stops(run("normal"), organiser)) == [*first, "Questions at sign-up", "Who came", "Winners", "Report"]
 
 
 def test_what_the_website_cant_do_yet_is_said(run, client, organiser):
-    event = run("pitching")
-    assert coming_later(event) == ["Every team gets a time", "Certificates"]
+    event = run("session")
+    assert coming_later(event) == ["Certificates", "Ask how it was"]
     client.force_login(organiser)
-    assert "Coming to this page later: every team gets a time, certificates." in home_of(client, event)
+    assert "Coming to this page later: certificates, ask how it was." in home_of(client, event)
 
 
 def test_every_link_on_the_page_opens(run, client, organiser, admin_user, make_person):

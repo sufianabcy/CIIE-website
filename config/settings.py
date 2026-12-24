@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "checkin",
     "results",
     "hackathon",
+    "times",
     "sqlconsole",
 ]
 

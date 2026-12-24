@@ -31,7 +31,7 @@ BLOCKS = {
     "pass": Block("Everyone gets a QR pass", "To show at the door, where someone scans it."),
     "names": Block("Tick names on a list", "Organisers and volunteers mark who came."),
     "rooms": Block("Every team gets a room", "Volunteers look after rooms, and take attendance room by room.", needs="teams"),
-    "times": Block("Every team gets a time", "So nobody waits all day for their turn.", needs="teams", ready=False),
+    "times": Block("Every team gets a time", "So nobody waits all day for their turn.", needs="teams"),
     "mentors": Block("Someone guides the teams", "Faculty members help their teams, and never judge them.", needs="teams"),
     "judges": Block("Judges give marks", "Faculty members mark the teams that the organisers give them.", needs="teams"),
     "rounds": Block("More than one round", "The best teams of a round go on to the next one.", needs="judges"),

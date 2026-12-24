@@ -28,6 +28,7 @@ from teams import services as team_tools
 from teams.models import Room, Team, TeamMember
 from teams.selectors import locked_reason, own_place, size_limits, work_of
 from teams.signup import bring_teammate, create_team
+from times.selectors import by_time, next_time, times_of
 
 from . import imports, judging_views, rubric, services
 from .day_views import RandomForm
@@ -460,6 +461,8 @@ def marks(request, slug):
 def judge_event(request, slug):
     role = get_object_or_404(request.user.jobs.judges().active().select_related("event"), event__slug=slug)
     rounds = rounds_to_judge(role, "team__members__registration__person", "scores")
+    for judged in rounds:
+        judged.assignments = by_time(role.event, judged.round, judged.assignments)
     return render(request, "hackathon/judge_event.html", {"role": role, "event": role.event, "rounds": rounds})
 
 
@@ -507,6 +510,7 @@ def mark(request, pk):
         request, "hackathon/mark.html",
         {
             "assignment": assignment, "event": round_.event, "round": round_, "team": assignment.team,
+            "times": {each: time for each, time in times_of(assignment.team).items() if each == round_},
             "members": members, "form": form, "is_open": is_open, "out_of": round_.out_of,
             "total": sum(scores.values()) if scores else None,
             "editable": is_open and not assignment.is_submitted,
@@ -529,7 +533,7 @@ def mentor_event(request, slug):
     teams = teams_to_mentor(job, "members__registration__person")
     return render(request, "hackathon/mentor_event.html", {
         "event": job.event, "rounds": job.event.rounds.all(),
-        "teams": [(team, [member.registration.person for member in team.members.all()]) for team in teams],
+        "teams": [(team, [member.registration.person for member in team.members.all()], times_of(team)) for team in teams],
     })
 
 
@@ -560,10 +564,11 @@ def my_hackathon(request, slug):
     extra_details = [(d.label, display(d, values.get(d.key))) for d in ensure_fields(event, "student") if not d.builtin and values.get(d.key) not in (None, "")]
     low, high = size_limits(event)
     team_members = list(team.members.select_related("registration__person").order_by("registration__person__full_name")) if team else []
+    times = times_of(team) if team else {}
     return render(
         request, "hackathon/my_hackathon.html",
-        {"event": event, "registration": registration, "person": request.user, "team": team, "members": members, "rounds": rounds_for_students(event, team),
-         "work": work_of(event),
+        {"event": event, "registration": registration, "person": request.user, "team": team, "members": members,
+         "rounds": rounds_for_students(event, team, times), "next_time": next_time(times), "work": work_of(event),
          "extra_details": extra_details, "show_mentor": SHOW_MENTOR_TO_STUDENTS,
          "locked_reason": locked_reason(event), "is_leader": bool(membership and membership.is_leader),
          "team_members": team_members, "low": low, "high": high, "mate_slots": range(1, high),

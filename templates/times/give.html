@@ -1,0 +1,14 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}How every team gets a time at once. teams: how many there are to plan; without_judges: how many of them nobody marks yet; has_times: they have
+times already, which these take the place of.{% endcomment %}
+{% block lead %}<p>{% if has_times %}The {{ teams }} teams have times already. New ones take their place.{% else %}{{ teams }} team{{ teams|pluralize }}, one after another.{% endif %}{% if round %} Nobody gets two teams at once: the website looks at who marks which team.{% endif %}</p>{% endblock %}
+{% block above %}{% if without_judges %}<div class="alert alert-warning" data-testid="without-judges">{{ without_judges }} team{{ without_judges|pluralize }} {{ without_judges|pluralize:"has,have" }} no judge in {{ round.name }} yet. Better choose the judges first: <a href="{% url 'hackathon_manage_allocations' event.slug %}?round={{ round.pk }}">who marks which team</a>.</div>{% endif %}{% endblock %}
+{% block boxes %}
+{% include "ui/field.html" with field=form.start %}
+{% include "ui/field.html" with field=form.minutes %}
+{% include "ui/field.html" with field=form.places %}
+<div class="two-boxes">{% include "ui/field.html" with field=form.pause_from %}{% include "ui/field.html" with field=form.pause_until %}</div>
+<p class="form-text">Leave both empty when there is no break.</p>
+<fieldset class="switches">{% include "ui/switch.html" with field=form.mixed %}</fieldset>
+{% endblock %}
+{% block below %}{% if has_times %}<form class="mt-4" method="post" action="{% url 'event_times_clear' event.slug %}{% querystring round=round.pk %}" onsubmit="return confirm('Take the times of all the teams away?');">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit">Take all the times away</button></form>{% endif %}{% endblock %}

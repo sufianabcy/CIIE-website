@@ -21,6 +21,7 @@ from access.rules import Rights
 from access.selectors import event_for
 from hackathon.rooms import delete_room, save_team, why_not_move
 from people.navigation import next_page
+from times.selectors import times_of
 
 from .forms import NewEmptyTeamForm, RoomForm, TeamForm, TeamWorkForm, WhichRoomForm
 from .ideas import change_work
@@ -86,12 +87,13 @@ def team_new(request, slug):
 # --- One team -----------------------------------------------------------------------------------
 
 
-def _judges_of(team) -> list[tuple]:
-    """[(a round, the names of whoever marks this team in it)]"""
-    judges = {}
-    for sheet in team.assignments.select_related("round", "faculty__person").order_by("round__position", "faculty__person__full_name"):
+def _rounds_of(team) -> list[tuple]:
+    """[(a round, when this team is on in it, the names of whoever marks it there)], for what is known of these. An event without
+    judges has no rounds, and at most the one time of the team."""
+    times, judges = times_of(team), {}
+    for sheet in team.assignments.select_related("round", "faculty__person").order_by("faculty__person__full_name"):
         judges.setdefault(sheet.round, []).append(sheet.faculty.person.display_name)
-    return list(judges.items())
+    return [(round_, times.get(round_), judges.get(round_, [])) for round_ in [None, *team.event.rounds.all()] if round_ in times or round_ in judges]
 
 
 @never_cache
@@ -106,7 +108,7 @@ def team(request, slug, pk):
     people, (low, high) = list(row.members.select_related("registration__person")), size_limits(event)
     return render(request, "teams/team.html", {
         "event": event, "can": rights, "team": row, "people": people, "too_few": max(low - len(people), 0), "high": high, "work": work_of(event),
-        "alone": list(not_in_a_team(event)) if rights.can("edit_teams") and len(people) < high else [], "judges": _judges_of(row),
+        "alone": list(not_in_a_team(event)) if rights.can("edit_teams") and len(people) < high else [], "rounds": _rounds_of(row),
     })
 
 

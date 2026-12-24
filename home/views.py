@@ -11,6 +11,7 @@ from events.models import Event
 from events.selectors import places
 from events.services import needs_a_yes
 from registrations.selectors import events_of
+from times.selectors import next_time_of
 
 from .cards import cards_for
 from .exports import files_for
@@ -21,11 +22,13 @@ from .stops import coming_later, stops_of
 @login_required
 def my_events(request):
     """What their jobs at events ask of them, then the events they take part in."""
-    cards = cards_for(request.user)
+    cards, takes_part = cards_for(request.user), events_of(request.user)
+    for place in filter(None, [takes_part["next_up"], *takes_part["upcoming"]]):
+        place.team_time = next_time_of(place)
     return render(request, "home/my_events.html", {
         "cards": [card for card in cards if not card.over],
         "worked_at": [card for card in cards if card.over][::-1],
-        **events_of(request.user),
+        **takes_part,
     })
 
 

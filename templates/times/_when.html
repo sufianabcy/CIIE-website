@@ -1,0 +1,1 @@
+{% comment %}When and where a team is on: "Sun 10 Jan, 5:10 PM, Seminar Hall 2". time: a TeamTime.{% endcomment %}{{ time.starts_at|date:"D j M, g:i A" }}{% if time.where %}, {{ time.where }}{% endif %}

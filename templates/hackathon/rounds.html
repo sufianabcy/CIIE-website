@@ -46,6 +46,7 @@
 </ol>
 <div class="link-row">
   <a href="{% url 'hackathon_manage_allocations' event.slug %}">Who marks which team</a>
+  {% if "times" in event.blocks %}<a href="{% url 'event_times' event.slug %}">When each team is on</a>{% endif %}
   {% if can.manage_fields %}<a href="{% url 'hackathon_rubric_settings' event.slug %}">All the mark sheets</a>{% endif %}
 </div>
 {% else %}

@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 from hackathon.selectors import rounds_for_students
 from registrations.answers import unanswered
 from registrations.selectors import signup_state, why_they_stay
+from times.selectors import next_time, times_of
 
 from . import ideas, services
 from .forms import IdeaForm, NewTeamForm, TeammateForm
@@ -36,13 +37,14 @@ def _team_page(request, place, *, start=None, mate=None):
     people = list(team.members.select_related("registration__person").order_by("-is_leader", "pk")) if team else []
     low, high = size_limits(event)
     leads = bool(member and member.is_leader and not locked)
-    questions = list(event.questions_asked())
+    questions, times = list(event.questions_asked()), times_of(team) if team else {}
     return render(request, "teams/own_team.html", {
         "event": event, "place": place, "team": team, "people": people, "too_few": max(low - len(people), 0), "locked": locked, "leads": leads,
         "may_add": signup_state(event)[0],
         "start": None if team or locked else start or NewTeamForm(event=event),
         "mate": mate or TeammateForm(prefix="mate", event=event) if leads and len(people) < high else None,
-        "work": work_of(event), "rounds": rounds_for_students(event, team), "questions": questions, "unanswered": unanswered(place, questions),
+        "work": work_of(event), "next_time": next_time(times), "rounds": rounds_for_students(event, team, times),
+        "questions": questions, "unanswered": unanswered(place, questions),
         "can_cancel": not why_they_stay(place),
     })
 

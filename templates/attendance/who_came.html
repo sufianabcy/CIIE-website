@@ -38,6 +38,7 @@ team by team, or all together (attendance/selectors.py). organises: whether they
   </div>
   {% endif %}
   <p>Is someone not on the list? <a href="{{ add_page }}">Add them here</a></p>
+  {% if "times" in event.blocks %}<p><a href="{% url 'event_order' event.slug %}">When each team is on</a></p>{% endif %}
   {% if can.run_event %}
   <div class="link-row mb-5">
     <a href="{% url 'who_came_print' event.slug on.pk %}">{% include "ui/icon.html" with name="printer" %}List to print</a>

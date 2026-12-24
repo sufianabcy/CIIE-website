@@ -64,6 +64,12 @@ def rounds_to_judge(job: EventJob, *also) -> list[JudgedRound]:
     return out
 
 
+def chosen_round(rounds, asked=None) -> Round | None:
+    """The round that a page shows: the one with this number, as the address says it, or else the one that is on or comes next."""
+    ahead = [round_ for round_ in rounds if round_.state != "closed"]
+    return next((round_ for round_ in rounds if str(round_.pk) == asked), None) or (ahead or rounds[-1:] or [None])[0]
+
+
 def rounds_with_counts(event) -> list[Round]:
     """The rounds of an event with their criteria, how many mark sheets the judges have (round.sheets), how many of those are
     in (round.handed_in), and how many teams go on (round.going_on) of those it was decided for (round.decided)."""
@@ -169,9 +175,9 @@ def _marks_of(team, round_) -> dict | None:
     return {"rows": rows, "total": (sum(totals, Decimal("0")) / len(totals)).quantize(Decimal("0.01")), "judges": len(submitted)}
 
 
-def rounds_for_students(event, team) -> list[dict]:
+def rounds_for_students(event, team, times=None) -> list[dict]:
     """The rounds as the people of this team see them, or as someone without a team does: when each one is, whether the judges
-    have marked the team, whether it goes on, and its marks once they are shown."""
+    have marked the team, whether it goes on, and its marks once they are shown. times: when the team is on, by round."""
     rounds = []
     for round_ in event.rounds.prefetch_related("criteria"):
         still_in = rubric.eligible_team_ids(round_)
@@ -181,7 +187,7 @@ def rounds_for_students(event, team) -> list[dict]:
                       .order_by("faculty__person__full_name")) if team else []
         released = round_.marks_released()
         rounds.append({
-            "round": round_, "released": released, "next": rubric.next_round(round_),
+            "round": round_, "released": released, "next": rubric.next_round(round_), "time": (times or {}).get(round_),
             "jury": [sheet.faculty.person.display_name for sheet in sheets] if SHOW_JURY_TO_STUDENTS and event.show_jury_to_students else [],
             "marks": _marks_of(team, round_) if team and released else None,
             # Before the marks are shown: only whether they are in, never a number.

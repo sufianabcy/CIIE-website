@@ -1,0 +1,2 @@
+{% comment %}When somebody's team is on next at an event, in one line. time: times.selectors.next_time_of.{% endcomment %}
+Your team is on {% if time.is_on %}now{% else %}at <strong>{{ time.starts_at|date:"g:i A" }}</strong>{% endif %}{% if time.where %}, {{ time.where }}{% endif %}

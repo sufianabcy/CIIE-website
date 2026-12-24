@@ -23,6 +23,7 @@ teammate; work: what the team can still do about its problem and its idea.{% end
   {% endif %}
 
   {% if team %}
+  {% include "times/_own.html" with time=next_time %}
   {% include "teams/_to_do.html" %}
   {% include "teams/_work.html" %}
   <section class="panel mb-4" aria-labelledby="people">
