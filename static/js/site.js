@@ -373,10 +373,11 @@
 
   // Countdown on the next registered event.
   document.querySelectorAll("[data-countdown]").forEach(function (el) {
-    var at = new Date(el.getAttribute("data-countdown")).getTime();
+    var at = new Date(el.getAttribute("data-countdown")).getTime(), startsIn = el.previousElementSibling;
     function paint() {
       var s = Math.max(0, Math.floor((at - Date.now()) / 1000));
       var d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+      startsIn.hidden = s === 0;
       el.textContent = s === 0 ? "Happening now" : (d > 0 ? d + "d " : "") + h + "h " + (m < 10 ? "0" : "") + m + "m";
     }
     paint();
