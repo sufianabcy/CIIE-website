@@ -34,7 +34,7 @@
         <span class="d-flex flex-wrap gap-1"><span class="tag">{{ event.kind.name }}</span>{% include "events/_stage.html" with stage=event.stage %}{% if event.is_practice %}<span class="tag tag-blue">Practice</span>{% endif %}</span>
         <span class="meta">
           <span><span class="visually-hidden">{{ event.starts_at|date:"D j M" }}, </span>{% include "ui/icon.html" with name="clock" %}{% if event.is_over %}{{ event.starts_at|date:"j M Y" }}{% else %}{{ event.starts_at|date:"g:i A" }}{% endif %}</span>
-          <span>{% include "ui/icon.html" with name="users" %}{{ event.registered }} signed up{% if event.came %}, {{ event.came }} came{% endif %}</span>
+          <span>{% include "ui/icon.html" with name="users" %}{% if event.is_walk_in %}{% if event.came %}{{ event.came }} came{% else %}Open for students{% endif %}{% else %}{{ event.registered }} signed up{% if event.came %}, {{ event.came }} came{% endif %}{% endif %}</span>
         </span>
       </span>
       {% if event in waiting %}<span class="btn btn-primary btn-sm">Yes or no?</span>{% else %}{% include "ui/icon.html" with name="arrow-right" %}{% endif %}
@@ -49,7 +49,7 @@
 <div class="empty-state">
   <div class="empty-icon">{% include "ui/icon.html" with name="calendar" %}</div>
   <h2 class="heading-5">No events yet</h2>
-  <p>Make the first one: it takes four short pages, and nobody else sees it before you publish it.</p>
+  <p>Make the first one: it takes four short pages, and nobody else sees it before you put it on the website.</p>
   <a class="btn btn-primary" href="{% url 'event_new' %}">New event</a>
 </div>
 {% endif %}

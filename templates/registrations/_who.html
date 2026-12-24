@@ -1,5 +1,5 @@
 {% comment %}One line on the list of people. person, team, and their place, with what they still have to answer.{% endcomment %}
 <span class="place-text">
-  <span class="tick-name">{{ person.display_name }}<small>{{ person.student_id|default:person.institution|default:person.email }}{% if team %} · {{ team.name }}{% if place.team_membership.is_leader %}, leader{% endif %}{% endif %}</small></span>
+  <span class="tick-name">{{ person.display_name }}<small>{% if person.full_name %}{{ person.student_id|default:person.institution|default:person.email }}{% else %}Name not known yet{% endif %}{% if team %} · {{ team.name }}{% if place.team_membership.is_leader %}, leader{% endif %}{% endif %}</small></span>
   <span class="place-tags">{% if "teams" in event.blocks and not team %}<span class="tag tag-amber">Not in a team</span>{% endif %}{% if place.unanswered %}<span class="tag tag-amber">Answers missing</span>{% endif %}</span>
 </span>

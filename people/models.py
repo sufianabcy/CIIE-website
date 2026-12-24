@@ -157,7 +157,7 @@ class Person(AbstractBaseUser, PermissionsMixin):
 
     @property
     def display_name(self) -> str:
-        return self.full_name or self.email or self.student_id or f"Person {self.pk}"
+        return self.full_name or self.student_id or self.email or f"Person {self.pk}"
 
     @property
     def is_kl_verified(self) -> bool:

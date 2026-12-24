@@ -8,7 +8,12 @@ from django.utils.html import format_html
 
 from .blocks import BLOCKS
 from .fields import MomentInput
-from .models import ADDED_BY_ORGANISERS, Event, EventKind, Question
+from .models import Event, EventKind, Question
+
+
+def _with_a_line(name, line):
+    """Something to pick, with a line under it that says what it is."""
+    return format_html("<strong>{}</strong><small>{}</small>", name, line)
 
 
 class KindField(forms.ModelChoiceField):
@@ -17,7 +22,7 @@ class KindField(forms.ModelChoiceField):
     widget = forms.RadioSelect
 
     def label_from_instance(self, kind):
-        return format_html("<strong>{}</strong><small>{}</small>", kind.name, kind.summary)
+        return _with_a_line(kind.name, kind.summary)
 
 
 class WhatForm(forms.ModelForm):
@@ -70,13 +75,13 @@ class WhenForm(forms.ModelForm):
 
 
 class WhoForm(forms.ModelForm):
-    """Who can come? An event without sign-up has no boxes here."""
+    """Who can come? An event that can have only one way in has no boxes here."""
 
-    registration_enabled = forms.TypedChoiceField(label="Who gets a place?", widget=forms.RadioSelect, coerce=lambda answer: answer == "yes")
+    entry = forms.TypedChoiceField(label="Who gets a place?", widget=forms.RadioSelect, coerce=Event.Entry)
 
     class Meta:
         model = Event
-        fields = ["registration_enabled", "registration_opens_at", "registration_closes_at"]
+        fields = ["entry", "registration_opens_at", "registration_closes_at"]
         widgets = {"registration_opens_at": MomentInput, "registration_closes_at": MomentInput}
         labels = {"registration_opens_at": "Sign-up opens", "registration_closes_at": "Sign-up closes"}
         help_texts = {"registration_opens_at": "Empty: as soon as the event is on the website.",
@@ -85,13 +90,17 @@ class WhoForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         event = self.instance
-        self.fields["registration_enabled"].choices = [("yes", event.who_signs_up), ("no", ADDED_BY_ORGANISERS)]
-        self.initial["registration_enabled"] = "yes" if event.registration_enabled else "no"
-        if not event.has("signup"):
+        self.fields["entry"].choices = [(entry, _with_a_line(*event.in_words(entry))) for entry in event.entries]
+        self.initial["entry"] = event.entry
+        if len(event.entries) == 1:
             self.fields.clear()
+        elif not event.has("signup"):
+            del self.fields["registration_opens_at"], self.fields["registration_closes_at"]
 
     def clean(self):
         answers = self.cleaned_data
+        if answers.get("entry") != Event.Entry.SIGN_UP:
+            return answers
         opens, closes = answers.get("registration_opens_at"), answers.get("registration_closes_at")
         if opens and closes and closes <= opens:
             self.add_error("registration_closes_at", "Sign-up must close after it opens.")

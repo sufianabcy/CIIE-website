@@ -18,7 +18,7 @@
 <div class="stat-grid mb-4">
   <div class="stat-card stat-blue"><div class="stat-value">{{ numbers.attended }}</div><div class="stat-label">attended</div></div>
   <div class="stat-card"><div class="stat-value">{{ numbers.kl_attended }}</div><div class="stat-label">KL students attended</div></div>
-  <div class="stat-card"><div class="stat-value">{{ numbers.registered_online }}</div><div class="stat-label">registered online</div></div>
+  {% if not event.is_walk_in %}<div class="stat-card"><div class="stat-value">{{ numbers.registered_online }}</div><div class="stat-label">registered online</div></div>{% endif %}
   {% if "winners" in event.blocks %}<div class="stat-card"><div class="stat-value">{{ prizes|length }}</div><div class="stat-label">prize{{ prizes|length|pluralize }}</div></div>{% endif %}
 </div>
 
@@ -45,7 +45,7 @@
         <tr><th>Academic year</th><td>{{ event.academic_year|default:"-" }}</td></tr>
         <tr><th>Faculty in charge</th><td>{{ event.faculty_in_charge_name|default:"-" }} {% if event.faculty_in_charge_id %}({{ event.faculty_in_charge_id }}){% endif %}</td></tr>
         <tr><th>Student lead</th><td>{{ event.student_lead_name|default:"-" }} {% if event.student_lead_id %}({{ event.student_lead_id }}){% endif %}</td></tr>
-        <tr><th>Registered online</th><td>{{ numbers.registered_online }}</td></tr>
+        <tr><th>Registered online</th><td>{% if event.is_walk_in %}Nobody had to: it was open for students{% else %}{{ numbers.registered_online }}{% endif %}</td></tr>
         <tr><th>Attended</th><td>{{ numbers.attended }} (KL students: {{ numbers.kl_attended }})</td></tr>
         {% if numbers.each_time %}<tr><th>Each time</th><td>{% for name, n in numbers.each_time %}{{ name }}: {{ n }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}
         <tr><th>How they were noted</th><td>{% for name, n in numbers.how %}{{ name }}: {{ n }}{% if not forloop.last %}<br>{% endif %}{% empty %}-{% endfor %}</td></tr>

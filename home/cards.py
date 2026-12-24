@@ -115,8 +115,12 @@ def _tick_names(job) -> list[Card]:
         return []
     event = job.event
     name, here, total = as_it_stands(event)
-    return [Card("Tick names", event, "clipboard", where_to_tick(event), "Tick names", moment(event.starts_at),
-                 note=" · ".join(filter(None, [name, event.venue])), now=is_on(event), done=here, total=total, counted="are here")]
+    card = Card("Tick names", event, "clipboard", where_to_tick(event), "Tick names", moment(event.starts_at),
+                note=" · ".join(filter(None, [name, event.venue])), now=is_on(event), done=here, total=total, counted="are here")
+    if event.is_walk_in:  # there is nobody to wait for, so there is no bar either
+        card.title = card.button = "Type ID numbers"
+        card.note, card.total = " · ".join(filter(None, [card.note, here and f"{here} came"])), 0
+    return [card]
 
 
 # --- Mentors ----------------------------------------------------------------------------------------
@@ -149,8 +153,14 @@ def _run_events(person) -> list[Card]:
     if is_admin(person):
         ahead = ahead.filter(asked_at=None)  # the ones that wait have a card of their own
     return [Card("Run the event", event, "gear", reverse("event_home", args=[event.slug]), "Open", moment(event.starts_at),
-                 note=f"{_not_out_yet(event)}{event.registered} signed up", now=is_on(event) or bool(event.sent_back_note))
+                 note=f"{_not_out_yet(event)}{_who_is_on_the_list(event)}", now=is_on(event) or bool(event.sent_back_note))
             for event in with_counts(ahead)[:EVENTS_SHOWN]]
+
+
+def _who_is_on_the_list(event) -> str:
+    if event.is_walk_in:
+        return f"{event.came} came" if event.came else "Open for students"
+    return f"{event.registered} signed up"
 
 
 def _not_out_yet(event) -> str:

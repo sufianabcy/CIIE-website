@@ -154,9 +154,12 @@ def _team_on(on, person) -> Team | None:
 
 
 def groups_on(on) -> list[Group]:
-    """Everyone on a list by name, and team by team where the event has teams."""
-    teams, groups = {}, defaultdict(list)
-    for person in with_presence(on, people_on(on)):
+    """Everyone on a list by name, and team by team where the event has teams. Where anyone can just come, whoever came last is
+    on top."""
+    teams, groups, people = {}, defaultdict(list), with_presence(on, people_on(on))
+    if on.event.is_walk_in:
+        people.sort(key=lambda person: person.presence.at.timestamp() if person.is_here else 0, reverse=True)
+    for person in people:
         team = _team_on(on, person)
         teams[team and team.pk] = team
         groups[team and team.pk].append(person)

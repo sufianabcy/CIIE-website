@@ -224,11 +224,12 @@ def _new_person(student_id, employee_id, email, source) -> Person:
 
 
 def find_or_create(*, name="", student_id="", employee_id="", email="", phone="", source=Person.Source.IMPORT,
-                   id_first=False, fill=True, **details) -> Found:
+                   id_first=False, fill=True, needs_name=True, **details) -> Found:
     """The person these details belong to, or a new one. Nothing that someone already has is ever changed.
 
     fill: add what is missing to someone already here. Only for what organisers enter, never for what one student
-    types about another. details: anything else about them, such as branch and designation.
+    types about another. needs_name: False where an ID is enough for now, because they say their name when they sign in.
+    details: anything else about them, such as branch and designation.
     """
     student_id, employee_id, email = clean_id(student_id), clean_id(employee_id), normalise_email(email) or ""
     if not (student_id or employee_id or email):
@@ -244,7 +245,7 @@ def find_or_create(*, name="", student_id="", employee_id="", email="", phone=""
         student_id = student_id or student_id_from_kl_email(email)  # a student's KL address is their KL ID
     values = {"full_name": " ".join(str(name or "").split()), "student_id": student_id, "employee_id": employee_id,
               "phone": clean_phone(phone), **details}
-    if created and not values["full_name"]:
+    if created and needs_name and not values["full_name"]:
         return _stopped("no name")
     if person and taken_by("email", email, besides=person):
         email = ""  # it is somebody else's address: the KL ID says who this is, so don't give them that one

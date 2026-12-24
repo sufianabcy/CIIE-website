@@ -10,7 +10,7 @@ show: the key of this one; total: how many have a place.{% endcomment %}
   <div>
     <span class="eyebrow">{{ event.title }}</span>
     <h1 class="heading-3">People{% if total %} ({{ total }}){% endif %}</h1>
-    <p>Everyone who has a place, whether they signed up or somebody added them.{% if can.edit_teams and total %} Tick a few to {% if "teams" in event.blocks %}put them in a team or {% endif %}remove them.{% endif %}</p>
+    <p>{% if event.is_walk_in %}Everyone on the list. Nobody signs up: whoever comes goes on it with their ID number.{% else %}Everyone who has a place, whether they signed up or somebody added them.{% endif %}{% if can.edit_teams and total %} Tick a few to {% if "teams" in event.blocks %}put them in a team or {% endif %}remove them.{% endif %}</p>
   </div>
   <div class="tool-actions">
     {% if can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'hackathon_import_start' event.slug %}?kind=students">Upload an Excel sheet</a>{% endif %}
@@ -49,7 +49,7 @@ show: the key of this one; total: how many have a place.{% endcomment %}
 <div class="empty-state mb-4">
   <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
   <h2>Nobody has a place yet</h2>
-  <p>{% if signup_open %}People can sign up on the event's page.{% if can.edit_teams %} You can add them here too.{% endif %}{% else %}Nobody can sign up right now.{% if can.edit_teams %} You can add people here.{% endif %}{% endif %}</p>
+  <p>{% if event.is_walk_in %}They get one when they come.{% if can.edit_teams %} You can add people before that too.{% endif %}{% elif signup_open %}People can sign up on the event's page.{% if can.edit_teams %} You can add them here too.{% endif %}{% else %}Nobody can sign up right now.{% if can.edit_teams %} You can add people here.{% endif %}{% endif %}</p>
   {% if can.edit_teams %}<a class="btn btn-primary" href="{% url 'participant_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add someone</a>{% endif %}
 </div>
 {% endif %}

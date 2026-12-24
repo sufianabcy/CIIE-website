@@ -13,7 +13,7 @@
       <p>{% if decides %}{{ event.asked_by.display_name|default:"An organiser" }} wants to put this event on the website. Nobody else sees it before you say yes.
         {% elif event.asked_at %}You asked on {{ event.asked_at|date:"D j M, g:i A" }}. An admin looks at it, and you get an email. Until then you can still change it.
         {% elif needs_a_yes %}Look at it once more. Then ask an admin: a big event goes on the website when an admin says yes.
-        {% else %}Look at it once more. Nobody sees it before you publish it.{% endif %}</p>
+        {% else %}Look at it once more. Then put it on the website, and everyone sees it right away.{% endif %}</p>
     </div>
   </header>
   {% if event.sent_back_note %}<div class="alert alert-warning"><strong>An admin wants this changed first:</strong> {{ event.sent_back_note }}</div>{% endif %}
@@ -36,7 +36,7 @@
     {% if not event.asked_at or decides %}
     <form method="post" action="{% if needs_a_yes %}{% url 'event_ask' event.slug %}{% else %}{% url 'event_publish' event.slug %}{% endif %}">
       {% csrf_token %}
-      <button class="btn btn-primary btn-lg w-100" type="submit">{% if decides %}Yes, put it on the website{% elif needs_a_yes %}Ask for a yes{% else %}Publish it{% endif %}</button>
+      <button class="btn btn-primary btn-lg w-100" type="submit">{% if decides %}Yes, put it on the website{% elif needs_a_yes %}Ask for a yes{% else %}Put it on the website{% endif %}</button>
     </form>
     {% endif %}
     {% if not decides %}<a class="btn btn-quiet w-100 mt-2" href="{% url 'event_home' event.slug %}">{% if event.asked_at %}Go to the event{% else %}Not yet, keep it as a draft{% endif %}</a>{% endif %}

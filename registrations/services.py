@@ -55,7 +55,7 @@ def register(
 ) -> tuple[Registration, bool]:
     """Give a person a place. Returns (registration, created). Safe to call twice."""
     if source == Source.ONLINE and not event.registration_enabled:
-        raise RegistrationError(CLOSED_TO_REGISTRATION)
+        raise RegistrationError(event.just_come if event.is_walk_in else CLOSED_TO_REGISTRATION)
     if source == Source.ONLINE and event.kl_only and not person.is_from_kl:
         raise RegistrationError(KL_ONLY)  # an organiser may still add someone from elsewhere
     answers = answers or {}

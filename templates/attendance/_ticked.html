@@ -1,4 +1,5 @@
-{% comment %}What changes on the page when one name is ticked: the name, its team's head, and how many are here.{% endcomment %}
-{% include "attendance/_name.html" %}
+{% comment %}What changes on the page when one name is ticked: the name, its team's head, and how many are here. Without a person: they
+are off the list.{% endcomment %}
+{% if person %}{% include "attendance/_name.html" %}{% endif %}
 {% if "teams" in event.blocks and group.team %}{% include "attendance/_group_head.html" with oob=True %}{% endif %}
-<div id="how-many" hx-swap-oob="true">{% include "ui/progress.html" with done=here total=total counted="are here" %}</div>
+{% include "attendance/_how_many.html" with oob=True %}

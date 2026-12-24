@@ -24,7 +24,7 @@
         <div class="seat-line"><span>{% if event.is_full %}All {{ event.seats }} seats taken{% else %}{{ event.seats_left }} of {{ event.seats }} seats left{% endif %}</span></div>
         <div class="seat-bar{% if event.seats_left <= 10 %} is-tight{% endif %}" aria-hidden="true"><span style="--p: {% widthratio event.seats_taken event.seats 100 %}"></span></div>
       {% else %}
-        <div class="seat-line"><span>{{ event.seats_taken }} registered · no seat limit</span></div>
+        <div class="seat-line"><span>{% if event.is_walk_in %}{% if event.is_over %}Open for students{% else %}No sign-up, just come{% endif %}{% else %}{{ event.seats_taken }} registered · no seat limit{% endif %}</span></div>
       {% endif %}
     </div>
     <span class="ec-go" aria-hidden="true">{% include "ui/icon.html" with name="arrow-right" %}</span>

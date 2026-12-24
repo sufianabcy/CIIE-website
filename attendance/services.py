@@ -3,6 +3,7 @@
 Every word about whether someone is here goes through note(). So each person has one line on a list, whoever noted them first
 keeps the credit, and what was said before is in the change history."""
 
+import re
 from datetime import timedelta
 
 import pgtrigger
@@ -18,7 +19,7 @@ from people.finder import find_typed
 from people.models import Person, is_kl_email, is_kl_id
 from people.services import issue_temp_password
 from registrations.models import Registration
-from registrations.services import RegistrationError, add_person
+from registrations.services import RegistrationError, add_person, cancel
 
 from .models import AttendanceList, ChangeRequest, Presence
 from .selectors import (
@@ -28,6 +29,7 @@ from .selectors import (
 How, Kind, Status = Presence.How, ChangeRequest.Kind, ChangeRequest.Status
 ON_ARRIVAL = "On arrival"  # the name of the first list, once there is another one
 TAKER_SWITCHES = {"take_attendance": True, "judge_attendance": False, "see_progress": False, "see_floors": True}
+MOST_IDS = 200  # that can be typed in at once
 
 
 class AttendanceError(Exception):
@@ -61,29 +63,37 @@ def note(on, registration, is_here, *, by, how=How.LIST, gate="", why="", at=Non
     return presence, True
 
 
+@transaction.atomic
 def untick(on, registration, *, by, why="", at=None) -> None:
-    """Take a tick away. Whoever has none stays without: on a list of names nobody is noted as absent."""
-    if on.presences.filter(registration=registration, is_here=True).exists():
-        note(on, registration, False, by=by, why=why, at=at)
+    """Take a tick away. Whoever has none stays without: on a list of names nobody is noted as absent. Someone who was on the
+    list only because they came leaves it with their last tick: that was the wrong number."""
+    if not on.presences.filter(registration=registration, is_here=True).exists():
+        return
+    note(on, registration, False, by=by, why=why, at=at)
+    if registration.just_came and not registration.presences.filter(is_here=True).exists():
+        cancel(registration, by=by)
 
 
-def note_what_waited(on, ticks, *, by) -> list[str]:
-    """Ticks that waited on a phone without a connection: (the id of someone's place, here or not, how many seconds ago). The
-    phone says how long ago, because its clock may be wrong. Returns why some of them couldn't be saved."""
-    now, refused = timezone.now(), []
-    places = on.event.registrations.select_related("person").in_bulk([pk for pk, _, _ in ticks])
-    for pk, is_here, seconds_ago in ticks:
-        if pk not in places:
-            continue
+def note_what_waited(on, ticks, *, by) -> tuple[list[tuple[Presence, bool]], list[str]]:
+    """What waited on a phone until it had a connection: (the id of someone's place, or an ID number that was typed; here or
+    not; how many seconds ago). The phone says how long ago, because its clock may be wrong. Returns the same as add_ids()."""
+    now, came, refused = timezone.now(), [], []
+    places = on.event.registrations.select_related("person").in_bulk([who for who, _, _ in ticks if isinstance(who, int)])
+    for who, is_here, seconds_ago in ticks:
         at = now - timedelta(seconds=seconds_ago)
-        try:
-            if is_here:
-                note(on, places[pk], True, by=by, at=at)
-            else:
-                untick(on, places[pk], by=by, at=at)
-        except AttendanceError as why:
-            refused.append(str(why))
-    return refused
+        if isinstance(who, str):
+            added, why_not = add_ids(on, who, by=by, at=at)
+            came += added
+            refused += why_not
+        elif who in places:
+            try:
+                if is_here:
+                    note(on, places[who], True, by=by, at=at)
+                else:
+                    untick(on, places[who], by=by, at=at)
+            except AttendanceError as why:
+                refused.append(str(why))
+    return came, refused
 
 
 def tick_team(on, team, *, by) -> None:
@@ -91,18 +101,19 @@ def tick_team(on, team, *, by) -> None:
         note(on, registration, True, by=by)
 
 
-def add_someone(on, *, kl_id="", email="", name="", phone="", by, how=How.WALK_IN, gate="") -> tuple[Presence, bool]:
+def add_someone(on, *, kl_id="", email="", name="", phone="", by, how=How.WALK_IN, gate="", at=None) -> tuple[Presence, bool]:
     """Someone came who isn't on the list: they get a place at the event and a tick. how: WALK_IN for someone who never signed
-    up, MANUAL_ADD for someone who says they did."""
+    up, MANUAL_ADD for someone who says they did. at: see note()."""
     event = on.event
     who = find_typed(kl_id or email)  # already on the website, a faculty member by their employee ID included
     if who is None:
         if kl_id and not is_kl_id(kl_id):
-            raise AttendanceError("Nobody has this ID yet, and it doesn't look like a KL ID. Enter their KL ID or an email address.",
+            raise AttendanceError("Nobody has this ID yet, and a KL ID has 8 to 12 digits. Enter their KL ID or an email address.",
                                   box="kl_id_or_email")
-        if not name:
+        id_is_enough = event.is_walk_in and kl_id
+        if not name and not id_is_enough:
             raise AttendanceError("They are new here, so type their name too.", box="name")
-        who = {"name": name, "student_id": kl_id, "email": email, "phone": phone, "id_first": True,
+        who = {"name": name, "student_id": kl_id, "email": email, "phone": phone, "id_first": True, "needs_name": not id_is_enough,
                "institution": "KL University" if kl_id or is_kl_email(email) else ""}
     source = Registration.Source.WALK_IN if how == How.WALK_IN else Registration.Source.MANUAL
     try:
@@ -111,7 +122,21 @@ def add_someone(on, *, kl_id="", email="", name="", phone="", by, how=How.WALK_I
         raise AttendanceError(capfirst(str(exc)), box="kl_id_or_email") from None
     if not added.new_here and not event.has("pass"):
         how = How.LIST  # they were on the list of names all along
-    return note(on, added.registration, True, by=by, how=how, gate=gate)
+    return note(on, added.registration, True, by=by, how=how, gate=gate, at=at)
+
+
+def add_ids(on, typed, *, by, at=None) -> tuple[list[tuple[Presence, bool]], list[str]]:
+    """People who came, by their ID numbers with spaces, commas or new lines between them. Returns what stands on the list about
+    each of them now, with whether that is new, and why the others couldn't be added."""
+    came, refused, numbers = [], [], list(dict.fromkeys(re.findall(r"[^\s,;]+", typed)))
+    if len(numbers) > MOST_IDS:
+        return came, [f"These are {len(numbers)} numbers. Type at most {MOST_IDS} at once."]
+    for number in numbers:
+        try:
+            came.append(add_someone(on, **{"email" if "@" in number else "kl_id": number}, by=by, at=at))
+        except AttendanceError as why:
+            refused.append(f"{number}: {why}")
+    return came, refused
 
 
 @transaction.atomic

@@ -149,6 +149,12 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .find-says { min-height: 20px; margin: var(--s-75) 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
 .find-says.is-wrong { color: var(--red-text); font-weight: 600; }
 .find-waits { margin: var(--s-75) 0 0; padding: var(--s-75) var(--s-100); border-radius: var(--r-lg); background: var(--surface-2); font-size: 14px; line-height: 20px; }
+.find-refused { display: flex; align-items: flex-start; gap: var(--s-100); margin: var(--s-75) 0 0; padding: var(--s-75) var(--s-100); border: 1px solid var(--red-text); border-radius: var(--r-lg); color: var(--red-text); font-size: 14px; line-height: 20px; }
+.find-refused[hidden] { display: none; }
+.find-refused ul { flex: 1; max-height: 30vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.empty-line td { height: 30px; }
+.came-so-far { margin: 0 0 var(--s-100); color: var(--text-2); }
+.came-so-far strong { font-size: 24px; line-height: 28px; color: var(--text); font-variant-numeric: tabular-nums; }
 .find-missing { display: flex; align-items: center; gap: var(--s-100); min-height: 32px; font-size: 14px; }
 .has-banner .find-name { top: 120px; }
 .name-group { margin-bottom: var(--s-300); scroll-margin-top: 260px; }
@@ -284,5 +290,5 @@ a.turn:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 /* Boxes that only matter with another answer: the answers of a question to pick from, the times of sign-up, and a new team */
 .choices-only { display: none; }
 form:has([name="kind"]:is([value="choice"], [value="multi_choice"]):checked) .choices-only { display: block; }
-form:has([name="registration_enabled"][value="no"]:checked) .field:has([name^="registration_"][type="datetime-local"]) { display: none; }
+form:has([name="entry"]:not([value="signup"]):checked) .field:has([name^="registration_"][type="datetime-local"]) { display: none; }
 form:has([name="team-lead"]):not(:has([name="team-lead"][value="yes"]:checked)) .team-boxes { display: none; }

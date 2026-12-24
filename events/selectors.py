@@ -14,7 +14,7 @@ from registrations.models import Registration
 from results.models import Result
 from teams.selectors import rules_of
 
-from .models import ADDED_BY_ORGANISERS
+from .models import Event
 
 
 def _how_many(rows) -> Coalesce:
@@ -56,11 +56,14 @@ def answers_of(event) -> list[Answer]:
 
 
 def _who_can_come(event) -> list[str]:
-    lines = [ADDED_BY_ORGANISERS]
-    if event.registration_enabled:
+    what, meaning = event.in_words(event.entry)
+    lines = [what]
+    if event.entry == Event.Entry.SIGN_UP:
         opens = _day_and_time(event.registration_opens_at) if event.registration_opens_at else "right away"
         closes = _day_and_time(event.registration_closes_at) if event.registration_closes_at else "when the event is over"
-        lines = [event.who_signs_up, f"Sign-up opens: {opens}", f"Sign-up closes: {closes}"]
+        lines += [f"Sign-up opens: {opens}", f"Sign-up closes: {closes}"]
+    elif event.is_walk_in:
+        lines.append(meaning)
     if event.has("teams"):
         lines.append(f"In teams of {rules_of(event).size}")
     return lines
@@ -80,7 +83,7 @@ def report_numbers(event) -> dict:
     return {
         "registered_online": places(event).filter(source__in=Registration.SEAT_SOURCES).count(),
         "attended": len(came),
-        "kl_attended": sum(presence.registration.person.kl_verified_at is not None for presence in came),
+        "kl_attended": sum(person.is_from_kl and not person.is_faculty for person in (presence.registration.person for presence in came)),
         "each_time": came_when(event),
         "how": [(label, how[key]) for key, label in Presence.How.choices if how[key]],  # as they were noted first
         "winners_waiting": event.results.exclude(status=Result.Status.PUBLISHED).count(),

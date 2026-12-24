@@ -21,7 +21,7 @@ from .blocks import FIRST_KINDS, in_order, missing_from
 from .models import Event, EventKind, Question
 from .ordering import last, move
 
-Status = Event.Status
+Status, Entry = Event.Status, Event.Entry
 NOT_AN_EVENT = {"faculty-requests"}  # the other pages under /manage/
 
 
@@ -48,10 +48,11 @@ def new_slug(title: str) -> str:
 
 
 def _put_blocks(event, names) -> None:
-    """Without the block for it, nobody signs up. Where the block is new, sign-up starts switched on."""
-    was_there = "signup" in event.blocks
+    """The way in stays, as long as the event can still have it. Where the block for signing up is new, it starts with that."""
+    earlier, entry = event.blocks, event.entry
     event.blocks = in_order(names)
-    event.registration_enabled = event.has("signup") and (event.registration_enabled or not was_there)
+    if entry not in event.entries or event.has("signup") and "signup" not in earlier:
+        event.entry = Entry.SIGN_UP if event.has("signup") else Entry.ADDED
 
 
 def _become(event, kind) -> None:
@@ -108,7 +109,10 @@ def set_signup(event, is_open: bool) -> Event:
     event = _fresh(event)
     if not event.has("signup"):
         raise NotAllowed("Nobody signs up for this event on the website: the organisers add everyone.")
-    event.registration_enabled = is_open
+    if is_open:
+        event.entry = Entry.SIGN_UP
+    elif event.entry == Entry.SIGN_UP:
+        event.entry = Entry.ADDED
     event.save()
     return event
 

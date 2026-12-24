@@ -22,11 +22,12 @@ from . import services
 from .forms import AddSomeoneForm, ListForm
 from .models import AttendanceList
 from .selectors import (
-    days_without_a_list, group_of, groups_on, here_on_each, how_many, list_now, lists_of, rounds_without_a_list, team_group,
+    days_without_a_list, group_of, groups_on, here_on_each, how_many, list_now, lists_of, people_on, rounds_without_a_list, team_group,
 )
 from .services import AttendanceError
 
 LONGEST_WAIT = 14 * 24 * 60 * 60  # in seconds: a phone that says more has a broken clock
+EMPTY_LINES = 25  # to write on, on the printed list of an event where anyone can just come
 
 
 def _event(request, slug, action="take_attendance") -> Event:
@@ -82,6 +83,8 @@ def tick(request, slug, pk, registration_id):
             return HttpResponse(headers={"HX-Refresh": "true"}) if request.headers.get("HX-Request") else redirect(on)
     else:
         services.untick(on, registration, by=request.user)
+        if not people_on(on).filter(pk=registration.pk).exists():
+            return _after_a_tick(request, on, "attendance/_ticked.html", "names")
     group = group_of(on, registration)
     person = next(person for person in group.people if person.pk == registration.pk)
     return _after_a_tick(request, on, "attendance/_ticked.html", f"name-{registration.pk}", group=group, person=person)
@@ -97,22 +100,47 @@ def tick_team(request, slug, pk, team_id):
     return _after_a_tick(request, on, "attendance/_ticked_team.html", f"team-{team.pk}", group=team_group(on, team))
 
 
-def _what_waited(typed: str) -> list[tuple[int, bool, int]]:
-    """"48:1:312,47:0:20", as static/js/names.js sends it: the place with the id 48 was ticked 312 seconds ago."""
+def _what_waited(sent: str) -> list[tuple[int | str, bool, int]]:
+    """"48:1:312,#2300012345:1:20", as static/js/names.js sends it: the place with the id 48 was ticked 312 seconds ago, and the
+    ID number 2300012345 was typed 20 seconds ago."""
     try:
-        ticks = [[int(number) for number in tick.split(":")] for tick in typed.split(",")]
-        return [(pk, here == 1, min(max(ago, 0), LONGEST_WAIT)) for pk, here, ago in ticks]
+        ticks = [tick.split(":") for tick in sent.split(",")]
+        return [(who[1:] if who.startswith("#") else int(who), here == "1", min(max(int(ago), 0), LONGEST_WAIT)) for who, here, ago in ticks]
     except ValueError:
         raise BadRequest from None
+
+
+def _who_is_here(came) -> str:
+    """What services.add_ids() did, in one sentence."""
+    if len(came) == 1:
+        [(presence, is_new)] = came
+        return f"{presence.registration.person.display_name} {'is here' if is_new else 'was here already'}."
+    more = sum(is_new for _, is_new in came)
+    if came and not more:
+        return "They were all here already."
+    return f"{more} more {'person is' if more == 1 else 'people are'} here." if came else ""
 
 
 @login_required
 @require_POST
 def tick_later(request, slug, pk):
-    """The ticks that waited on a phone while it had no connection, all together."""
+    """The ticks that waited on a phone while it had no connection, and the ID numbers that were typed, all together."""
     on = _list(request, slug, pk)
-    refused = services.note_what_waited(on, _what_waited(request.POST.get("ticks", "")), by=request.user)
-    return HttpResponse(status=204, headers={"HX-Trigger": json.dumps({"ticks-sent": {"refused": refused}})})
+    came, refused = services.note_what_waited(on, _what_waited(request.POST.get("ticks", "")), by=request.user)
+    return HttpResponse(status=204, headers={"HX-Trigger": json.dumps({"ticks-sent": {"says": _who_is_here(came), "refused": refused}})})
+
+
+@login_required
+@require_POST
+def type_ids(request, slug, pk):
+    """The ID numbers of whoever came, from a browser without JavaScript."""
+    on = _list(request, slug, pk)
+    came, refused = services.add_ids(on, request.POST.get("ids", ""), by=request.user)
+    if came:
+        messages.success(request, _who_is_here(came))
+    for why in refused:
+        messages.error(request, why)
+    return redirect(on)
 
 
 @never_cache
@@ -144,7 +172,7 @@ def to_print(request, slug, pk=None):
     groups = groups_on(on)
     return render(request, "attendance/print.html", {
         "event": on.event, "on": on, "groups": groups, "total": sum(group.total for group in groups), "printed_at": timezone.now(),
-        "several": len(lists_of(on.event)) > 1,
+        "several": len(lists_of(on.event)) > 1, "empty_lines": range(EMPTY_LINES if on.event.is_walk_in else 0),
     })
 
 

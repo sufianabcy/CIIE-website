@@ -19,9 +19,9 @@
 <section class="next-step mb-4" aria-label="What comes next">
   <div>
     <h2 class="heading-5">{% if stage == "waiting" %}{% if can.is_admin %}It waits for your yes{% else %}An admin looks at it now{% endif %}{% elif event.sent_back_note %}An admin wants this changed first{% else %}Nobody else sees it yet{% endif %}</h2>
-    <p>{% if stage == "waiting" %}{% if can.is_admin %}{{ event.asked_by.display_name|default:"An organiser" }} asked on {{ event.asked_at|date:"D j M, g:i A" }}.{% else %}You get an email with the answer. You can go on with everything below.{% endif %}{% elif event.sent_back_note %}{{ event.sent_back_note }}{% else %}{% if needs_a_yes %}Ask for a yes when it is ready.{% else %}Publish it when it is ready.{% endif %} You can go on with everything below before that.{% endif %}</p>
+    <p>{% if stage == "waiting" %}{% if can.is_admin %}{{ event.asked_by.display_name|default:"An organiser" }} asked on {{ event.asked_at|date:"D j M, g:i A" }}.{% else %}You get an email with the answer. You can go on with everything below.{% endif %}{% elif event.sent_back_note %}{{ event.sent_back_note }}{% else %}{% if needs_a_yes %}Ask for a yes when it is ready.{% else %}Put it on the website when it is ready.{% endif %} You can go on with everything below before that.{% endif %}</p>
   </div>
-  {% if can.edit_event %}<a class="btn {% if stage == 'waiting' and not can.is_admin %}btn-quiet{% else %}btn-primary{% endif %}" href="{% url 'event_check' event.slug %}">{% if stage == "waiting" %}{% if can.is_admin %}Yes or no?{% else %}Look at it{% endif %}{% elif needs_a_yes %}Look once more, then ask{% else %}Look once more, then publish{% endif %}</a>{% endif %}
+  {% if can.edit_event %}<a class="btn {% if stage == 'waiting' and not can.is_admin %}btn-quiet{% else %}btn-primary{% endif %}" href="{% url 'event_check' event.slug %}">{% if stage == "waiting" %}{% if can.is_admin %}Yes or no?{% else %}Look at it{% endif %}{% elif needs_a_yes %}Look once more, then ask{% else %}Look at it once more{% endif %}</a>{% endif %}
 </section>
 {% elif stage == "cancelled" and can.edit_event and not needs_a_yes %}
 <section class="next-step mb-4" aria-label="What comes next">

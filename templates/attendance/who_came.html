@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% load static %}
 {% comment %}A list of names, where whoever comes gets a tick. on: this list. lists: all of the event's, for the tabs. groups: who is on it,
-team by team, or all together (attendance/selectors.py). organises: whether they take attendance at the whole event.{% endcomment %}
+team by team, or all together (attendance/selectors.py). organises: whether they take attendance at the whole event. Where anyone
+can just come, the list starts empty, and whoever comes goes on it with their ID number.{% endcomment %}
 {% block title %}Who came · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block footer %}{% endblock %}
@@ -17,17 +18,27 @@ team by team, or all together (attendance/selectors.py). organises: whether they
     {% if "pass" in event.blocks %}<div class="tool-actions"><a class="btn btn-quiet btn-sm" href="{% url 'door' event.slug %}">{% include "ui/icon.html" with name="scan" %}Scan passes</a></div>{% endif %}
   </header>
   {% if lists|length > 1 %}<nav class="list-tabs" aria-label="Which list">{% for one in lists %}<a class="btn btn-sm {% if one == on %}btn-ink{% else %}btn-quiet{% endif %}" href="{{ one.get_absolute_url }}"{% if one == on %} aria-current="page"{% endif %}>{{ one.label }}</a>{% endfor %}</nav>{% endif %}
-  {% if groups %}
+  {% if groups or event.is_walk_in %}
   <div class="find-name">
-    <div id="how-many">{% include "ui/progress.html" with done=here total=total counted="are here" %}</div>
+    {% include "attendance/_how_many.html" %}
+    {% if event.is_walk_in %}
+    <form class="box-and-button" method="post" action="{% url 'who_came_ids' event.slug on.pk %}" data-no-busy data-takes-ids>{% csrf_token %}
+      <label class="visually-hidden" for="find">Type an ID number</label>
+      <input class="form-control form-control-lg" id="find" name="ids" placeholder="Type an ID number"{% if event.kl_only %} inputmode="numeric"{% endif %} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" data-find>
+      <button class="btn btn-primary btn-lg" type="submit">Add</button>
+    </form>
+    <p class="find-says"><span role="status" data-find-says>Type the KL ID of whoever comes, one after the other.</span> <a href="{{ add_page }}" data-find-add hidden>Add them</a></p>
+    {% else %}
     <label class="visually-hidden" for="find">Type a name{% if "teams" in event.blocks %}, a team{% endif %} or a KL ID</label>
     <input class="form-control form-control-lg" type="search" id="find" placeholder="Type a name{% if 'teams' in event.blocks %}, a team{% endif %} or a KL ID" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" data-find>
     <p class="find-says"><span role="status" data-find-says>Tap a name when that person comes.</span> <a href="{{ add_page }}" data-find-add hidden>Add them</a></p>
-    <p class="find-waits" role="status" data-waiting="{{ request.user.pk }} {% url 'tick_later' event.slug on.pk %}" hidden></p>
-    <label class="find-missing"><input class="form-check-input" type="checkbox" data-only-missing> Only who isn't here yet</label>
+    {% endif %}
+    <div class="find-refused" role="alert" data-refused hidden><ul></ul><button class="btn btn-quiet btn-sm" type="button">OK</button></div>
+    <p class="find-waits" role="status" data-waiting="{{ request.user.pk }} {% url 'tick_later' event.slug on.pk %}" hx-request='{"timeout": 30000}' hidden></p>
+    {% if not event.is_walk_in %}<label class="find-missing"><input class="form-check-input" type="checkbox" data-only-missing> Only who isn't here yet</label>{% endif %}
   </div>
   <form method="post" id="names" hx-target="closest li" hx-swap="outerHTML" data-no-busy>{% csrf_token %}
-    {% for group in groups %}{% include "attendance/_group.html" %}{% endfor %}
+    {% for group in groups %}{% include "attendance/_group.html" %}{% empty %}<p class="text-secondary">Nobody has come yet.</p>{% endfor %}
   </form>
   <div hx-get="{{ on.get_absolute_url }}" hx-trigger="every 30s [document.visibilityState === 'visible'], again" hx-select="#names" hx-select-oob="#how-many" hx-target="#names" hx-swap="outerHTML" data-refresh></div>
   {% else %}
@@ -37,7 +48,7 @@ team by team, or all together (attendance/selectors.py). organises: whether they
     <p>The list has everyone who has a place at this event{% if on.round %}, in the teams that go on to {{ on.round.name }}{% endif %}.</p>
   </div>
   {% endif %}
-  <p>Is someone not on the list? <a href="{{ add_page }}">Add them here</a></p>
+  <p>{% if event.is_walk_in %}Did someone come without a KL ID?{% else %}Is someone not on the list?{% endif %} <a href="{{ add_page }}">Add them here</a></p>
   {% if "times" in event.blocks %}<p><a href="{% url 'event_order' event.slug %}">When each team is on</a></p>{% endif %}
   {% if can.run_event %}
   <div class="link-row mb-5">

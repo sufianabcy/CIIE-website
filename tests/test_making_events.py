@@ -110,11 +110,11 @@ def test_four_short_pages_make_an_event(client, starter):
     assert (job.person, job.job) == (starter, "organiser") and job.allows("import") and job.allows("edit_event")
 
     assert "Step 3 of 4" in to(client, "event_who", event)
-    response = client.post(reverse("event_who", args=[event.slug]), {"registration_enabled": "yes", "registration_closes_at": "2030-01-08T20:00"})
+    response = client.post(reverse("event_who", args=[event.slug]), {"entry": "signup", "registration_closes_at": "2030-01-08T20:00"})
     assert response["Location"] == reverse("event_check", args=[event.slug])
     last = to(client, "event_check", event)
     assert "Step 4 of 4" in last and "Wed 9 Jan 2030, 4:00 PM to 6:00 PM" in last and "Sign-up closes: Tue 8 Jan 2030, 8:00 PM" in last
-    assert "KL students can sign up on the website" in last and "Publish it" in last
+    assert "KL students can sign up on the website" in last and "Put it on the website</button>" in last
 
     client.post(reverse("event_publish", args=[event.slug]))
     event.refresh_from_db()
@@ -179,17 +179,17 @@ def test_the_end_fills_in_only_for_a_kind_that_always_takes_the_same_time(client
 
 def test_sign_up_and_team_sizes_make_sense(draft):
     event = draft("ideathon")
-    right = {"registration_enabled": "yes", "registration_opens_at": "", "registration_closes_at": ""}
+    right = {"entry": "signup", "registration_opens_at": "", "registration_closes_at": ""}
     form = WhoForm(right, instance=event)
-    assert form.is_valid() and form.cleaned_data["registration_enabled"] is True
+    assert form.is_valid() and form.cleaned_data["entry"] == Event.Entry.SIGN_UP
     for wrong, box in (({"registration_opens_at": at(event.ends_at)}, "registration_opens_at"),
                        ({"registration_opens_at": "2026-12-02T10:00", "registration_closes_at": "2026-12-01T10:00"}, "registration_closes_at"),
-                       ({"registration_enabled": ""}, "registration_enabled")):
+                       ({"entry": ""}, "entry")):
         assert set(WhoForm({**right, **wrong}, instance=event).errors) == {box}, wrong
     assert TeamSizeForm({"smallest": 2, "largest": 5}).is_valid() and TeamSizeForm({"smallest": 3, "largest": 3}).is_valid()
     for smallest, largest, box in ((6, 5, "largest"), (2, 99, "largest"), (0, 5, "smallest"), ("", 5, "smallest")):
         assert set(TeamSizeForm({"smallest": smallest, "largest": largest}).errors) == {box}
-    assert set(WhoForm(instance=draft("session")).fields) == {"registration_enabled", "registration_opens_at", "registration_closes_at"}
+    assert set(WhoForm(instance=draft("session")).fields) == {"entry", "registration_opens_at", "registration_closes_at"}
     event.blocks = ["excel"]
     assert not WhoForm(instance=event).fields
 
@@ -199,11 +199,11 @@ def test_who_can_come_asks_how_big_a_team_is_where_people_come_in_teams(client, 
     client.force_login(starter)
     page = reverse("event_who", args=[event.slug])
     assert "Smallest team" in to(client, "event_who", event) and "Smallest team" not in to(client, "event_who", draft("session"))
-    wrong = client.post(page, {"registration_enabled": "no", "smallest": 4, "largest": 2}).content.decode()
+    wrong = client.post(page, {"entry": "added", "smallest": 4, "largest": 2}).content.decode()
     assert "The largest team can&#x27;t be smaller than the smallest." in wrong
     event.refresh_from_db()
     assert event.registration_enabled and rules_of(event).size == "1 to 6"  # nothing is saved while something is wrong
-    client.post(page, {"registration_enabled": "no", "smallest": 2, "largest": 4})
+    client.post(page, {"entry": "added", "smallest": 2, "largest": 4})
     event.refresh_from_db()
     assert not event.registration_enabled and rules_of(event).size == "2 to 4"
     assert "In teams of 2 to 4" in to(client, "event_check", event)

@@ -1,0 +1,2 @@
+{% comment %}How many of the people on a list are here. Where anyone can just come, that is how many came. oob: it replaces the one on the page.{% endcomment %}
+<div id="how-many"{% if oob %} hx-swap-oob="true"{% endif %}>{% if event.is_walk_in %}<p class="came-so-far"><strong>{{ here }}</strong> {{ here|pluralize:"person,people" }} came</p>{% else %}{% include "ui/progress.html" with done=here total=total counted="are here" %}{% endif %}</div>

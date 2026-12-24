@@ -1,3 +1,3 @@
 {% comment %}What changes on the page when a whole team is ticked.{% endcomment %}
 {% include "attendance/_group.html" %}
-<div id="how-many" hx-swap-oob="true">{% include "ui/progress.html" with done=here total=total counted="are here" %}</div>
+{% include "attendance/_how_many.html" with oob=True %}

@@ -12,7 +12,6 @@ from django.utils.formats import date_format
 from .blocks import BLOCKS
 
 CLOSED_TO_REGISTRATION = "Participants are added by the organisers."
-ADDED_BY_ORGANISERS = "Only people the organisers add"
 
 
 @pghistory.track()
@@ -83,6 +82,13 @@ class Event(models.Model):
         FINISHED = "finished", "Finished"
         CANCELLED = "cancelled", "Cancelled"
 
+    class Entry(models.TextChoices):
+        """How people get a place at an event."""
+
+        SIGN_UP = "signup", "Sign up on the website"
+        WALK_IN = "walk_in", "Open for students"
+        ADDED = "added", "Only people the organisers add"
+
     class ReportStatus(models.TextChoices):
         DRAFT = "draft", "Draft"
         READY = "ready", "Ready for sign-off"
@@ -134,6 +140,10 @@ class Event(models.Model):
     registration_enabled = models.BooleanField(
         "open for registration", default=True,
         help_text="Off: nobody can register on the site; organisers add participants (Excel, Add person, the hackathon page).",
+    )
+    walk_in = models.BooleanField(
+        "open for students", default=False, db_default=False, editable=False,
+        help_text="Nobody signs up. Whoever comes is put on the list with their ID number. It counts only while registration is off.",
     )
     show_jury_to_students = models.BooleanField(
         default=False, help_text="Hackathons: let each team see which faculty are judging them."
@@ -213,8 +223,41 @@ class Event(models.Model):
         return f"{date_format(starts, 'D j M Y, g:i A')} to {end}"
 
     @property
-    def who_signs_up(self) -> str:
-        return "KL students can sign up on the website" if self.kl_only else "Anyone can sign up on the website"
+    def entry(self) -> Entry:
+        if self.registration_enabled:
+            return self.Entry.SIGN_UP
+        return self.Entry.WALK_IN if self.walk_in else self.Entry.ADDED
+
+    @entry.setter
+    def entry(self, entry):
+        self.registration_enabled, self.walk_in = entry == self.Entry.SIGN_UP, entry == self.Entry.WALK_IN
+
+    @property
+    def is_walk_in(self) -> bool:
+        """Anyone can just come, without signing up first."""
+        return self.entry == self.Entry.WALK_IN
+
+    @property
+    def entries(self) -> list[Entry]:
+        """The ways in that this event can have. People can just come where there is a list of names to put them on, and nothing
+        that needs them before the day, such as a team or a pass."""
+        can_just_come = self.has_name_lists and not self.has("teams") and not self.has("pass")
+        possible = {self.Entry.SIGN_UP: self.has("signup"), self.Entry.WALK_IN: can_just_come, self.Entry.ADDED: True}
+        return [entry for entry in possible if possible[entry]]
+
+    def in_words(self, entry) -> tuple[str, str]:
+        """A way in for the organisers: what it is, and what it means."""
+        if entry == self.Entry.SIGN_UP:
+            return f"{'KL students' if self.kl_only else 'Anyone'} can sign up on the website", "They take a place on the event's page."
+        if entry == self.Entry.WALK_IN:
+            who = "Any KL student" if self.kl_only else "Anyone"
+            return entry.label, f"{who} can just come. Nobody signs up, and you type their ID numbers at the event."
+        return self.Entry.ADDED.label, "You put them on the list before the event."
+
+    @property
+    def just_come(self) -> str:
+        """What whoever wants to come to an event without sign-up has to know."""
+        return f"You don't have to sign up. Just come, and say your KL ID{'' if self.kl_only else ' or your email'} at the door."
 
     @property
     def registration_closes(self):
@@ -227,6 +270,8 @@ class Event(models.Model):
         now = timezone.now()
         if self.status == self.Status.CANCELLED:
             return False, "This event was cancelled."
+        if self.is_walk_in:
+            return False, "This event is over." if self.is_over else self.just_come
         if not self.registration_enabled:
             return False, CLOSED_TO_REGISTRATION
         if self.status != self.Status.PUBLISHED:

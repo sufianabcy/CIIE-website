@@ -48,7 +48,7 @@ Every page is in the side menu (templates/admin/nav_sidebar.html); "Everything e
           <div class="ev-date" aria-hidden="true"><span>{{ e.starts_at|date:"M" }}</span><strong>{{ e.starts_at|date:"j" }}</strong></div>
           <div class="ev-body">
             <p class="ev-title"><a href="{% url 'event_home' e.slug %}">{{ e.title }}</a> <span class="admin-tag-small{% if e.is_hackathon %} is-hack{% endif %}">{{ e.kind.name }}</span>{% if e.status != 'published' %} <span class="admin-tag-small">{{ e.stage.label }}</span>{% endif %}</p>
-            <p class="ev-meta">{{ e.starts_at|date:"D j M, g:i A" }} · {{ e.registered }} registered{% if e.seats %} of {{ e.seats }}{% endif %}</p>
+            <p class="ev-meta">{{ e.starts_at|date:"D j M, g:i A" }} · {% if e.is_walk_in %}open for students, {{ e.registered }} on the list{% else %}{{ e.registered }} registered{% if e.seats %} of {{ e.seats }}{% endif %}{% endif %}</p>
             {% if e.seats %}<span class="ev-bar" aria-hidden="true"><span style="width: {% widthratio e.registered e.seats 100 %}%"></span></span>{% endif %}
           </div>
           <div class="ev-actions">

@@ -119,6 +119,11 @@ class Registration(models.Model):
         return any(presence.is_here for presence in self.presences.all())
 
     @property
+    def just_came(self) -> bool:
+        """They are on the list only because they came: someone typed their ID number at an event that is open for students."""
+        return self.source == self.Source.WALK_IN and self.event.is_walk_in
+
+    @property
     def is_in_a_team(self) -> bool:
         return hasattr(self, "team_membership")
 

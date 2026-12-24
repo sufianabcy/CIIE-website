@@ -93,13 +93,15 @@ def _who_does_what(event, rights) -> Stop:
 
 
 def _people(event, rights) -> Stop:
-    n = places(event).count()
+    n, signs_up = places(event).count(), event.has("signup") and not event.is_walk_in and not event.is_over
     says = f"{_how_many(n, 'person has', 'people have')} a place." if n else "Nobody has a place yet."
-    if event.has("signup") and not event.is_over and event.status == Event.Status.PUBLISHED:
+    if event.is_walk_in:
+        says = f"Nobody signs up. {_how_many(n, 'person is', 'people are')} on the list." if n else "Nobody signs up. Whoever comes goes on the list."
+    elif signs_up and event.status == Event.Status.PUBLISHED:
         is_open, why = event.registration_state()
         says += " Sign-up is open." if is_open else f" {why}"
     stop = Stop("People", "ticket", says, _to("participants", event), "See the people")
-    if event.has("signup") and not event.is_over and event.status != Event.Status.CANCELLED:
+    if signs_up and event.status != Event.Status.CANCELLED:
         stop.signup = "open" if event.registration_enabled else "closed"
     if event.has("excel") and rights.can("import"):
         stop.links.append(("Upload an Excel sheet", f"{_to('hackathon_import_start', event)}?kind=students"))
@@ -273,7 +275,7 @@ def _who_came(event, rights) -> Stop | None:
             stop.url, stop.button = _to("hackathon_floors", event), "See the rooms"
         return stop
     if rights.can("take_attendance"):
-        stop.url, stop.button = where_to_tick(event), "Tick names"
+        stop.url, stop.button = where_to_tick(event), "Type ID numbers" if event.is_walk_in else "Tick names"
     stop.links = [("Counts", _to("door_counts", event))] if event.has("pass") else []
     stop.links.append(("List to print", _to("who_came_print", event)))
     lists = lists_of(event)
@@ -285,10 +287,16 @@ def _who_came(event, rights) -> Stop | None:
 def _how_many_came(event) -> str:
     everyone, room_by_room = places(event), not event.has_name_lists
     if event.is_over or room_by_room:
-        says = f"{everyone.who_came().count()} of {everyone.count()} were here."
+        came = everyone.who_came().count()
+        if event.is_walk_in:
+            return f"{_how_many(came, 'person', 'people')} came."
+        says = f"{came} of {everyone.count()} were here."
         return f"Attendance is taken room by room. {says}" if room_by_room else says
     name, here, total = as_it_stands(event)
-    says = f"{here} of {total} are here." if here else "nobody is ticked yet."
+    if event.is_walk_in:
+        says = f"{_how_many(here, 'person', 'people')} came so far." if here else "nobody has come yet."
+    else:
+        says = f"{here} of {total} are here." if here else "nobody is ticked yet."
     return f"{name}: {says}" if name else capfirst(says)
 
 
