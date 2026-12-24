@@ -9,13 +9,16 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from attendance.selectors import last_taken
+from attendance.services import AttendanceError, clear_room
 from teams.models import Room, Team, team_number_order
+from teams.services import TeamError
 
 from .models import Assignment, Attendance, Round, member_conflict, volunteer_conflict
+from .services import set_mentor
 
 
 # --- Faculty to teams ---------------------------------------------------------------------
@@ -238,19 +241,52 @@ def apply_plan(round_) -> int:
 # --- Moving teams by hand -------------------------------------------------------------------------
 
 
-def move_problems(team, room) -> list[str]:
-    """Why moving this one team to room would break a rule, or []."""
-    problems = []
-    if room is not None and room.capacity:
-        used = room.teams.exclude(pk=team.pk).count()
-        if used + 1 > room.capacity:
-            problems.append(f"{room.name} already has {used} of {room.capacity} teams.")
-    for a in team.assignments.select_related("faculty__person", "round"):
-        others = Assignment.objects.filter(round=a.round, faculty=a.faculty).exclude(team=team)
-        if others.exclude(team__room=room).exists():
-            problems.append(f"{a.faculty} judges {team.name} and other teams in {a.round}; moving only this team would put "
-                            f"them in two rooms. Move their whole group instead.")
-    return problems
+def why_not_move(teams, room) -> list[str]:
+    """Why these teams can't go to this room together, or []: they don't fit, or someone who judges them would have teams in
+    two rooms in one round."""
+    reasons, moving, one = [], {team.pk for team in teams}, teams[0] if len(teams) == 1 else None
+    there = room.teams.exclude(pk__in=moving).count()
+    if room.capacity and there + len(moving) > room.capacity:
+        reasons.append(f"{room.name} already has {there} of {room.capacity} teams." if one else
+                       f"{room.name} holds {room.capacity} teams; {there} are already there and you picked {len(moving)}.")
+    judging = Assignment.objects.filter(team__in=moving).select_related("faculty__person", "round")
+    for a in {(a.round_id, a.faculty_id): a for a in judging}.values():
+        if not Assignment.objects.filter(round=a.round, faculty=a.faculty).exclude(team__in=moving).exclude(team__room=room).exists():
+            continue
+        reasons.append(f"{a.faculty} judges {one.name} and other teams in {a.round}; moving only this team would put "
+                       "them in two rooms. Move their whole group instead." if one else
+                       f"{a.faculty} judges teams in {a.round} that you didn't pick; moving only some of them would "
+                       "put that faculty member in two rooms. Tick all their teams, or move their whole group.")
+    return reasons
+
+
+@transaction.atomic
+def save_team(team, *, by) -> Team:
+    """Save what an organiser changed about a team, or a new one. TeamError says why it can't go to its new room, or that
+    another team was faster to take its name."""
+    before = Team.objects.filter(pk=team.pk).first()
+    if before and team.room and team.room_id != before.room_id and (reasons := why_not_move([before], team.room)):
+        raise TeamError(" ".join(reasons), box="room")
+    try:
+        with transaction.atomic():
+            team.save()
+    except IntegrityError:
+        raise TeamError("Another team already has this name or number.", box="name") from None
+    if team.event.has("mentors"):
+        set_mentor(team, team.mentor, team.mentor_name, by=by)
+    return team
+
+
+@transaction.atomic
+def delete_room(room) -> None:
+    """Its teams have no room then. TeamError says why it has to stay."""
+    if Assignment.objects.filter(team__room=room).exists():
+        raise TeamError(f"Faculty are allocated to teams in {room.name}. Move the teams or remove the allocations first.")
+    try:
+        clear_room(room)
+    except AttendanceError as why:
+        raise TeamError(str(why)) from None
+    room.delete()
 
 
 @transaction.atomic

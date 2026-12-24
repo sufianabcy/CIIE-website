@@ -1,0 +1,5 @@
+{% comment %}A team on a list. Its number comes first, unless that is all its name says; then who is in it, its room, and what it still lacks (.lacks).{% endcomment %}
+<span class="place-text">
+  <span class="tick-name">{% if team.number and not team.has_number_name %}{{ team.number }}. {% endif %}{{ team.name }}<small>{% for member in team.members.all %}{{ member.registration.person.display_name }}{% if not forloop.last %}, {% endif %}{% empty %}Nobody is in it{% endfor %}</small></span>
+  {% if team.room or team.lacks %}<span class="place-tags">{% if team.room %}<span class="tag">{{ team.room }}</span>{% endif %}{% for words in team.lacks %}<span class="tag tag-amber">{{ words }}</span>{% endfor %}</span>{% endif %}
+</span>

@@ -346,7 +346,7 @@ def test_an_admin_has_a_card_for_each_event_that_waits(run, client, organiser, a
 def test_the_menu_with_twelve_pages_is_only_at_hackathons(run, client, organiser):
     hack, ideathon = run("hackathon"), run("ideathon")
     client.force_login(organiser)
-    teams = lambda event: client.get(reverse("hackathon_manage_teams", args=[event.slug])).content.decode()  # noqa: E731
+    teams = lambda event: client.get(reverse("event_teams", args=[event.slug]), follow=True).content.decode()  # noqa: E731
     menu = 'aria-label="Hackathon sections"'
     assert menu in teams(hack) and menu not in teams(ideathon)
     for event in (hack, ideathon):
@@ -356,7 +356,7 @@ def test_the_menu_with_twelve_pages_is_only_at_hackathons(run, client, organiser
 def test_rooms_only_where_there_are_rooms(run, client, organiser):
     hack, session = run("hackathon"), run("session")
     client.force_login(organiser)
-    for name in ("hackathon_manage_rooms", "hackathon_floors", "hackathon_manage_teams", "hackathon_marks"):
+    for name in ("event_rooms", "hackathon_floors", "event_teams", "hackathon_marks"):
         assert client.get(reverse(name, args=[session.slug])).status_code == 404, name
     Room.objects.create(event=hack, name="L501")
     assert "L501" in client.get(reverse("hackathon_manage_rooms", args=[hack.slug])).content.decode()

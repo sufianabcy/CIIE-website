@@ -21,7 +21,7 @@
   <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
   <h2>First {% if not teams %}the teams{% elif not judges %}the judges{% else %}a round{% endif %}</h2>
   <p>{% if not teams %}There is no team at this event yet.{% elif not judges %}Nobody is a judge at this event yet.{% else %}The judges mark the teams in a round, and there is none yet.{% endif %}</p>
-  <a class="btn btn-primary" href="{% if not teams %}{% url 'hackathon_manage_teams' event.slug %}{% elif not judges %}{% url 'event_people' event.slug %}{% else %}{% url 'hackathon_manage_rounds' event.slug %}{% endif %}">{% if not teams %}See the teams{% elif not judges %}Who does what{% else %}See the rounds{% endif %}</a>
+  <a class="btn btn-primary" href="{% if not teams %}{% url 'event_teams' event.slug %}{% elif not judges %}{% url 'event_people' event.slug %}{% else %}{% url 'hackathon_manage_rounds' event.slug %}{% endif %}">{% if not teams %}See the teams{% elif not judges %}Who does what{% else %}See the rounds{% endif %}</a>
 </div>
 {% else %}
 {% include "hackathon/_round_tabs.html" %}

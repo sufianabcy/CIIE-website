@@ -394,10 +394,10 @@ def move_team(request, slug, pk):
     must(request.user, "edit_teams", event)
     form = MoveTeamForm(request.POST, event=event)
     if form.is_valid():
-        from .rooms import move_problems
+        from .rooms import why_not_move
 
         room = form.cleaned_data["room"]
-        problems = move_problems(team, room) if room and room.pk != team.room_id else []
+        problems = why_not_move([team], room) if room and room.pk != team.room_id else []
         if problems:
             for p in problems:
                 messages.error(request, f"{team.name} not moved: {p}")

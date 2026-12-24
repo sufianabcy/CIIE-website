@@ -1,26 +1,12 @@
-{% extends "base.html" %}
-{% comment %}One question about an event, on a page of its own. form: its boxes; more: the boxes of another module on the same page. step: which
-of the four pages of a new event this is, or 0 when it is only changed. next_url: where the answers go in the address (page 1); the other pages
-send them to themselves.{% endcomment %}
-{% block title %}{{ heading }}{% if title %} · {{ title }}{% endif %}{% endblock %}
-{% block robots %}<meta name="robots" content="noindex">{% endblock %}
-{% block content %}
-<div class="page-narrow">
-  <a class="back-link" href="{{ back_url }}">{% include "ui/icon.html" with name="arrow-left" %}{{ back_name }}</a>
-  {% if step %}{% include "ui/steps.html" with now=step of=4 %}{% endif %}
-  <header class="tool-head tool-head-tight">
-    <div>
-      <span class="eyebrow">{{ title|default:"A new event" }}</span>
-      <h1 class="heading-3">{{ heading }}</h1>
-    </div>
-  </header>
-  <form class="form-card" {% if next_url %}method="get" action="{{ next_url }}"{% else %}method="post"{% endif %} novalidate data-validate data-short-form>
-    {% if next_url %}<input type="hidden" name="key" value="{{ key }}">{% else %}{% csrf_token %}{% endif %}
-    {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
-    {% for field in form %}{% include "ui/field.html" %}{% empty %}<p>Nobody signs up for this event on the website. The organisers add everyone who comes.</p>{% endfor %}
-    {% for field in more %}{% include "ui/field.html" %}{% endfor %}
-    {% if have_a_place %}<p class="form-text">{{ have_a_place }} {{ have_a_place|pluralize:"person has,people have" }} a place already. They don't get an email about a change here, so tell them yourself.</p>{% endif %}
-    <button class="btn btn-primary btn-lg w-100" type="submit">{{ button }}</button>
-  </form>
-</div>
+{% extends "layouts/boxes.html" %}
+{% comment %}One question about an event, on a page of its own. step: which of the four pages of a new event this is, or 0 when it is only
+changed. next_url: where the answers go in the address (page 1); the other pages send them to themselves.{% endcomment %}
+{% block above %}{% if step %}{% include "ui/steps.html" with now=step of=4 %}{% endif %}{% endblock %}
+{% block eyebrow %}{{ title|default:"A new event" }}{% endblock %}
+{% block send %}{% if next_url %}method="get" action="{{ next_url }}"{% else %}method="post"{% endif %}{% endblock %}
+{% block hidden %}{% if next_url %}<input type="hidden" name="key" value="{{ key }}">{% else %}{% csrf_token %}{% endif %}{% endblock %}
+{% block boxes %}
+{% if not form.fields %}<p>Nobody signs up for this event on the website. The organisers add everyone who comes.</p>{% endif %}
+{{ block.super }}
+{% if have_a_place %}<p class="form-text">{{ have_a_place }} {{ have_a_place|pluralize:"person has,people have" }} a place already. They don't get an email about a change here, so tell them yourself.</p>{% endif %}
 {% endblock %}

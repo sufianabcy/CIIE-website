@@ -84,12 +84,20 @@ def pick(place, problem) -> Team:
 @transaction.atomic
 def send_idea(place, *, title, words, link) -> Team:
     """Somebody sends in the idea of their team, or changes it."""
-    return change_idea(_own_team(place), place.person, title=title, words=words, link=link)
+    return _change_idea(_own_team(place), place.person, title=title, words=words, link=link)
 
 
 @transaction.atomic
-def change_idea(team, by, *, title, words, link) -> Team:
-    """Save what a team wants to do, and who said so when. For a team itself it is send_idea."""
+def change_work(team, by, *, problem, category, **idea) -> Team:
+    """An organiser writes down what a team works on. Its problem may be one that is full."""
+    if (team.problem, team.category) != (problem, category):
+        team.problem, team.category = problem, category
+        team.save(update_fields=["problem", "category"])
+    return _change_idea(team, by, **idea)
+
+
+def _change_idea(team, by, *, title, words, link) -> Team:
+    """Save what a team wants to do, and who said so when."""
     idea = {"project_title": title, "project_description": words, "link": link}
     if any(getattr(team, name) != value for name, value in idea.items()):
         for name, value in {**idea, "idea_by": by, "idea_at": timezone.now()}.items():

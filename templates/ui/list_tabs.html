@@ -1,0 +1,2 @@
+{% comment %}Which part of a list to show. lists: [(its key, its words, how many are on it)]; show: the key of this one; what: "Which people".{% endcomment %}
+{% if lists|length > 1 %}<nav class="list-tabs" aria-label="{{ what }}">{% for key, words, count in lists %}<a class="btn btn-sm {% if key == show %}btn-ink{% else %}btn-quiet{% endif %}" href="?{% if key %}show={{ key }}{% endif %}"{% if key == show %} aria-current="page"{% endif %}>{{ words }} {{ count }}</a>{% endfor %}</nav>{% endif %}

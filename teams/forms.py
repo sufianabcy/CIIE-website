@@ -4,13 +4,15 @@ import csv
 import re
 
 from django import forms
+from django.db.models import Count
 from django.utils.html import format_html
 
 from events.fields import MomentInput
 from people.finder import id_or_email
+from people.models import Person
 
-from .models import Problem, Team, TeamRules
-from .selectors import rules_of, teams_in_order
+from .models import Problem, Room, Team, TeamRules, clean_room_code, clean_team_number, parse_room_code
+from .selectors import find_team, rules_of, teams_in_order
 
 LARGEST_TEAM = 20
 
@@ -164,6 +166,116 @@ class IdeaForm(forms.ModelForm):
 
 
 # --- For the organisers -------------------------------------------------------------------------
+
+
+class NewEmptyTeamForm(forms.Form):
+    """The name of a team that an organiser makes. The people in it are ticked on the same page."""
+
+    name = forms.CharField(label="Name of the team", max_length=150)
+
+
+class TeamForm(forms.ModelForm):
+    """A team, without the people in it and what they work on. What the event doesn't have isn't asked."""
+
+    class Meta:
+        model = Team
+        fields = ["name", "number", "room", "mentor", "mentor_name"]
+        labels = {"name": "Name", "number": "Number", "mentor": "Mentor (a faculty member of this event)",
+                  "mentor_name": "Or a mentor without an account"}
+        help_texts = {"number": "Each team has its own. Leave it empty when your teams have no numbers."}
+
+    def __init__(self, *args, event, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.event = event
+        if event.has("rooms"):
+            self.fields["room"].queryset = event.rooms.all()
+        else:
+            del self.fields["room"]
+        if event.has("mentors"):
+            self.fields["mentor"].queryset = Person.objects.filter(pk__in=event.jobs.faculty().values("person")).order_by("full_name")
+            self.fields["mentor"].help_text = ("This gives them the mentor's job, and they can never be allocated to judge this team. "
+                                               "Someone who isn't in the list is added under Who does what first.")
+        else:
+            del self.fields["mentor"], self.fields["mentor_name"]
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        if find_team(self.instance.event, name) not in (None, self.instance):
+            raise forms.ValidationError("Another team already has this name.")
+        return name
+
+    def clean_number(self):
+        number = clean_team_number(self.cleaned_data.get("number"))
+        if number and self.instance.event.teams.filter(number=number).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Another team already has this number.")
+        return number
+
+
+class TeamWorkForm(IdeaForm):
+    """What a team works on, as an organiser writes it down. They can give it any problem, even a full one."""
+
+    class Meta(IdeaForm.Meta):
+        fields = ["problem", *IdeaForm.Meta.fields, "category"]
+        labels = {"link": "Link to the slides"}
+        help_texts = {"problem": "", "link": "", "category": "If you sort the teams into groups, like Health or Farming."}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        event, title = self.instance.event, self.fields["project_title"]
+        title.label, title.required = "Name of the project" if event.is_hackathon else "Name of the idea", False
+        self.fields["project_description"].help_text = ""
+        if event.has("problems"):
+            self.fields["problem"].queryset, self.fields["problem"].empty_label = event.problems.all(), "None yet"
+        else:
+            del self.fields["problem"]
+
+    @property
+    def work(self) -> dict:
+        """The answers, as teams.ideas.change_work takes them."""
+        given = self.cleaned_data
+        return {"problem": given.get("problem", self.instance.problem), "category": given["category"], **self.idea}
+
+
+class RoomForm(forms.ModelForm):
+    """A room is known by its number: the block and the floor are read from it."""
+
+    class Meta:
+        model = Room
+        fields = ["name", "capacity"]
+        labels = {"capacity": "How many teams fit?"}
+        help_texts = {"capacity": "Empty: as many as like."}
+
+    def __init__(self, *args, event, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.event = event
+
+    def clean_name(self):
+        name = clean_room_code(self.cleaned_data["name"])
+        if not parse_room_code(name):
+            raise forms.ValidationError("Use a room number like L502: the block letters, then the floor, then the two-digit room.")
+        if self.instance.event.rooms.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError(f"There is already a room {name} in this event.")
+        return name
+
+
+class WhichRoomForm(forms.Form):
+    """Where some teams go: one of the rooms, or none."""
+
+    room = forms.ChoiceField(label="Which room?")
+
+    def __init__(self, *args, event, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.rooms = {str(room.pk): room for room in event.rooms.annotate(taken=Count("teams")).order_by("block", "floor", "name")}
+        self.fields["room"].choices = [("", "Choose a room"), *((pk, self._label(room)) for pk, room in self.rooms.items()), ("none", "No room")]
+
+    @staticmethod
+    def _label(room) -> str:
+        most = f" of {room.capacity}" if room.capacity else ""
+        return f"{room} ({room.taken}{most} {'team' if (room.capacity or room.taken) == 1 else 'teams'})"
+
+    @property
+    def room_chosen(self) -> Room | None:
+        return self.rooms.get(self.cleaned_data["room"])
 
 
 class TeamSizeForm(forms.ModelForm):

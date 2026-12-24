@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% comment %}A page with boxes to fill in and one button. title: what it is about, in small letters over the heading; lead: a line below it;
+back_url, back_name: the page before this one; form: its boxes; more: those of another module, below them; button: "Save" unless something else is
+given. The blocks are for what only one page has.{% endcomment %}
+{% block title %}{{ heading }}{% if title %} · {{ title }}{% endif %}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{{ back_url }}">{% include "ui/icon.html" with name="arrow-left" %}{{ back_name|default:"Back" }}</a>
+  {% block above %}{% endblock %}
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{% block eyebrow %}{{ title }}{% endblock %}</span>
+      <h1 class="heading-3">{{ heading }}</h1>
+      {% block lead %}{% if lead %}<p>{{ lead }}</p>{% endif %}{% endblock %}
+    </div>
+  </header>
+  <form class="form-card" {% block send %}method="post"{% endblock %} novalidate data-validate data-short-form>
+    {% block hidden %}{% csrf_token %}{% endblock %}
+    {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+    {% block boxes %}
+    {% for field in form %}{% include "ui/box.html" %}{% endfor %}
+    {% for field in more %}{% include "ui/box.html" %}{% endfor %}
+    {% endblock %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">{{ button|default:"Save" }}</button>
+  </form>
+  {% block below %}{% endblock %}
+</div>
+{% endblock %}

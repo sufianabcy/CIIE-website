@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% comment %}The rooms of an event, for its organisers, with the boxes for one more. rooms: each with its teams, and the volunteers who look after it; without:
+how many teams have none.{% endcomment %}
+{% block title %}Rooms · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Rooms{% if rooms %} ({{ rooms|length }}){% endif %}</h1>
+    <p>Where the teams sit. The number says where a room is: L502 is block L, floor 5, room 02.</p>
+  </div>
+</header>
+
+{% if rooms and without %}
+<section class="next-step is-quiet mb-4" data-testid="without">
+  <div><h2 class="heading-6">{{ without }} {{ without|pluralize:"team has,teams have" }} no room</h2></div>
+  <a class="btn btn-quiet btn-sm" href="{% url 'event_teams' event.slug %}?show=no_room">See {{ without|pluralize:"which,them" }}</a>
+</section>
+{% endif %}
+
+{% if rooms %}
+<ul class="reg-list mb-4">
+  {% for room in rooms %}{% with teams=room.teams.all %}
+  <li class="reg-row" data-testid="room">
+    <div class="person">
+      <div><span class="r-title">{{ room }}</span> <span class="tag{% if room.capacity and teams|length >= room.capacity %} tag-amber{% endif %}">{{ teams|length }}{% if room.capacity %} of {{ room.capacity }}{% endif %} {% if room.capacity %}{{ room.capacity|pluralize:"team,teams" }}{% else %}{{ teams|length|pluralize:"team,teams" }}{% endif %}</span></div>
+      {% if teams %}<div class="caption-2 text-secondary">{{ teams|join:", " }}</div>{% endif %}
+      {% with volunteers=room.volunteers.all %}{% if volunteers %}<div class="caption-2 text-secondary">Looked after by {% for row in volunteers %}{{ row.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}{% endwith %}
+    </div>
+    {% if can.edit_teams %}<div class="person-actions"><a class="btn btn-quiet btn-sm" href="{% url 'event_room' event.slug room.pk %}" aria-label="Change {{ room }}">Change</a></div>{% endif %}
+  </li>
+  {% endwith %}{% endfor %}
+</ul>
+{% elif not can.edit_teams %}
+<div class="empty-state mb-4"><div class="empty-icon">{% include "ui/icon.html" with name="door" %}</div><h2>No rooms yet</h2></div>
+{% endif %}
+
+{% if can.edit_teams %}
+<form class="form-card mb-5" method="post" novalidate data-validate data-short-form data-testid="new-room">{% csrf_token %}
+  <h2 class="heading-5">Add {{ rooms|yesno:"another,a" }} room</h2>
+  {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+  {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+  <button class="btn btn-primary w-100" type="submit">{% include "ui/icon.html" with name="plus" %}Add this room</button>
+</form>
+{% endif %}
+</div>
+{% endblock %}

@@ -33,6 +33,7 @@
   document.querySelector("[data-find-box]").hidden = rows.length < 2;
   if (tickAll) tickAll.parentElement.hidden = false;
   box.addEventListener("input", shorten);
+  box.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); });  // it never sends a form that it stands in
   list.addEventListener("change", function (e) {
     if (e.target === tickAll) boxesIn(shown()).forEach(function (box) { box.checked = tickAll.checked; });
     count();

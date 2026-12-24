@@ -61,7 +61,7 @@
 {% for job, rows, may_give, may_change, may_send_logins in lists %}
 <section class="mb-5" aria-labelledby="{{ job.value }}s">
   <h2 class="heading-5 mb-3" id="{{ job.value }}s">{{ job.label }}s ({{ rows|length }})</h2>
-  {% if job.value == "mentor" and can.edit_teams %}<p class="text-secondary">Which teams someone mentors is chosen on each team's own page, under <a href="{% url 'hackathon_manage_teams' event.slug %}">Teams</a>.</p>
+  {% if job.value == "mentor" and can.edit_teams %}<p class="text-secondary">Which teams someone mentors is chosen on each team's own page, under <a href="{% url 'event_teams' event.slug %}">Teams</a>.</p>
   {% elif job.value == "judge" %}<div class="link-row mb-3">
     {% if rows %}<a href="{% url 'hackathon_manage_allocations' event.slug %}">Who marks which team</a>{% endif %}
     {% if can.import and "excel" in event.blocks %}<a href="{% url 'hackathon_import_start' event.slug %}?kind=faculty">Upload an Excel sheet of judges</a>{% endif %}

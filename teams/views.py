@@ -165,4 +165,7 @@ def own_idea(request, slug):
         else:
             messages.success(request, f"Saved. Everyone in {team.name} can change it until the last moment.")
             return redirect(place.get_home_url())
-    return render(request, "teams/own_idea.html", {"event": place.event, "place": place, "team": team, "work": work, "form": form})
+    return render(request, "teams/own_idea.html", {
+        "form": form, "team": team, "until": work.until, "heading": "Your project" if place.event.is_hackathon else "Your idea",
+        "title": place.event.title, "button": "Save" if team.idea_at else "Send it in", "back_url": place.get_home_url(), "back_name": team.name,
+    })

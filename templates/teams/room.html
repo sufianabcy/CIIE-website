@@ -1,0 +1,5 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}One room to change. room, with .teams.{% endcomment %}
+{% block below %}
+<form class="mt-3" method="post" action="{% url 'event_room_delete' room.event.slug room.pk %}" onsubmit="return confirm('Delete {{ room.name|escapejs }}?{% if room.teams.all %} Its teams have no room then.{% endif %}');">{% csrf_token %}<button class="btn btn-quiet w-100" type="submit">Delete this room</button></form>
+{% endblock %}

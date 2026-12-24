@@ -127,7 +127,7 @@ def _teams(event, rights) -> Stop | None:
     says = f"{_how_many(n, 'team')}." if n else "No teams yet."
     if alone:
         says += f" {_how_many(alone, 'person is', 'people are')} not in a team."
-    stop = Stop("Teams", "users", says, _to("hackathon_manage_teams", event), "See the teams")
+    stop = Stop("Teams", "users", says, _to("event_teams", event), "See the teams")
     if event.has("excel") and rights.can("import"):
         stop.links.append(("Upload teams", f"{_to('hackathon_import_start', event)}?kind=teams"))
     return stop
@@ -168,7 +168,7 @@ def _rooms(event, rights) -> Stop | None:
     says = f"{_how_many(n, 'room')}." if n else "No rooms yet."
     if n and without:
         says += f" {_how_many(without, 'team has', 'teams have')} no room."
-    return Stop("Rooms", "door", says, _to("hackathon_manage_rooms", event), "See the rooms", missing=not event.is_over and (not n or bool(without)))
+    return Stop("Rooms", "door", says, _to("event_rooms", event), "See the rooms", missing=not event.is_over and (not n or bool(without)))
 
 
 # --- Judging ----------------------------------------------------------------------------------------

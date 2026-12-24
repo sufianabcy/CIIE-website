@@ -1,5 +1,5 @@
-"""Changes to many rows at once: replacing a list on import, and the ticked-rows actions on the Teams and Faculty lists.
-Anything with allocations, marks or attendance is kept and listed, never deleted by these."""
+"""Changes to many rows at once: replacing a list on import, taking the ticked faculty out, and clearing an event. Replacing
+keeps and lists whoever has allocations, marks or attendance."""
 
 from dataclasses import dataclass, field
 
@@ -15,7 +15,7 @@ from checkin.services import forget as forget_scans
 from people.finder import find
 from registrations.models import Registration
 from registrations.services import cancel
-from teams.models import Room, Team
+from teams.models import Team
 from teams.selectors import is_used
 from teams.services import drop_if_empty
 
@@ -111,48 +111,6 @@ def apply_replace(event, kind, keys, by=None) -> ReplacePlan:
         for team in plan.remove:
             team.delete()  # its members stay on the list, without a team
     return plan
-
-
-# --- Ticked rows: teams ----------------------------------------------------------------------------
-
-
-@transaction.atomic
-def delete_teams(teams) -> tuple[int, list[str]]:
-    deleted, kept = 0, []
-    for team in teams:
-        if team.assignments.exists():
-            kept.append(f"{team.name} has faculty allocated, so it was kept. Remove its allocations first.")
-            continue
-        team.delete()
-        deleted += 1
-    return deleted, kept
-
-
-def move_teams_problems(teams, room) -> list[str]:
-    """Why moving these teams together to this room would break a rule: room capacity, or a faculty member's teams
-    ending up in two rooms in one round."""
-    problems = []
-    moving = {t.pk for t in teams}
-    if room.capacity:
-        staying = room.teams.exclude(pk__in=moving).count()
-        if staying + len(moving) > room.capacity:
-            problems.append(f"{room.name} holds {room.capacity} teams; {staying} are already there and you picked {len(moving)}.")
-    seen = set()
-    for a in Assignment.objects.filter(team_id__in=moving).select_related("faculty__person", "round"):
-        if (a.round_id, a.faculty_id) in seen:
-            continue
-        seen.add((a.round_id, a.faculty_id))
-        others = Assignment.objects.filter(round=a.round, faculty=a.faculty).exclude(team_id__in=moving).exclude(team__room=room)
-        if others.exists():
-            problems.append(f"{a.faculty} judges teams in {a.round} that you didn't pick; moving only some of them would "
-                            "put that faculty member in two rooms. Tick all their teams, or move their whole group.")
-    return problems
-
-
-@transaction.atomic
-def move_teams(teams, room: Room) -> int:
-    Team.objects.filter(pk__in=[t.pk for t in teams]).update(room=room)
-    return len(teams)
 
 
 # --- Ticked rows: faculty --------------------------------------------------------------------------

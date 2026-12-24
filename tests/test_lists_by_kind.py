@@ -1,5 +1,5 @@
-"""The lists of teams, and the Excel uploads, have only what an event has: a session has no teams, and only a hackathon has
-rooms and mentors."""
+"""The pages about teams, and the Excel uploads, have only what an event has: a session has no teams, and only a hackathon has
+rooms and mentors by itself."""
 
 import re
 
@@ -55,16 +55,6 @@ def labels(html) -> str:
 # --- Teams ------------------------------------------------------------------------------------------------
 
 
-def test_an_ideathon_has_teams_but_no_rooms_and_no_mentors(run, open_page, make_person):
-    event = run("ideathon")
-    team = Team.objects.create(event=event, name="Rocket")
-    TeamMember.objects.create(team=team, registration=register(event=event, person=make_person(full_name="Asha Rao"))[0])
-    teams = open_page("manage_teams", event)
-    assert {"Room", "Mentor"}.isdisjoint(headers(teams)) and "Move to a room" not in teams and "Asha Rao" in teams
-    boxes = labels(open_page("manage_team_edit", event, team.pk))
-    assert "Project title" in boxes and "Room" not in boxes and "Mentor" not in boxes
-
-
 def test_a_hackathon_has_them_all(run, open_page, make_person):
     event = run("hackathon")
     team = Team.objects.create(event=event, name="Rocket")
@@ -76,11 +66,14 @@ def test_a_hackathon_has_them_all(run, open_page, make_person):
     assert "Room" in boxes and "Mentor" in boxes
 
 
-def test_a_team_is_saved_without_the_boxes_it_doesnt_have(run, client, make_person):
-    event = run("pitching")
-    member = register(event=event, person=make_person(full_name="Asha Rao"))[0]
-    client.post(reverse("hackathon_manage_team_add", args=[event.slug]), {"name": "Rocket", "project_title": "Clean water", "members": [member.pk]})
-    assert event.teams.get().project_title == "Clean water"
+def test_a_team_has_boxes_for_what_its_event_has(run, client, admin_user):
+    boxes = lambda event: labels(client.get(reverse("event_team_details", args=[event.slug, Team.objects.create(event=event, name="Rocket").pk])).content.decode())  # noqa: E731
+    ideathon, bigger = run("ideathon"), run("ideathon")
+    bigger.blocks = [*bigger.blocks, "rooms", "mentors"]
+    bigger.save()
+    assert boxes(ideathon) == "Name Number (optional)"
+    assert boxes(bigger) == ("Name Number (optional) Room (optional) Mentor (a faculty member of this event) (optional) "
+                             "Or a mentor without an account (optional)")
 
 
 # --- Excel uploads --------------------------------------------------------------------------------------

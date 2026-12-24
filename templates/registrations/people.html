@@ -19,7 +19,7 @@ show: the key of this one; total: how many have a place.{% endcomment %}
 </header>
 
 {% if total %}
-{% if lists|length > 1 %}<nav class="list-tabs" aria-label="Which people">{% for key, words, count in lists %}<a class="btn btn-sm {% if key == show %}btn-ink{% else %}btn-quiet{% endif %}" href="?{% if key %}show={{ key }}{% endif %}"{% if key == show %} aria-current="page"{% endif %}>{{ words }} {{ count }}</a>{% endfor %}</nav>{% endif %}
+{% include "ui/list_tabs.html" with what="Which people" %}
 {% if "teams" in event.blocks %}{% include "ui/find_box.html" with words="Find a name, a team or an ID" %}{% else %}{% include "ui/find_box.html" with words="Find a name or an ID" %}{% endif %}
 <form class="people mb-4" method="post" action="{% url 'participants_ticked' event.slug %}" data-list data-none="Nobody on this list matches." data-one="1 person matches." data-many="people match.">{% csrf_token %}
   <div class="over-list">

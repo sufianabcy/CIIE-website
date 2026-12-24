@@ -129,7 +129,7 @@ def test_manual_moves_cannot_split_a_faculty_or_overfill(hack):
     room_tools.apply_plan(round1)
     team = Team.objects.filter(event=event, room=r206).first()
     other = r207 if team.room == r206 else r206
-    problems = room_tools.move_problems(team, other)
+    problems = room_tools.why_not_move([team], other)
     assert any("two rooms" in p for p in problems)
     faculty = Assignment.objects.filter(round=round1, team=team).first().faculty
     full = Room.objects.create(event=event, name="R208", capacity=1)

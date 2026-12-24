@@ -7,13 +7,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from access.services import change_job, give_job
-from registrations.models import Registration
-from registrations.services import add_person
 from teams import ideas
 from teams.forms import ProblemsForm
 from teams.models import Problem, Team
 from teams.selectors import problems_of, rules_of
-from teams.services import TeamError, join, new_team, set_rules
+from teams.services import TeamError, join, set_rules
 
 
 @pytest.fixture
@@ -21,32 +19,6 @@ def ideathon(make_event, organiser):
     event = make_event(kind="ideathon", title="Idea Sprint", kl_only=False, teams=(1, 3))
     give_job(event, organiser, "organiser")
     return event
-
-
-@pytest.fixture
-def team_of(make_person):
-    """A new team of somebody with this name, and their place."""
-
-    def make(event, person_name, team_name):
-        place = add_person(event, make_person(full_name=person_name), source=Registration.Source.IMPORT, by=None).registration
-        team = new_team(event, team_name)
-        join(place, team)
-        return team, place
-
-    return make
-
-
-@pytest.fixture
-def page_of(client):
-    """A page as this person sees it, or what it says after they sent something."""
-
-    def look(person, name, *args, send=None, query=""):
-        client.force_login(person)
-        url = reverse(name, args=args) + query
-        response = client.get(url, follow=True) if send is None else client.post(url, send, follow=True)
-        return response.content.decode() if response.status_code == 200 else response.status_code
-
-    return look
 
 
 def titles(event):
@@ -120,9 +92,9 @@ def test_who_may_change_the_list(ideathon, organiser, make_event, make_person, p
 # --- A team picks one ----------------------------------------------------------------------------
 
 
-def test_a_team_picks_a_problem(ideathon, team_of, page_of, make_person, make_event):
+def test_a_team_picks_a_problem(ideathon, team_of, place_of, page_of, make_event, make_person):
     team, asha = team_of(ideathon, "Asha Rao", "Rockets")
-    ravi = add_person(ideathon, make_person(full_name="Ravi Kumar"), source=Registration.Source.IMPORT, by=None).registration
+    ravi = place_of(ideathon, "Ravi Kumar")
     join(ravi, team)
     ideas.add_problems(ideathon, [("Waste bins", "They are full by noon."), ("Traffic", "")])
     waste, traffic = ideathon.problems.all()
@@ -139,7 +111,7 @@ def test_a_team_picks_a_problem(ideathon, team_of, page_of, make_person, make_ev
 
     elsewhere = ideas.save_problem(Problem(event=make_event(kind="ideathon"), title="Elsewhere"))
     assert page_of(asha.person, "own_problem", slug, send={"problem": elsewhere.pk}) == 404
-    alone = add_person(ideathon, make_person(), source=Registration.Source.IMPORT, by=None).registration
+    alone = place_of(ideathon, "Kiran Das")
     assert "You need a team first." in page_of(alone.person, "own_problem", slug)
     assert page_of(make_person(), "own_problem", slug) == 404
 
@@ -177,9 +149,9 @@ def test_the_problems_come_later(client, ideathon, organiser, team_of, page_of):
 # --- A team sends in its idea ----------------------------------------------------------------------
 
 
-def test_a_team_sends_in_its_idea(ideathon, organiser, team_of, page_of, make_person):
+def test_a_team_sends_in_its_idea(ideathon, organiser, team_of, place_of, page_of):
     team, asha = team_of(ideathon, "Asha Rao", "Rockets")
-    ravi = add_person(ideathon, make_person(full_name="Ravi Kumar"), source=Registration.Source.IMPORT, by=None).registration
+    ravi = place_of(ideathon, "Ravi Kumar")
     join(ravi, team)
     team_of(ideathon, "Kiran Das", "Comets")
     slug, idea = ideathon.slug, {"project_title": "Bins that call", "project_description": "A sensor\nin each bin.", "link": "https://example.com/slides"}
@@ -213,7 +185,7 @@ def test_nothing_changes_after_the_last_moment(ideathon, organiser, team_of, pag
     for change in (lambda: ideas.pick(asha, waste), lambda: ideas.send_idea(asha, title="Bins", words="", link="")):
         with pytest.raises(TeamError, match="The last moment for this was"):
             change()
-    ideas.change_idea(team, organiser, title="Bins", words="", link="")  # the organisers still can
+    ideas.change_work(team, organiser, problem=None, category="", title="Bins", words="", link="")  # the organisers still can
     assert Team.objects.with_an_idea().get() == team
 
 

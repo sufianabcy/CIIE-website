@@ -1,0 +1,2 @@
+{% comment %}One question of a form, whatever kind it is: a switch for a yes or no question, else a box or the answers to pick from.{% endcomment %}
+{% if field.widget_type == "checkbox" %}<fieldset class="switches">{% include "ui/switch.html" %}</fieldset>{% else %}{% include "ui/field.html" %}{% endif %}

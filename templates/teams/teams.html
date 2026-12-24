@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load static %}{% comment %}Every team of an event, for its organisers. teams: the ones on this list, each with .lacks; lists: [(its key, its words, how many are on
+it)]; show: the key of this one; total: how many teams there are; alone: how many people are in none; rules: how teams work here; locked:
+whether people can't change their own any more.{% endcomment %}
+{% block title %}Teams · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Teams{% if total %} ({{ total }}){% endif %}</h1>
+    {% if total %}<p>Open a team to see its people and what they work on.{% if can.edit_teams %} Tick a few to {% if "rooms" in event.blocks %}move them to a room or {% endif %}delete them.{% endif %}</p>{% endif %}
+  </div>
+  <div class="tool-actions">
+    {% if can.import and "excel" in event.blocks %}<a class="btn btn-quiet" href="{% url 'hackathon_import_start' event.slug %}?kind=teams">Upload an Excel sheet</a>{% endif %}
+    {% if can.edit_teams %}<a class="btn btn-primary" href="{% url 'event_team_new' event.slug %}">{% include "ui/icon.html" with name="plus" %}Make a team</a>{% endif %}
+  </div>
+</header>
+
+{% if alone %}
+<section class="next-step is-quiet mb-4" data-testid="alone">
+  <div><h2 class="heading-6">{{ alone }} {{ alone|pluralize:"person is,people are" }} not in a team</h2></div>
+  <a class="btn btn-quiet btn-sm" href="{% url 'participants' event.slug %}?show=no_team">See {{ alone|pluralize:"who,them" }}</a>
+</section>
+{% endif %}
+
+{% if total %}
+{% include "ui/list_tabs.html" with what="Which teams" %}
+{% include "ui/find_box.html" with words="Find a team or a person" %}
+<form class="people mb-4" method="post" action="{% url 'event_teams_ticked' event.slug %}" data-list data-none="No team on this list matches." data-one="1 team matches." data-many="teams match.">{% csrf_token %}
+  <div class="over-list">
+    {% if can.edit_teams and teams|length > 1 %}<label class="tick-all" hidden><input class="form-check-input" type="checkbox" data-tick-all>Tick every team below</label>{% endif %}
+    <span class="caption-2 text-secondary" role="status" data-find-says></span>
+  </div>
+  <ul class="names">
+    {% for team in teams %}
+    <li class="place" data-name="{{ team.number }} {{ team.name|lower }} {{ team.room.name|lower }}{% for member in team.members.all %} {{ member.registration.person.display_name|lower }} {{ member.registration.person.student_id }} {{ member.registration.person.email|lower }}{% endfor %}" data-testid="team">
+      {% if can.edit_teams %}<label class="place-tick"><input class="form-check-input" type="checkbox" name="ids" value="{{ team.pk }}" aria-label="Tick {{ team.name }}"></label>{% endif %}
+      <a class="place-who" href="{% url 'event_team' event.slug team.pk %}">{% include "teams/_who.html" %}{% include "ui/icon.html" with name="arrow-right" %}</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if not teams %}<p class="text-secondary">No team is on this list any more.</p>{% endif %}
+  {% if can.edit_teams %}
+  <div class="ticked-bar" role="group" aria-label="The teams you ticked">
+    <strong data-ticked>With the ticked teams</strong>
+    {% if "rooms" in event.blocks %}<button class="btn btn-quiet btn-sm" type="submit" name="do" value="room">Move to a room</button>{% endif %}
+    <button class="btn btn-quiet btn-sm" type="submit" name="do" value="delete">Delete</button>
+  </div>
+  {% endif %}
+</form>
+{% else %}
+<div class="empty-state mb-4">
+  <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
+  <h2>No teams yet</h2>
+  <p>{% if rules.people_make_teams %}People make their team when they sign up, or later on their own page.{% if can.edit_teams %} You can make one here too.{% endif %}{% else %}Only the organisers make teams here.{% endif %}</p>
+</div>
+{% endif %}
+
+<section class="panel mb-4" aria-labelledby="rules">
+  <div class="side-by-side mb-2">
+    <h2 class="panel-title mb-0" id="rules">{% include "ui/icon.html" with name="info" %}How teams work</h2>
+    {% if can.edit_teams %}<a class="btn btn-quiet btn-sm" href="{% url 'team_rules' event.slug %}">Change</a>{% endif %}
+  </div>
+  <p class="mb-0" data-testid="rules">A team has {{ rules.size }} {{ rules.largest|pluralize:"person,people" }}. {% if not rules.people_make_teams %}Only the organisers make and change teams.{% elif locked %}People can't change their team any more, because the judges know which ones they mark.{% else %}People make their own{% if "judges" in event.blocks %}, and can change them until the judges know which ones they mark{% endif %}.{% endif %}</p>
+</section>
+{% if can.download and total %}<div class="link-row mb-5"><a href="{% url 'event_export' event.slug 'teams' %}">{% include "ui/icon.html" with name="download" %}Excel file</a></div>{% endif %}
+</div>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/find_in_list.js' %}" defer></script>{% endblock %}

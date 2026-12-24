@@ -1,10 +1,13 @@
-"""The pages where an event's teams, rooms, faculty, rounds and rubric, allocations and detail fields are changed, and the
-students of a hackathon. None of it is changed in the Django admin.
+"""The pages where an event's faculty, rounds and rubric, allocations and detail fields are changed, and the students, teams
+and rooms of a hackathon. None of it is changed in the Django admin.
 
 Every organiser of the event can open the lists; each change needs the matching switch (access/parts.py). An event only
-has the pages of its own blocks (events/blocks.py). Whoever takes part in another kind of event is on the People page
-(registrations/manage_views.py), and the organisers, volunteers and mentors are on Who does what (access/views.py).
+has the pages of its own blocks (events/blocks.py). At the other kinds of event, whoever takes part is on the People page
+(registrations/manage_views.py), and their teams and rooms have pages in teams/manage_views.py. The organisers, volunteers
+and mentors are on Who does what (access/views.py).
 """
+
+from copy import copy
 
 from django import forms
 from django.contrib import messages
@@ -25,7 +28,6 @@ from access.parts import RUN_EVENT
 from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, own_password_only
 from access.services import change_job, give_job, remove_job
-from attendance.services import AttendanceError, clear_room
 from events.fields import MomentInput
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
@@ -33,7 +35,8 @@ from registrations.models import Registration
 from registrations.selectors import everyone_at
 from registrations.services import RegistrationError, add_person, cancel, cancel_all
 from teams import services as team_tools
-from teams.models import Room, Team, clean_room_code, clean_team_number, parse_room_code, team_number_order
+from teams.forms import RoomForm, TeamForm
+from teams.models import Room, Team, team_number_order
 from teams.selectors import locked_reason, made_up_teams, not_in_a_team, rules_of, size_limits, teams_in_order
 
 from . import fields as detail_fields
@@ -95,9 +98,9 @@ def _student_regs(event):
     return everyone_at(event).select_related("person", "team_membership__team__room")
 
 
-def _hackathon(request, slug, right=RUN_EVENT):
+def _hackathon(request, slug, right=RUN_EVENT, block=""):
     """The hackathon at this address, for whoever has this right there."""
-    event = event_for(request.user, slug, right)
+    event = event_for(request.user, slug, right, block)
     if not event.is_hackathon:
         raise Http404
     return event
@@ -293,46 +296,21 @@ def students_clear(request, slug):
 # --- Teams --------------------------------------------------------------------------------
 
 
-class TeamForm(forms.ModelForm):
-    class Meta:
-        model = Team
+class HackathonTeamForm(TeamForm):
+    """The same with what the team makes, on one page."""
+
+    class Meta(TeamForm.Meta):
         fields = ["number", "name", "project_title", "project_description", "category", "room", "mentor", "mentor_name"]
+        labels = {**TeamForm.Meta.labels, "number": "Team number"}
         widgets = {"project_description": forms.Textarea(attrs={"rows": 3})}
-        labels = {"mentor": "Mentor (a faculty member of this event)", "mentor_name": "Or a mentor without an account"}
-        help_texts = {"number": "Each team has its own. Leave it empty when your teams have no numbers."}
-
-    def __init__(self, *args, event, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.instance.event = event
-        if event.has("rooms"):
-            self.fields["room"].queryset = Room.objects.filter(event=event)
-        else:
-            del self.fields["room"]
-        if event.has("mentors"):
-            self.fields["mentor"].queryset = Person.objects.filter(pk__in=event.jobs.faculty().values("person")).order_by("full_name")
-            self.fields["mentor"].help_text = ("This gives them the mentor's job, and they can never be allocated to judge this team. "
-                                               "Someone who isn't in the list is added under Who does what first.")
-        else:
-            del self.fields["mentor"], self.fields["mentor_name"]
-
-    def clean_name(self):
-        name = " ".join(self.cleaned_data["name"].split())
-        clash = Team.objects.filter(event=self.instance.event, name__iexact=name).exclude(pk=self.instance.pk)
-        if clash.exists():
-            raise ValidationError("Another team already has this name.")
-        return name
-
-    def clean_number(self):
-        number = clean_team_number(self.cleaned_data.get("number"))
-        if number and Team.objects.filter(event=self.instance.event, number=number).exclude(pk=self.instance.pk).exists():
-            raise ValidationError("Another team already has this number.")
-        return number
 
 
 @never_cache
 @login_required
 def teams(request, slug):
     event = event_for(request.user, slug, block="teams")
+    if not event.is_hackathon:
+        return redirect("event_teams", slug)
     can_edit = can(request.user, "edit_teams", event)
     low, high = size_limits(event)
     rows = []
@@ -359,7 +337,7 @@ def teams(request, slug):
 @login_required
 def add_to_team(request, slug):
     """Students who are not in a team: into an existing team or a new one (ticked on the Teams tab, or one at a time)."""
-    event = event_for(request.user, slug, "edit_teams", "teams")
+    event = _hackathon(request, slug, "edit_teams", "teams")
     source = request.POST if request.method == "POST" else request.GET
     chosen = {int(x) for x in source.getlist("r") if str(x).isdigit()}
     regs = [r for r in not_in_a_team(event) if r.pk in chosen]
@@ -391,7 +369,7 @@ def add_to_team(request, slug):
 def teams_lock(request, slug):
     """Admins: whether students can form their own teams. Off locks teams for students; it also locks by itself
     once faculty are allocated."""
-    event = event_for(request.user, slug, block="teams")
+    event = _hackathon(request, slug, block="teams")
     if not is_admin(request.user):
         raise PermissionDenied
     rules = team_tools.set_rules(event, people_make_teams=request.POST.get("open") == "1")
@@ -405,7 +383,7 @@ def teams_lock(request, slug):
 def one_person_teams(request, slug):
     """Admins: move one-person teams named after their member (made up by older imports) to Not in a team.
     Shows what would happen first; teams with allocations, marks or attendance are kept and listed."""
-    event = event_for(request.user, slug, block="teams")
+    event = _hackathon(request, slug, block="teams")
     if not is_admin(request.user):
         raise PermissionDenied
     if request.method == "POST":
@@ -423,34 +401,21 @@ def one_person_teams(request, slug):
 @never_cache
 @login_required
 def team_edit(request, slug, pk=None):
-    event = event_for(request.user, slug, "edit_teams", "teams")
+    event = _hackathon(request, slug, "edit_teams", "teams")
     team = get_object_or_404(Team, pk=pk, event=event) if pk else None
-    form = _style(TeamForm(request.POST or None, instance=team, event=event))
-    old_room = team.room if team else None
+    form = _style(HackathonTeamForm(request.POST or None, instance=copy(team), event=event))
     if request.method == "POST" and request.POST.get("member_action"):
         return _team_members(request, event, team)
     if request.method == "POST" and form.is_valid():
-        new = form.save(commit=False)
-        problems = room_tools.move_problems(Team.objects.get(pk=team.pk), new.room) if team and new.room and new.room != old_room else []
-        if problems:
-            for p in problems:
-                form.add_error("room", p)
-            return _form(request, event, "teams", f"Edit {team.name}", [form], back=_url(event, "teams"),
-                         delete_url=_url(event, "team_delete", team.pk), extra_template="hackathon/_team_members.html",
-                         team=team, members=list(team.members.select_related("registration__person")),
-                         free=_student_regs(event).filter(team_membership__isnull=True))
         try:
-            with transaction.atomic():
-                new.save()
-                if event.has("mentors"):
-                    services.set_mentor(new, new.mentor, new.mentor_name, by=request.user)
-        except IntegrityError:
-            form.add_error("name", "Another team already has this name or number.")
-            return _form(request, event, "teams", f"Edit {team.name}" if team else "Add a team", [form], back=_url(event, "teams"))
-        if new.mentor_id and new.assignments.filter(faculty__person_id=new.mentor_id).exists():
-            messages.warning(request, f"{new.mentor} mentors this team but is allocated to judge it. Remove that allocation.")
-        messages.success(request, f"Saved {new.name}.")
-        return redirect("hackathon_manage_team_edit", slug, new.pk)
+            new = room_tools.save_team(form.save(commit=False), by=request.user)
+        except team_tools.TeamError as exc:
+            form.add_error(exc.box, str(exc))
+        else:
+            if new.mentor_id and new.assignments.filter(faculty__person_id=new.mentor_id).exists():
+                messages.warning(request, f"{new.mentor} mentors this team but is allocated to judge it. Remove that allocation.")
+            messages.success(request, f"Saved {new.name}.")
+            return redirect("hackathon_manage_team_edit", slug, new.pk)
     members, free = [], []
     if team:
         members = list(team.members.select_related("registration__person"))
@@ -481,12 +446,12 @@ def _team_members(request, event, team):
 @login_required
 @require_POST
 def team_delete(request, slug, pk):
-    event = event_for(request.user, slug, "edit_teams", "teams")
+    event = _hackathon(request, slug, "edit_teams", "teams")
     team = get_object_or_404(Team, pk=pk, event=event)
-    if team.assignments.exists():
+    gone, _ = team_tools.delete_teams([team])
+    if not gone:
         messages.error(request, f"{team.name} has faculty allocated. Remove those allocations first.")
         return redirect("hackathon_manage_team_edit", slug, pk)
-    team.delete()
     messages.success(request, "Team deleted. Its members are now without a team.")
     return redirect("hackathon_manage_teams", slug)
 
@@ -494,28 +459,17 @@ def team_delete(request, slug, pk):
 # --- Rooms ---------------------------------------------------------------------------------
 
 
-class RoomForm(forms.ModelForm):
-    class Meta:
-        model = Room
-        fields = ["name", "capacity"]
-
-    def __init__(self, *args, event, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.instance.event = event
-
-    def clean_name(self):
-        name = clean_room_code(self.cleaned_data["name"])
-        if not parse_room_code(name):
-            raise ValidationError("Use a room number like L502: the block letters, then the floor, then the two-digit room.")
-        if Room.objects.filter(event=self.instance.event, name__iexact=name).exclude(pk=self.instance.pk).exists():
-            raise ValidationError(f"There is already a room {name} in this event.")
-        return name
+class HackathonRoomForm(RoomForm):
+    class Meta(RoomForm.Meta):
+        labels = help_texts = {}
 
 
 @never_cache
 @login_required
 def rooms(request, slug):
     event = event_for(request.user, slug, block="rooms")
+    if not event.is_hackathon:
+        return redirect("event_rooms", slug)
     can_edit = can(request.user, "edit_teams", event)
     rows = [
         ([r.name, f"{r.n} / {r.capacity}" if r.capacity else f"{r.n} / no max set"], _url(event, "room_edit", r.pk) if can_edit else None)
@@ -530,15 +484,14 @@ def rooms(request, slug):
 @never_cache
 @login_required
 def room_edit(request, slug, pk=None):
-    event = event_for(request.user, slug, "edit_teams", "rooms")
+    event = _hackathon(request, slug, "edit_teams", "rooms")
     room = get_object_or_404(Room, pk=pk, event=event) if pk else None
-    form = _style(RoomForm(request.POST or None, instance=room, event=event))
+    form = _style(HackathonRoomForm(request.POST or None, instance=room, event=event))
     if request.method == "POST" and form.is_valid():
         try:
-            with transaction.atomic():
-                form.save()
-        except IntegrityError:
-            form.add_error("name", "There is already a room with this number in this event.")
+            team_tools.save_room(form.save(commit=False))
+        except team_tools.TeamError as exc:
+            form.add_error(exc.box, str(exc))
         else:
             messages.success(request, "Room saved.")
             return redirect("hackathon_manage_rooms", slug)
@@ -549,16 +502,11 @@ def room_edit(request, slug, pk=None):
 @login_required
 @require_POST
 def room_delete(request, slug, pk):
-    event = event_for(request.user, slug, "edit_teams", "rooms")
+    event = _hackathon(request, slug, "edit_teams", "rooms")
     room = get_object_or_404(Room, pk=pk, event=event)
-    if Assignment.objects.filter(team__room=room).exists():
-        messages.error(request, f"Faculty are allocated to teams in {room.name}. Move the teams or remove the allocations first.")
-        return redirect("hackathon_manage_room_edit", slug, pk)
     try:
-        with transaction.atomic():
-            clear_room(room)
-            room.delete()
-    except AttendanceError as why:
+        room_tools.delete_room(room)
+    except team_tools.TeamError as why:
         messages.error(request, str(why))
         return redirect("hackathon_manage_room_edit", slug, pk)
     messages.success(request, "Room deleted. Its teams now have no room.")
@@ -1362,30 +1310,28 @@ def students_bulk(request, slug):
 @login_required
 @require_POST
 def teams_bulk(request, slug):
-    from . import bulk
-
     event = event_for(request.user, slug, "edit_teams", "teams")
     teams = _ticked(request, Team.objects.filter(event=event))
     action = request.POST.get("do")
     if not teams:
         messages.error(request, "Tick at least one team.")
     elif action == "delete":
-        deleted, kept = bulk.delete_teams(teams)
-        messages.success(request, f"{deleted} team{'s' if deleted != 1 else ''} deleted. Their students are under Not in a team.")
-        for note in kept:
-            messages.warning(request, note)
+        gone, kept = team_tools.delete_teams(teams)
+        messages.success(request, f"{len(gone)} team{'s' if len(gone) != 1 else ''} deleted. Their students are under Not in a team.")
+        for team in kept:
+            messages.warning(request, f"{team.name} has faculty allocated, so it was kept. Remove its allocations first.")
     elif action == "room":
         room = Room.objects.filter(event=event, pk=request.POST.get("room")).first() if request.POST.get("room", "").isdigit() else None
         if room is None:
             messages.error(request, "Choose a room.")
         else:
-            problems = bulk.move_teams_problems(teams, room)
+            problems = room_tools.why_not_move(teams, room)
             if problems:
                 for p in problems:
                     messages.error(request, p)
             else:
-                moved = bulk.move_teams(teams, room)
-                messages.success(request, f"{moved} team{'s' if moved != 1 else ''} moved to {room.name}.")
+                team_tools.move_to_room(teams, room)
+                messages.success(request, f"{len(teams)} team{'s' if len(teams) != 1 else ''} moved to {room.name}.")
     else:
         raise Http404
     return redirect("hackathon_manage_teams", slug)

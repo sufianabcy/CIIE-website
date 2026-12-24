@@ -12,7 +12,9 @@ from access.services import give_job
 from events.models import Event
 from mailer.models import OutboxEmail
 from people.models import Person
-from teams.services import set_rules
+from registrations.models import Registration
+from registrations.services import add_person
+from teams.services import join, new_team, set_rules
 
 
 @pytest.fixture
@@ -82,6 +84,41 @@ def event(make_event, organiser):
     event = make_event()
     give_job(event, organiser, "organiser")
     return event
+
+
+@pytest.fixture
+def place_of(make_person):
+    """The place that somebody with this name gets at an event."""
+
+    def make(event, person_name):
+        return add_person(event, make_person(full_name=person_name), source=Registration.Source.IMPORT, by=None).registration
+
+    return make
+
+
+@pytest.fixture
+def team_of(place_of):
+    """A new team of somebody with this name, and their place."""
+
+    def make(event, person_name, team_name):
+        place, team = place_of(event, person_name), new_team(event, team_name)
+        join(place, team)
+        return team, place
+
+    return make
+
+
+@pytest.fixture
+def page_of(client):
+    """A page as this person sees it, or what it says after they sent something."""
+
+    def look(person, name, *args, send=None, query=""):
+        client.force_login(person)
+        url = reverse(name, args=args) + query
+        response = client.get(url, follow=True) if send is None else client.post(url, send, follow=True)
+        return response.content.decode() if response.status_code == 200 else response.status_code
+
+    return look
 
 
 class Visitor:

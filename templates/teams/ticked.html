@@ -1,0 +1,6 @@
+{% extends "layouts/boxes.html" %}
+{% comment %}What happens to the ticked teams: which room they go to (do: room), or whether they are really deleted (do: delete). people: how many are in
+them; form: the rooms.{% endcomment %}
+{% block hidden %}{% csrf_token %}{% for team in ticked %}<input type="hidden" name="ids" value="{{ team.pk }}">{% endfor %}<input type="hidden" name="do" value="{{ do }}">{% if from_its_page %}<input type="hidden" name="from" value="team">{% endif %}<input type="hidden" name="sure" value="1">{% endblock %}
+{% block boxes %}{% if do == "delete" %}<p>{% if people == 1 %}The person in it keeps their place at the event, and is in no team then.{% elif people %}The {{ people }} people in {{ ticked|length|pluralize:"it,them" }} keep their place at the event, and are in no team then.{% else %}Nobody is in {{ ticked|length|pluralize:"it,them" }}.{% endif %}</p>{% else %}{{ block.super }}{% endif %}{% endblock %}
+{% block below %}<a class="btn btn-quiet w-100 mt-2" href="{{ back_url }}">No, go back</a>{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% comment %}One team, for the organisers of its event. people: who is in it; too_few: how many it still needs; high: how many it can have; alone: who can be
+put in it; work: what the teams of this event work on; judges: [(a round, the names of whoever marks this team in it)].{% endcomment %}
+{% block title %}{{ team.name }} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <a class="back-link" href="{% url 'event_teams' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Teams</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{{ team.name }}</h1>
+    </div>
+  </header>
+
+  <section class="panel mb-3" aria-labelledby="people">
+    <h2 class="panel-title" id="people">{% include "ui/icon.html" with name="users" %}{% if people %}{{ people|length }} {{ people|length|pluralize:"person,people" }}{% else %}Nobody is in it yet{% endif %}</h2>
+    {% if too_few %}<div class="alert alert-warning" data-testid="too-few">It needs {{ too_few }} more {{ too_few|pluralize:"person,people" }}.</div>{% endif %}
+    {% if people %}
+    <ul class="reg-list">
+      {% for member in people %}{% with place=member.registration person=member.registration.person %}
+      <li class="reg-row" data-testid="member">
+        <div class="person">{% if can.edit_teams %}<a class="r-title" href="{% url 'participant' event.slug place.pk %}">{{ person.display_name }}</a>{% else %}<span class="r-title">{{ person.display_name }}</span>{% endif %}{% if member.is_leader %} <span class="tag tag-blue">Leader</span>{% endif %}
+          <div class="caption-2 text-secondary">{{ person.student_id|default:person.email }}</div></div>
+        {% if can.edit_teams %}
+        <form class="person-actions" method="post" action="{% url 'event_team_people' event.slug team.pk %}">{% csrf_token %}<input type="hidden" name="chosen" value="{{ member.pk }}">
+          {% if not member.is_leader %}<button class="btn btn-quiet btn-sm" type="submit" name="action" value="lead" aria-label="Make {{ person.display_name }} the leader">Make leader</button>{% endif %}
+          <button class="btn btn-quiet btn-sm" type="submit" name="action" value="remove" aria-label="Take {{ person.display_name }} out of this team">Take out</button>
+        </form>
+        {% endif %}
+      </li>
+      {% endwith %}{% endfor %}
+    </ul>
+    {% endif %}
+    {% if can.edit_teams %}
+    {% if alone %}
+    <form class="mt-3" method="post" action="{% url 'event_team_people' event.slug team.pk %}" data-testid="add-to-team">{% csrf_token %}
+      <label class="form-label" for="chosen">Add someone who isn't in a team</label>
+      <div class="box-and-button"><select class="form-select" id="chosen" name="chosen">{% for place in alone %}<option value="{{ place.pk }}">{{ place.person.display_name }}{% if place.person.student_id %} ({{ place.person.student_id }}){% endif %}</option>{% endfor %}</select><button class="btn btn-quiet" type="submit" name="action" value="add">Add</button></div>
+    </form>
+    {% elif people|length >= high %}<p class="form-text mt-3 mb-0">It is full: teams here have at most {{ high }} {{ high|pluralize:"person,people" }}.</p>
+    {% else %}<p class="form-text mt-3 mb-0">Everyone who has a place is in a team already. To move someone here, open them on the <a href="{% url 'participants' event.slug %}">People</a> page.</p>{% endif %}
+    {% endif %}
+  </section>
+
+  <section class="panel mb-3" aria-labelledby="work">
+    <div class="side-by-side mb-3">
+      <h2 class="panel-title mb-0" id="work">{% include "ui/icon.html" with name="lightbulb" %}What they work on</h2>
+      {% if can.edit_teams %}<a class="btn btn-quiet btn-sm" href="{% url 'event_team_work' event.slug team.pk %}">Change</a>{% endif %}
+    </div>
+    {% if team.problem or team.has_idea or team.project_description or team.category %}
+    <dl class="detail-list mb-0">{% include "teams/_idea.html" %}</dl>
+    {% if team.idea_by and team.has_idea %}<p class="form-text mb-0">Last changed by {{ team.idea_by.display_name }} on {{ team.idea_at|date:"D j M, g:i A" }}.</p>{% endif %}
+    {% else %}<p class="text-secondary mb-0">Nothing yet.{% if work.is_asked and not work.closed and not event.is_over %} They can {% if work.has_problems %}pick a problem{% endif %}{% if work.has_problems and work.has_ideas %} and {% endif %}{% if work.has_ideas %}send in their idea{% endif %} until {{ work.until|date:"D j M, g:i A" }}.{% endif %}</p>{% endif %}
+  </section>
+
+  <section class="panel mb-3" aria-labelledby="details">
+    <div class="side-by-side{% if team.number or team.room or team.mentor_display %} mb-3{% endif %}">
+      <h2 class="panel-title mb-0" id="details">{% include "ui/icon.html" with name="info" %}Name and details</h2>
+      {% if can.edit_teams %}<a class="btn btn-quiet btn-sm" href="{% url 'event_team_details' event.slug team.pk %}">Change</a>{% endif %}
+    </div>
+    {% if team.number or team.room or team.mentor_display %}
+    <dl class="detail-list mb-0">
+      {% if team.number %}<div><dt>Team number</dt><dd>{{ team.number }}</dd></div>{% endif %}
+      {% if team.room %}<div><dt>Room</dt><dd>{{ team.room }}</dd></div>{% endif %}
+      {% if team.mentor_display %}<div><dt>Mentor</dt><dd>{{ team.mentor_display }}</dd></div>{% endif %}
+    </dl>
+    {% endif %}
+  </section>
+
+  {% if judges %}
+  <section class="panel mb-3" aria-labelledby="judges">
+    <div class="side-by-side mb-3">
+      <h2 class="panel-title mb-0" id="judges">{% include "ui/icon.html" with name="star-four" %}Who marks them</h2>
+      <a class="btn btn-quiet btn-sm" href="{% url 'hackathon_manage_allocations' event.slug %}">All teams</a>
+    </div>
+    <dl class="detail-list mb-0">{% for round, names in judges %}<div><dt>{{ round.name }}</dt><dd>{{ names|join:", " }}</dd></div>{% endfor %}</dl>
+  </section>
+  {% endif %}
+
+  {% if can.edit_teams %}<form class="mt-4 mb-5" method="post" action="{% url 'event_teams_ticked' event.slug %}">{% csrf_token %}<input type="hidden" name="ids" value="{{ team.pk }}"><input type="hidden" name="from" value="team"><button class="btn btn-link btn-sm p-0" type="submit" name="do" value="delete">Delete this team</button></form>{% endif %}
+</div>
+{% endblock %}

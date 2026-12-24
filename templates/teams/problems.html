@@ -52,13 +52,11 @@ whether the teams see them; until: the last moment to pick one.{% endcomment %}
 {% endif %}
 
 <section class="panel mb-5" aria-labelledby="when">
-  <div class="side-by-side">
-    <div>
-      <h2 class="panel-title mb-1" id="when">{% include "ui/icon.html" with name="clock" %}When</h2>
-      <p class="mb-0" data-testid="when">{% if not are_out %}Teams see the problems from {{ rules.problems_from|date:"D j M, g:i A" }}.{% elif event.is_draft %}Teams see the problems as soon as the event is on the website.{% else %}Everyone can see the problems, on the event's page too.{% endif %} Teams can pick one until {{ until|date:"D j M, g:i A" }}{% if not rules.ideas_until %}, when the event is over{% endif %}.</p>
-    </div>
+  <div class="side-by-side mb-2">
+    <h2 class="panel-title mb-0" id="when">{% include "ui/icon.html" with name="clock" %}When</h2>
     {% if can.edit_teams %}<a class="btn btn-quiet btn-sm" href="{% url 'team_rules' event.slug %}?next={{ request.path }}">Change</a>{% endif %}
   </div>
+  <p class="mb-0" data-testid="when">{% if not are_out %}Teams see the problems from {{ rules.problems_from|date:"D j M, g:i A" }}.{% elif event.is_draft %}Teams see the problems as soon as the event is on the website.{% else %}Everyone can see the problems, on the event's page too.{% endif %} Teams can pick one until {{ until|date:"D j M, g:i A" }}{% if not rules.ideas_until %}, when the event is over{% endif %}.</p>
 </section>
 </div>
 {% endblock %}

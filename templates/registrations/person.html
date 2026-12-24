@@ -20,7 +20,7 @@ organiser may read; missing: the questions they still have to answer.{% endcomme
   <section class="panel mb-3" aria-labelledby="team">
     <h2 class="panel-title" id="team">{% include "ui/icon.html" with name="users" %}Team</h2>
     <div class="side-by-side">
-      <div>{% if member %}<a class="fw-semibold" href="{% url 'hackathon_manage_team_edit' event.slug member.team.pk %}">{{ member.team.name }}</a>{% if member.is_leader %} <span class="tag tag-blue">Leader</span>{% endif %}<div class="caption-2 text-secondary">{% if teammates %}With {{ teammates }}{% else %}Nobody else yet{% endif %}</div>{% else %}Not in a team.{% endif %}</div>
+      <div>{% if member %}<a class="fw-semibold" href="{% url 'event_team' event.slug member.team.pk %}">{{ member.team.name }}</a>{% if member.is_leader %} <span class="tag tag-blue">Leader</span>{% endif %}<div class="caption-2 text-secondary">{% if teammates %}With {{ teammates }}{% else %}Nobody else yet{% endif %}</div>{% else %}Not in a team.{% endif %}</div>
       <form method="post" action="{% url 'participants_ticked' event.slug %}">{% csrf_token %}<input type="hidden" name="ids" value="{{ place.pk }}"><input type="hidden" name="from" value="person"><button class="btn btn-quiet btn-sm" type="submit" name="do" value="team">{% if member %}Change team{% else %}Put in a team{% endif %}</button></form>
     </div>
   </section>

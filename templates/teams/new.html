@@ -1,0 +1,25 @@
+{% extends "layouts/boxes.html" %}
+{% load static %}{% comment %}A new team: its name, and who is in it. alone: everyone who is in no team yet; ticked: the ids of those who go in; largest: how many
+people a team has at most.{% endcomment %}
+{% block boxes %}
+{{ block.super }}
+<fieldset class="field" data-list data-none="Nobody on this list matches." data-one="1 person matches." data-many="people match.">
+  <legend class="form-label">Who is in it? <span class="field-optional">(optional)</span></legend>
+  {% if alone %}
+  <p class="form-text mt-0 mb-2">At most {{ largest }}. Here is everyone who isn't in a team yet.</p>
+  {% include "ui/find_box.html" with words="Find a name or an ID" %}
+  <div class="over-list"><span class="caption-2 text-secondary" data-ticked></span><span class="caption-2 text-secondary" role="status" data-find-says></span></div>
+  <ul class="names">
+    {% for place in alone %}{% with person=place.person %}
+    <li data-name="{{ person.display_name|lower }} {{ person.student_id }} {{ person.email|lower }}" data-testid="alone">
+      <label class="place"><span class="place-tick"><input class="form-check-input" type="checkbox" name="ids" value="{{ place.pk }}"{% if place.pk|stringformat:"d" in ticked %} checked{% endif %}></span>
+        <span class="place-who"><span class="tick-name">{{ person.display_name }}<small>{{ person.student_id|default:person.institution|default:person.email }}</small></span></span></label>
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+  {% else %}
+  <p class="form-text mt-0 mb-0">Everyone who has a place is in a team already. You can make this one now, and put people in it later.</p>
+  {% endif %}
+</fieldset>
+{% endblock %}
+{% block extra_body %}{% if alone %}<script src="{% static 'js/find_in_list.js' %}" defer></script>{% endif %}{% endblock %}

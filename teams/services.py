@@ -1,5 +1,6 @@
-"""Who is in which team. Everything that puts people in teams, moves them or takes them out comes here: the organisers' pages,
-the Excel sheets, signing up as a team, and what students do with their own team. So these rules hold everywhere:
+"""Who is in which team, and in which room a team sits. Everything that puts people in teams, moves them or takes them out comes
+here: the organisers' pages, the Excel sheets, signing up as a team, and what students do with their own team. So these rules
+hold everywhere:
 
 - Someone is in one team at most at an event. Joining another means leaving the first.
 - A team has one leader at most. Whoever joins a team without a leader leads it, and when the leader leaves, the lead goes to
@@ -11,7 +12,7 @@ from django.db import IntegrityError, transaction
 
 from registrations.models import Registration
 
-from .models import Team, TeamMember, TeamRules, clean_team_name
+from .models import Room, Team, TeamMember, TeamRules, clean_team_name
 from .selectors import find_team, is_used, locked_reason, made_up_teams, membership_of, size_limits
 
 
@@ -97,6 +98,17 @@ def make_leader(member) -> None:
     member.save(update_fields=["is_leader"])
 
 
+@transaction.atomic
+def delete_teams(teams) -> tuple[list[Team], list[Team]]:
+    """(the ones that are gone, the ones that stay because judges have them). Whoever was in one keeps their place, and is in
+    no team then."""
+    stay = [team for team in teams if team.assignments.exists()]
+    gone = [team for team in teams if team not in stay]
+    for team in gone:
+        Team.objects.get(pk=team.pk).delete()  # the page still names it
+    return gone, stay
+
+
 def drop_if_empty(team) -> bool:
     """Delete a team that nobody is in any more, unless something is recorded for it. True if it is gone."""
     if team.members.exists() or is_used(team):
@@ -143,6 +155,12 @@ def put_in_team(event, registrations, team=None, new_name="") -> tuple[Team, lis
 
 
 @transaction.atomic
+def make_team(event, name, registrations) -> Team:
+    """A new team with these people in it. Without any, it waits for them."""
+    return put_in_team(event, registrations, new_name=name)[0] if registrations else new_team(event, name)
+
+
+@transaction.atomic
 def add_to_team(event, registrations, team=None, new_name="") -> Team:
     """The same for people who are in no team yet. A new team starts with as many members as a team needs here."""
     registrations = list(registrations)
@@ -162,6 +180,25 @@ def dissolve_made_up_teams(event) -> tuple[int, list[tuple[Team, str]]]:
     for team in dissolve:
         team.delete()
     return len(dissolve), keep
+
+
+# --- Rooms ----------------------------------------------------------------------------------------
+
+
+@transaction.atomic
+def save_room(room) -> Room:
+    try:
+        with transaction.atomic():
+            room.save()
+    except IntegrityError:
+        raise TeamError("There is already a room with this number in this event.", box="name") from None
+    return room
+
+
+@transaction.atomic
+def move_to_room(teams, room) -> None:
+    """Put these teams in one room, or in none. Whether they fit there is asked first (hackathon.rooms.why_not_move)."""
+    Team.objects.filter(pk__in=[team.pk for team in teams]).update(room=room)
 
 
 # --- What students do with their own team -------------------------------------------------------

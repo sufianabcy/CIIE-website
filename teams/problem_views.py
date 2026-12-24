@@ -28,12 +28,12 @@ def rules(request, slug):
     event = event_for(request.user, slug, "edit_teams", "teams")
     # At a hackathon only an admin locks the teams.
     form = TeamRulesForm(request.POST or None, instance=copy(rules_of(event)), may_lock=is_admin(request.user) or not event.is_hackathon)
-    back = next_page(request) or reverse("event_home", args=[slug])
+    back = next_page(request) or reverse("event_teams", args=[slug])
     if request.method == "POST" and form.is_valid():
         set_rules(event, **form.cleaned_data)
         messages.success(request, "Saved.")
         return redirect(back)
-    return render(request, "teams/rules.html", {"event": event, "form": form, "back": back})
+    return render(request, "layouts/boxes.html", {"form": form, "heading": "How teams work here", "title": event.title, "back_url": back})
 
 
 # --- The list of problems -----------------------------------------------------------------------
@@ -66,7 +66,10 @@ def problem(request, slug, pk=None):
         ideas.save_problem(form.save(commit=False))
         messages.success(request, "Saved.")
         return redirect("event_problems", slug)
-    return render(request, "teams/problem.html", {"event": event, "form": form, "problem": row, "picked": row.teams.count() if pk else 0})
+    return render(request, "teams/problem.html", {
+        "form": form, "problem": row, "picked": row.teams.count() if pk else 0, "heading": "Change a problem" if pk else "Add a problem",
+        "title": event.title, "back_url": reverse("event_problems", args=[slug]), "back_name": "Problems",
+    })
 
 
 @never_cache
@@ -83,7 +86,11 @@ def problems_add(request, slug):
         if new < len(given):
             messages.info(request, f"{len(given) - new} {'was' if len(given) - new == 1 else 'were'} on it already.")
         return redirect("event_problems", slug)
-    return render(request, "teams/problems_add.html", {"event": event, "form": form})
+    return render(request, "layouts/boxes.html", {
+        "form": form, "heading": "Add several problems", "title": event.title, "button": "Add them",
+        "lead": "They go to the end of the list. What is on it already stays as it is.",
+        "back_url": reverse("event_problems", args=[slug]), "back_name": "Problems",
+    })
 
 
 @login_required

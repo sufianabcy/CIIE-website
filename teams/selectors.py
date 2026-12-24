@@ -1,5 +1,6 @@
 """Looking things up about teams: the rules of an event for them, who is in which one, and what they work on."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -46,6 +47,26 @@ def teams_in_order(event) -> list[Team]:
     return sorted(Team.objects.filter(event=event).annotate(size=Count("members")), key=team_number_order)
 
 
+def teams_with_people(event) -> list[Team]:
+    """The teams of an event in the same order, each with its people, its problem and its room."""
+    people = Prefetch("members", TeamMember.objects.select_related("registration__person"))
+    teams = Team.objects.filter(event=event).select_related("problem", "room", "idea_by").prefetch_related(people)
+    return sorted(teams, key=team_number_order)
+
+
+def what_teams_lack(event) -> dict[str, tuple[str, Callable[[Team], bool]]]:
+    """What a team here can still lack: {a key: (how to say it, whether it is so for one of teams_with_people)}."""
+    smallest, work = rules_of(event).smallest, work_of(event)
+    lacks = {"too_small": ("Too small", lambda team: len(team.members.all()) < smallest)}
+    if work.has_problems:
+        lacks["no_problem"] = ("No problem yet", lambda team: team.problem_id is None)
+    if work.has_ideas:
+        lacks["no_idea"] = ("No idea yet", lambda team: not team.has_idea)
+    if event.has("rooms"):
+        lacks["no_room"] = ("No room", lambda team: team.room_id is None)
+    return lacks
+
+
 def find_team(event, name) -> Team | None:
     """The team with this name at this event, ignoring case and extra spaces, as the database compares them."""
     name = clean_team_name(name)
@@ -83,8 +104,7 @@ def problems_of(event) -> list[Problem]:
 
 def ideas_of(event) -> tuple[list[Team], list[Team]]:
     """The teams that have sent in their idea, and those that haven't, each with its people."""
-    people = Prefetch("members", TeamMember.objects.select_related("registration__person"))
-    teams = sorted(event.teams.select_related("problem", "idea_by").prefetch_related(people), key=team_number_order)
+    teams = teams_with_people(event)
     return [team for team in teams if team.has_idea], [team for team in teams if not team.has_idea]
 
 
@@ -109,25 +129,31 @@ def ideas_closed(event) -> str:
 
 @dataclass
 class Work:
-    """What a team can still do about its problem and its idea, for its own page."""
+    """What the teams of an event work on, and what one can still do about it."""
 
-    is_asked: bool  # whether teams here do either of these at all
+    has_problems: bool  # there is a list to pick from
+    has_ideas: bool  # they send in an idea
     can_pick: bool  # a problem, or another one
-    can_send: bool  # its idea, or a change to it
+    can_send: bool  # an idea, or a change to it
     until: datetime  # the last moment for both
     problems_from: datetime | None  # when the problems come, while nobody sees them yet
-    closed: str  # why it can't change either of them, if it could before; not said after the event
+    closed: str  # why a team can't change either of them, if it could before; not said after the event
+
+    @property
+    def is_asked(self) -> bool:
+        return self.has_problems or self.has_ideas
 
 
 def work_of(event) -> Work:
+    has_problems = event.has("problems") and event.problems.exists()
     # A hackathon asks for ideas once its organisers chose a last moment for them.
-    asks_for_ideas = event.has("ideas") and bool(rules_of(event).ideas_until or not event.is_hackathon)
-    has_problems, are_out, closed = event.has("problems") and event.problems.exists(), problems_are_out(event), ideas_closed(event)
-    is_asked = has_problems or asks_for_ideas
+    has_ideas = event.has("ideas") and bool(rules_of(event).ideas_until or not event.is_hackathon)
+    are_out, closed = problems_are_out(event), ideas_closed(event)
     return Work(
-        is_asked=is_asked, can_pick=has_problems and are_out and not closed, can_send=asks_for_ideas and not closed, until=last_moment(event),
+        has_problems=has_problems, has_ideas=has_ideas,
+        can_pick=has_problems and are_out and not closed, can_send=has_ideas and not closed, until=last_moment(event),
         problems_from=None if are_out or closed or not has_problems else rules_of(event).problems_from,
-        closed=closed if is_asked and not event.is_over else "",
+        closed=closed if (has_problems or has_ideas) and not event.is_over else "",
     )
 
 
