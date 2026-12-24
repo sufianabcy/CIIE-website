@@ -54,10 +54,32 @@
     }, 6000 + i * 600);
   });
 
+  // Without a connection the browser would show an error page in place of what was typed, so then a form stays here and says
+  // so. Some browsers think that they are offline when they aren't: a small question to the website tells.
+  function sayNoConnection() {
+    var stack = document.querySelector(".toast-stack");
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.className = "toast-stack";
+      stack.setAttribute("role", "status");
+      document.getElementById("main").before(stack);
+    }
+    stack.innerHTML = '<div class="alert alert-danger">No internet, so nothing was sent. What you typed is still here: try again in a moment.</div>';
+  }
+
   // Buttons on normal forms show they are working, so nobody taps twice.
   document.addEventListener("submit", function (e) {
     var form = e.target;
-    if (form.hasAttribute("hx-post") || form.hasAttribute("data-no-busy") || e.defaultPrevented) return;
+    if (form.hasAttribute("hx-post") || e.defaultPrevented) return;
+    if (navigator.onLine === false && !form.hasAttribute("data-is-online")) {
+      e.preventDefault();
+      fetch("/ops/healthz/", { cache: "no-store" }).then(function () {
+        form.setAttribute("data-is-online", "");
+        form.requestSubmit(e.submitter);
+      }, sayNoConnection);
+      return;
+    }
+    if (form.hasAttribute("data-no-busy")) return;
     var btn = e.submitter || form.querySelector("button[type=submit], button:not([type])");
     if (btn && btn.classList.contains("btn")) {
       setTimeout(function () { btn.classList.add("is-loading"); btn.setAttribute("aria-busy", "true"); }, 0);
