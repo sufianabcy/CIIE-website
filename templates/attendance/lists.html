@@ -40,18 +40,18 @@ no list yet. form: ListForm, for one more.{% endcomment %}
 </ul>
 
 {% if days or rounds %}
-<section class="next-step mb-4" aria-label="More lists in one tap">
+<section class="next-step{% if rows|length > 1 %} is-quiet{% endif %} mb-4" aria-label="More lists in one tap">
   <div>
     <h2 class="heading-5">{% if days %}This event has several days{% else %}This event has several rounds{% endif %}</h2>
     <p>{% if days %}Give each day a list of its own, so you know who came on which day.{% else %}Give each round a list of its own. From the second round on it has only the teams that go on.{% endif %}</p>
   </div>
-  <form method="post" action="{% url 'name_lists_for_all' event.slug %}">{% csrf_token %}{% if days %}<button class="btn btn-primary" type="submit" name="of" value="days">One for each day</button>{% endif %}
-    {% if rounds %}<button class="btn {% if days %}btn-quiet{% else %}btn-primary{% endif %}" type="submit" name="of" value="rounds">One for each round</button>{% endif %}</form>
+  <form method="post" action="{% url 'name_lists_for_all' event.slug %}">{% csrf_token %}{% if days %}<button class="btn {% if rows|length > 1 %}btn-quiet{% else %}btn-primary{% endif %}" type="submit" name="of" value="days">One for each day</button>{% endif %}
+    {% if rounds %}<button class="btn {% if days or rows|length > 1 %}btn-quiet{% else %}btn-primary{% endif %}" type="submit" name="of" value="rounds">One for each round</button>{% endif %}</form>
 </section>
 {% endif %}
 
 <section class="form-card mb-5" aria-labelledby="one-more">
-  <h2 class="heading-5" id="one-more">Another list</h2>
+  <h2 class="heading-5 mb-3" id="one-more">Another list</h2>
   <form method="post" novalidate data-validate>{% csrf_token %}
     {% for field in form %}{% include "ui/field.html" %}{% endfor %}
     <button class="btn btn-quiet" type="submit">Add the list</button>

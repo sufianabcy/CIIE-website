@@ -43,15 +43,17 @@ class AttendanceError(Exception):
 
 
 @transaction.atomic
-def note(on, registration, is_here, *, by, how=How.LIST, gate="", why="") -> tuple[Presence, bool]:
+def note(on, registration, is_here, *, by, how=How.LIST, gate="", why="", at=None) -> tuple[Presence, bool]:
     """Say on a list whether someone is here. Returns what stands there about them now, and whether that is new: someone who
-    was noted the same way before keeps that, with its name and its time."""
+    was noted the same way before keeps that, with its name and its time. at: when it was seen, if that wasn't just now;
+    whatever was said later than that stands."""
     if is_here and not registration.is_confirmed:
         raise AttendanceError(f"{registration.person.display_name} has no place at this event any more.")
-    said = {"is_here": is_here, "how": how, "by": by, "at": timezone.now(), "gate": gate[:30], "note": why[:200],
+    at = at or timezone.now()
+    said = {"is_here": is_here, "how": how, "by": by, "at": at, "gate": gate[:30], "note": why[:200],
             "team": registration.team if on.room_id else None}
     presence, is_new = Presence.objects.select_for_update().get_or_create(list=on, registration=registration, defaults=said)
-    if is_new or presence.is_here == is_here:
+    if is_new or presence.is_here == is_here or presence.at > at:
         return presence, is_new
     for field, value in said.items():
         setattr(presence, field, value)
@@ -59,10 +61,29 @@ def note(on, registration, is_here, *, by, how=How.LIST, gate="", why="") -> tup
     return presence, True
 
 
-def untick(on, registration, *, by, why="") -> None:
+def untick(on, registration, *, by, why="", at=None) -> None:
     """Take a tick away. Whoever has none stays without: on a list of names nobody is noted as absent."""
     if on.presences.filter(registration=registration, is_here=True).exists():
-        note(on, registration, False, by=by, why=why)
+        note(on, registration, False, by=by, why=why, at=at)
+
+
+def note_what_waited(on, ticks, *, by) -> list[str]:
+    """Ticks that waited on a phone without a connection: (the id of someone's place, here or not, how many seconds ago). The
+    phone says how long ago, because its clock may be wrong. Returns why some of them couldn't be saved."""
+    now, refused = timezone.now(), []
+    places = on.event.registrations.select_related("person").in_bulk([pk for pk, _, _ in ticks])
+    for pk, is_here, seconds_ago in ticks:
+        if pk not in places:
+            continue
+        at = now - timedelta(seconds=seconds_ago)
+        try:
+            if is_here:
+                note(on, places[pk], True, by=by, at=at)
+            else:
+                untick(on, places[pk], by=by, at=at)
+        except AttendanceError as why:
+            refused.append(str(why))
+    return refused
 
 
 def tick_team(on, team, *, by) -> None:

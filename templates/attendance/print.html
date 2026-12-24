@@ -11,7 +11,7 @@
 </div>
 <span class="eyebrow d-block mb-1">List of names{% if several %} · {{ on.label }}{% endif %}</span>
 <h1 class="heading-4 mb-1">{{ event.title }}</h1>
-<p class="caption-2 text-secondary">{{ total }} {{ total|pluralize:"person,people" }} · printed {{ printed_at|date:"j M Y, g:i A" }} · {% if "pass" in event.blocks %}keep this sheet after an outage: ticks are entered afterwards with their real times.{% else %}if the internet fails, tick here and copy the ticks to the website afterwards.{% endif %}</p>
+<p class="caption-2 text-secondary">{{ total }} {{ total|pluralize:"person,people" }} · printed {{ printed_at|date:"j M Y, g:i A" }} · if the phones fail, tick here and copy the ticks to the website afterwards.</p>
 <table class="table table-sm table-bordered door-list">
   <thead><tr><th style="width:2rem">In</th>{% if "teams" in event.blocks %}<th>Team</th>{% endif %}<th>Name</th><th>KL ID</th><th>Institution</th>{% if "pass" in event.blocks %}<th>Pass code</th>{% endif %}<th>Time</th></tr></thead>
   <tbody>

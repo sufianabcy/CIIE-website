@@ -120,6 +120,8 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .next-step > div { flex: 1 1 280px; overflow-wrap: anywhere; }
 .next-step h2 { margin: 0 0 var(--s-50); }
 .next-step p { margin: 0; color: var(--text-2); }
+.next-step form { display: flex; flex-wrap: wrap; gap: var(--s-100); }
+.next-step.is-quiet { border-color: var(--line); }
 
 /* The stops of an event, on one line from its page to the report: home/event.html */
 .stops { list-style: none; margin: 0 0 var(--s-300); padding: 0; }
@@ -141,6 +143,7 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .find-name { position: sticky; z-index: 2; top: 84px; margin-bottom: var(--s-300); padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); box-shadow: var(--shadow-lift); }
 .find-says { min-height: 20px; margin: var(--s-75) 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
 .find-says.is-wrong { color: var(--red-text); font-weight: 600; }
+.find-waits { margin: var(--s-75) 0 0; padding: var(--s-75) var(--s-100); border-radius: var(--r-lg); background: var(--surface-2); font-size: 14px; line-height: 20px; }
 .find-missing { display: flex; align-items: center; gap: var(--s-100); min-height: 32px; font-size: 14px; }
 .has-banner .find-name { top: 120px; }
 .name-group { margin-bottom: var(--s-300); scroll-margin-top: 260px; }
@@ -160,6 +163,11 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
 .tick-name { font-weight: 600; overflow-wrap: anywhere; }
 .tick-name small { font-weight: 400; }
 .tick-when { max-width: 130px; text-align: right; overflow-wrap: anywhere; }
+.is-waiting .tick-when { display: none; }
+.is-waiting .tick::after { content: "Not sent yet"; font-size: 14px; line-height: 20px; color: var(--muted); }
+.is-waiting .tick .tick-mark { border-style: dashed; }
+.is-waiting .tick[aria-pressed="true"] .tick-mark { background: none; color: #146c43; }
+[data-bs-theme="dark"] .is-waiting .tick[aria-pressed="true"] .tick-mark { border-color: #4ade80; color: #4ade80; }
 
 /* Everyone who has a place: registrations/people.html. While somebody is ticked, a bar says what can be done with them. */
 .list-tabs { display: flex; flex-wrap: wrap; gap: var(--s-75); margin-bottom: var(--s-200); }

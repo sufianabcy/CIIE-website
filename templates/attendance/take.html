@@ -26,9 +26,8 @@ together. shown and before: the ids of those people, and of the ones with a tick
     </label>
     {% endfor %}
   {% endfor %}
-  {% if is_open %}<div class="mark-actions"><div class="d-flex flex-wrap gap-2 mt-3 mark-buttons"><button class="btn btn-primary" type="submit">{% include "ui/icon.html" with name="check-circle" %}Save attendance</button></div></div>{% endif %}
+  {% if is_open %}<div class="mark-actions"><div class="d-flex flex-wrap gap-2 mt-3 mark-buttons"><button class="btn btn-primary" type="submit">{% include "ui/icon.html" with name="check-circle" %}Save attendance</button></div>{% if not is_noted %}<p class="caption-2 text-secondary mt-2 mb-0">Not saved yet.</p>{% endif %}</div>{% endif %}
   </fieldset>
-  {% if is_open and not is_noted %}<p class="caption-2 text-secondary mt-2 mb-0">Not saved yet.</p>{% endif %}
 </form>
 <script>document.addEventListener("change", function (e) { if (e.target.matches("[data-tick-all]")) document.querySelectorAll("input[name=here]").forEach(function (b) { b.checked = e.target.checked; }); });</script>
 {% else %}
@@ -38,7 +37,7 @@ together. shown and before: the ids of those people, and of the ones with a tick
 <section class="panel" data-testid="request-form">
   <h2 class="panel-title">Ask an admin to fix something</h2>
   <form method="post" class="row g-2 align-items-end">{% csrf_token %}<input type="hidden" name="action" value="request">
-    <div class="col-md-4"><label class="form-label" for="req-student">Student</label><select id="req-student" name="registration" class="form-select">{% for person in people %}<option value="{{ person.pk }}">{{ person.person.display_name }} ({{ person.person.student_id }})</option>{% endfor %}</select></div>
+    <div class="col-md-4"><label class="form-label" for="req-student">Student</label><select id="req-student" name="registration" class="form-select">{% for person in people %}<option value="{{ person.pk }}">{{ person.person.display_name }}{% if person.person.student_id %} ({{ person.person.student_id }}){% endif %}</option>{% endfor %}</select></div>
     <div class="col-md-4"><label class="form-label" for="req-kind">What happened</label><select id="req-kind" name="kind" class="form-select">{% for value, label in kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
     <div class="col-md-4"><label class="form-label" for="req-want">They should be</label><select id="req-want" name="want_here" class="form-select"><option value="1">Present</option><option value="0">Absent</option></select></div>
     <div class="col-12"><label class="form-label" for="req-note">Note</label><input id="req-note" name="note" class="form-control" maxlength="500" placeholder="For example: arrived at 10:20, after the link expired"></div>

@@ -49,7 +49,8 @@ class AddSomeoneForm(forms.Form):
 class ListForm(forms.Form):
     """One more list for the whole event."""
 
-    name = forms.CharField(label="What is it for?", max_length=100, required=False, widget=forms.TextInput(attrs={"placeholder": "After lunch"}))
+    name = forms.CharField(label="What is it for?", max_length=100, widget=forms.TextInput(attrs={"placeholder": "After lunch"}),
+                           error_messages={"required": "Give the list a name, such as After lunch."})
     starts_at = forms.DateTimeField(label="From when", required=False, widget=MomentInput(),
                                     help_text="The page opens this list by itself around then. Leave it empty if you don't know yet.")
 

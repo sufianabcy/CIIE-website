@@ -8,6 +8,7 @@ urlpatterns = [
     path("e/<slug:slug>/who-came/<int:pk>/", views.who_came, name="who_came_on"),
     path("e/<slug:slug>/who-came/<int:pk>/names/<int:registration_id>/", views.tick, name="tick_name"),
     path("e/<slug:slug>/who-came/<int:pk>/teams/<int:team_id>/", views.tick_team, name="tick_team"),
+    path("e/<slug:slug>/who-came/<int:pk>/later/", views.tick_later, name="tick_later"),
     path("e/<slug:slug>/who-came/<int:pk>/add/", views.add, name="who_came_add"),
     path("e/<slug:slug>/who-came/<int:pk>/print/", views.to_print, name="who_came_print"),
     path("manage/<slug:slug>/who-came/", views.lists, name="name_lists"),

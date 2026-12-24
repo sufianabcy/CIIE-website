@@ -7,7 +7,7 @@ team by team, or all together (attendance/selectors.py). organises: whether they
 {% block footer %}{% endblock %}
 {% block content %}
 {% url "who_came_add" event.slug on.pk as add_page %}
-<div class="page-narrow">
+<div class="page-narrow" hx-request='{"timeout": 10000}'>
   {% if can.run_event %}{% include "home/_back.html" %}{% else %}<a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>{% endif %}
   <header class="tool-head tool-head-tight">
     <div>
@@ -23,12 +23,13 @@ team by team, or all together (attendance/selectors.py). organises: whether they
     <label class="visually-hidden" for="find">Type a name{% if "teams" in event.blocks %}, a team{% endif %} or a KL ID</label>
     <input class="form-control form-control-lg" type="search" id="find" placeholder="Type a name{% if 'teams' in event.blocks %}, a team{% endif %} or a KL ID" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" data-find>
     <p class="find-says"><span role="status" data-find-says>Tap a name when that person comes.</span> <a href="{{ add_page }}" data-find-add hidden>Add them</a></p>
+    <p class="find-waits" role="status" data-waiting="{{ request.user.pk }} {% url 'tick_later' event.slug on.pk %}" hidden></p>
     <label class="find-missing"><input class="form-check-input" type="checkbox" data-only-missing> Only who isn't here yet</label>
   </div>
   <form method="post" id="names" hx-target="closest li" hx-swap="outerHTML" data-no-busy>{% csrf_token %}
     {% for group in groups %}{% include "attendance/_group.html" %}{% endfor %}
   </form>
-  <div hx-get="{{ on.get_absolute_url }}" hx-trigger="every 30s [document.visibilityState === 'visible']" hx-select="#names" hx-select-oob="#how-many" hx-target="#names" hx-swap="outerHTML" data-refresh></div>
+  <div hx-get="{{ on.get_absolute_url }}" hx-trigger="every 30s [document.visibilityState === 'visible'], again" hx-select="#names" hx-select-oob="#how-many" hx-target="#names" hx-swap="outerHTML" data-refresh></div>
   {% else %}
   <div class="empty-state mb-4">
     <div class="empty-icon">{% include "ui/icon.html" with name="clipboard" %}</div>

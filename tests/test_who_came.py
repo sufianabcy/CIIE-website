@@ -1,6 +1,7 @@
 """Who came: the list of names where whoever comes gets a tick, more lists for days and rounds, and what is made of the ticks
 afterwards. Attendance in classrooms is in test_attendance.py."""
 
+import json
 from datetime import timedelta
 from io import BytesIO
 
@@ -266,6 +267,60 @@ def test_who_was_signed_out_goes_to_the_sign_in_page_as_a_whole(client, session,
     answer = tick(client, asha, **HTMX)
     assert answer.status_code == 204 and answer["HX-Refresh"] == "true" and not answer.content
     assert reverse("signin") in client.get(reverse("who_came", args=[session.slug]))["Location"]
+
+
+# --- Ticks that waited on a phone without a connection ----------------------------------------------
+
+
+def later(client, on, *ticks):
+    """What the page sends once the connection is back: (a place, 1 or 0, how many seconds ago)."""
+    return client.post(reverse("tick_later", args=[on.event.slug, on.pk]), {"ticks": ",".join(f"{place.pk}:{here}:{ago}" for place, here, ago in ticks)})
+
+
+def refused(answer) -> list[str]:
+    assert answer.status_code == 204
+    return json.loads(answer["HX-Trigger"])["ticks-sent"]["refused"]
+
+
+def test_ticks_that_waited_have_the_time_they_were_made(client, session, volunteer, come):
+    asha, bala, chitra = (come(session, name) for name in ("Asha Rao", "Bala Iyer", "Chitra Das"))
+    on, now = list_to_tick(session), timezone.now()
+    note(on, chitra, True, by=volunteer, at=now - timedelta(hours=1))
+    assert refused(later(client, on, (asha, 1, 600), (bala, 1, 30), (chitra, 0, 60))) == []
+    minutes_ago = {row.registration: (row.is_here, round((timezone.now() - row.at).total_seconds() / 30) / 2) for row in on.presences.all()}
+    assert minutes_ago == {asha: (True, 10), bala: (True, 0.5), chitra: (False, 1)}
+    assert {row.by for row in on.presences.all()} == {volunteer}
+
+
+def test_what_was_said_later_than_a_tick_that_waited_stands(client, session, volunteer, organiser, come):
+    asha, bala = come(session, "Asha Rao"), come(session, "Bala Iyer")
+    on, now = list_to_tick(session), timezone.now()
+    note(on, asha, True, by=organiser, at=now - timedelta(minutes=20))
+    untick(on, asha, by=organiser, at=now - timedelta(minutes=5))  # the wrong Asha
+    note(on, bala, True, by=organiser, at=now - timedelta(minutes=5))
+    later(client, on, (asha, 1, 600), (bala, 0, 600))
+    assert not came(asha) and came(bala)
+    later(client, on, (asha, 1, 10), (bala, 1, 10))
+    assert came(asha) and on.presences.get(registration=bala).by == organiser  # who was first
+
+
+def test_a_tick_that_waited_too_long_says_so(client, session, volunteer, come):
+    asha, bala = come(session, "Asha Rao"), come(session, "Bala Iyer")
+    cancel(asha, by=asha.person)
+    on = list_to_tick(session)
+    assert refused(later(client, on, (asha, 1, 60), (bala, 1, 60))) == ["Asha Rao has no place at this event any more."]
+    assert not came(asha) and came(bala)
+
+
+def test_only_ticks_for_this_list_are_taken(client, session, ideathon, volunteer, come, make_person):
+    on, elsewhere = list_to_tick(session), come(ideathon, "Somebody Else")
+    assert refused(later(client, on, (elsewhere, 1, 5))) == [] and not Presence.objects.exists()
+    address = reverse("tick_later", args=[session.slug, on.pk])
+    for typed in ("", "1", "1:1", "a:b:c", "1:1:1:1"):
+        assert client.post(address, {"ticks": typed}).status_code == 400
+    assert client.get(address).status_code == 405
+    client.force_login(make_person())
+    assert later(client, on, (come(session, "Asha Rao"), 1, 5)).status_code == 403 and not Presence.objects.exists()
 
 
 # --- Someone who isn't on the list ------------------------------------------------------------------

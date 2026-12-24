@@ -1,11 +1,12 @@
 """Who came to an event where names are ticked: the page to tick them on the day, and for the organisers the lists themselves.
 Classrooms, each with a link of its own, are in room_views.py."""
 
+import json
 from contextlib import contextmanager
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import BadRequest, PermissionDenied
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -24,6 +25,8 @@ from .selectors import (
     days_without_a_list, group_of, groups_on, here_on_each, how_many, list_now, lists_of, rounds_without_a_list, team_group,
 )
 from .services import AttendanceError
+
+LONGEST_WAIT = 14 * 24 * 60 * 60  # in seconds: a phone that says more has a broken clock
 
 
 def _event(request, slug, action="take_attendance") -> Event:
@@ -92,6 +95,24 @@ def tick_team(request, slug, pk, team_id):
     team = get_object_or_404(on.event.teams, pk=team_id)
     services.tick_team(on, team, by=request.user)
     return _after_a_tick(request, on, "attendance/_ticked_team.html", f"team-{team.pk}", group=team_group(on, team))
+
+
+def _what_waited(typed: str) -> list[tuple[int, bool, int]]:
+    """"48:1:312,47:0:20", as static/js/names.js sends it: the place with the id 48 was ticked 312 seconds ago."""
+    try:
+        ticks = [[int(number) for number in tick.split(":")] for tick in typed.split(",")]
+        return [(pk, here == 1, min(max(ago, 0), LONGEST_WAIT)) for pk, here, ago in ticks]
+    except ValueError:
+        raise BadRequest from None
+
+
+@login_required
+@require_POST
+def tick_later(request, slug, pk):
+    """The ticks that waited on a phone while it had no connection, all together."""
+    on = _list(request, slug, pk)
+    refused = services.note_what_waited(on, _what_waited(request.POST.get("ticks", "")), by=request.user)
+    return HttpResponse(status=204, headers={"HX-Trigger": json.dumps({"ticks-sent": {"refused": refused}})})
 
 
 @never_cache
