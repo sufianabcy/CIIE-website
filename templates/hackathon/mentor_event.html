@@ -18,7 +18,7 @@
     <div class="col-lg-6">
       <section class="panel h-100" data-testid="mentored-team">
         <h2 class="panel-title">{% include "ui/icon.html" with name="users" %}{% if team.number and not team.has_number_name %}{{ team.number }}. {% endif %}{{ team.name }}</h2>
-        {% include "hackathon/_team_details.html" %}
+        {% include "teams/_details.html" %}
       </section>
     </div>
     {% endfor %}
@@ -27,8 +27,8 @@
   <ul class="reg-list">
     {% for round in rounds %}
     <li class="reg-row">
-      <div><span class="r-title">{{ round.name }}</span><div class="meta"><span>{% include "hackathon/_round_time.html" %}</span></div></div>
-      {% include "hackathon/_round_state.html" %}
+      <div><span class="r-title">{{ round.name }}</span><div class="meta"><span>{% include "judging/_round_time.html" %}</span></div></div>
+      {% include "judging/_round_state.html" %}
     </li>
     {% empty %}
     <li class="text-secondary">The organisers haven't set the rounds yet.</li>

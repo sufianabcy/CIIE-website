@@ -87,7 +87,7 @@ def test_marksheet_shows_stars_marks_and_the_total_out_of_the_maximum(client, se
         Criterion.objects.create(round=round1, label=label, max_marks=10, position=i)
     Criterion.objects.filter(pk=demo.pk).update(max_marks=10)
     client.force_login(a.person)
-    url = reverse("hackathon_mark", args=[assignment.pk])
+    url = reverse("judge_sheet", args=[assignment.pk])
     page = client.get(url).content.decode()
     assert page.count('class="star-input"') == 20 and 'class="star-rating" role="radiogroup"' in page
     assert "/ 40" in page  # the round is out of the criteria's maxima: 4 x 10
@@ -106,7 +106,7 @@ def test_old_typed_marks_still_count_and_can_be_replaced_by_stars(client, setup,
     a, assignment, idea, demo = _alpha(setup)
     typed_marks(assignment, {idea: Decimal("7.5")})
     client.force_login(a.person)
-    url = reverse("hackathon_mark", args=[assignment.pk])
+    url = reverse("judge_sheet", args=[assignment.pk])
     page = client.get(url).content.decode()
     assert "Given as marks before star ratings" in page and 'data-typed="7.5"' in page
     # Submitting with only Demo rated: Idea keeps its typed 7.5, and counts as given.
@@ -116,7 +116,7 @@ def test_old_typed_marks_still_count_and_can_be_replaced_by_stars(client, setup,
     assert assignment.scores.get(criterion=idea).rating is None
     # An admin re-rates Idea with stars on the change page; the reason and before/after are recorded.
     client.force_login(admin_user)
-    change_url = reverse("hackathon_change_marks", args=[setup["event"].slug, assignment.pk])
+    change_url = reverse("event_marks_change", args=[setup["event"].slug, assignment.pk])
     assert client.get(change_url).content.decode().count('class="star-input"') == 10
     client.post(change_url, {f"c_{idea.pk}": "4", "reason": "Re-rated", "action": "change"})
     assert (assignment.scores.get(criterion=idea).rating, assignment.scores.get(criterion=idea).marks) == (4, Decimal("8"))

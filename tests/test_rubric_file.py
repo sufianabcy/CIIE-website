@@ -218,7 +218,7 @@ def test_guidance_and_band_meanings_show_on_the_marksheet(client, setup):
     a = setup["faculty"][0]
     give_room(round1, a, setup["rooms"][0])
     client.force_login(a.person)
-    page = client.get(reverse("hackathon_mark", args=[a.assignments.first().pk])).content.decode()
+    page = client.get(reverse("judge_sheet", args=[a.assignments.first().pk])).content.decode()
     assert 'data-testid="marksheet-guidance"' in page and "Sample guidance for judges" in page
     assert "Sample meaning for the top band" in page
     assert "/ 60<" in page  # max marks shown plainly, not as 6E+1

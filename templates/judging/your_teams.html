@@ -23,7 +23,7 @@
     <p class="caption-2 text-secondary">{% if rooms %}{% include "ui/icon.html" with name="pin" %}{{ rooms|join:", " }} · {% endif %}{{ judged.done }} of {{ judged.assignments|length }} submitted</p>
     <ul class="reg-list">
       {% for a in judged.assignments %}
-      <li><a class="reg-row mark-row" href="{% url 'hackathon_mark' a.pk %}">
+      <li><a class="reg-row mark-row" href="{% url 'judge_sheet' a.pk %}">
         <span>{% if a.time %}<strong class="d-block" data-testid="on-at">{% include "times/_when.html" with time=a.time %}</strong>{% endif %}<span class="r-title">{% if a.team.number %}{{ a.team.number }}. {% endif %}{{ a.team.name }}</span>{% if a.team.project_title %} · {{ a.team.project_title }}{% endif %}<br>
           <span class="caption-2 text-secondary">{% for m in a.team.members.all %}{{ m.registration.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if a.team.room %} · {{ a.team.room.name }}{% endif %}</span></span>
         <span class="d-flex align-items-center gap-2">

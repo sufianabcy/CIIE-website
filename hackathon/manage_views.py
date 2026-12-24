@@ -30,6 +30,7 @@ from access.selectors import event_for, own_password_only
 from access.services import change_job, give_job, remove_job
 from events.fields import MomentInput
 from judging import allocation, rubric, rubric_file
+from judging.forms import BaseCriterionFormSet
 from judging.models import Assignment, Criterion, Round
 from judging.selectors import events_to_copy_from
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
@@ -43,9 +44,7 @@ from teams.models import Room, Team, team_number_order
 from teams.selectors import locked_reason, made_up_teams, not_in_a_team, rules_of, size_limits, teams_in_order
 
 from . import fields as detail_fields
-from . import judging_views
 from . import rooms as room_tools
-from .forms import BaseCriterionFormSet
 from .models import FieldDefinition
 
 
@@ -807,7 +806,7 @@ CriterionFormSet = inlineformset_factory(
 def rounds(request, slug):
     event = event_for(request.user, slug, block="judges")
     if not event.is_hackathon:
-        return judging_views.rounds(request, event)
+        return redirect("event_rounds", slug)
     can_edit = can(request.user, "edit_rounds", event)
     rows = [
         ([r.name, r.opens_at and r.opens_at.strftime("%d %b, %H:%M") or "—", r.closes_at and r.closes_at.strftime("%d %b, %H:%M") or "—",
@@ -829,7 +828,7 @@ def round_edit(request, slug, pk=None):
     """A round: its times, and (with the fields switch) its rubric. The rubric locks once marks exist."""
     event = event_for(request.user, slug, "edit_rounds", "judges")
     if not event.is_hackathon:
-        return judging_views.round_page(request, event, pk)
+        return redirect("event_round", slug, pk) if pk else redirect("event_round_add", slug)
     round_ = get_object_or_404(Round, pk=pk, event=event) if pk else None
     if request.method == "POST" and request.POST.get("action") == "unlock" and round_:
         if not is_admin(request.user):
@@ -883,7 +882,7 @@ def round_edit(request, slug, pk=None):
 @login_required
 @require_POST
 def round_delete(request, slug, pk):
-    event = event_for(request.user, slug, "edit_rounds", "judges")
+    event = _hackathon(request, slug, "edit_rounds", "judges")
     round_ = get_object_or_404(Round, pk=pk, event=event)
     if round_.assignments.exists():
         messages.error(request, "Faculty are allocated in this round. Remove the allocations first.")
@@ -900,8 +899,8 @@ def round_delete(request, slug, pk):
 @login_required
 def allocations(request, slug):
     event = event_for(request.user, slug, block="judges")
-    if not event.has("rooms"):
-        return judging_views.who_marks(request, event)
+    if not event.is_hackathon:
+        return redirect("event_judges", slug)
     can_edit = can(request.user, "edit_allocations", event)
     rows = [
         ([a.round.name, a.team.room.name if a.team.room else "—", a.faculty.person.display_name, a.team.name, a.get_source_display(),
@@ -933,7 +932,7 @@ def allocations(request, slug):
 @login_required
 def allocations_clear(request, slug):
     """Remove (reset) every allocation of the event, after typing a phrase."""
-    event = event_for(request.user, slug, "edit_allocations", "judges")
+    event = _hackathon(request, slug, "edit_allocations", "judges")
     can_marks, sheets = can(request.user, "change_marks", event), Assignment.objects.filter(round__event=event)
     back = _url(event, "allocations")
     if request.method == "POST":
@@ -957,7 +956,7 @@ def allocations_clear(request, slug):
 @require_POST
 def allocate_teams(request, slug):
     """A jury panel: every ticked faculty member judges every ticked team (all in one room) in the chosen round."""
-    event = event_for(request.user, slug, "edit_allocations", "judges")
+    event = _hackathon(request, slug, "edit_allocations", "judges")
     round_ = Round.objects.filter(event=event, pk=request.POST.get("round")).first() if request.POST.get("round", "").isdigit() else None
     faculty_ids = [int(x) for x in request.POST.getlist("faculty") if x.isdigit()]
     team_ids = [int(x) for x in request.POST.getlist("teams") if x.isdigit()]
@@ -989,7 +988,7 @@ def allocate_teams(request, slug):
 @login_required
 @require_POST
 def allocation_delete(request, slug, pk):
-    event = event_for(request.user, slug, "edit_allocations", "judges")
+    event = _hackathon(request, slug, "edit_allocations", "judges")
     sheet = Assignment.objects.filter(pk=pk, round__event=event)
     if not sheet:
         raise Http404
@@ -1147,15 +1146,15 @@ class RubricSettingsForm(forms.Form):
 @login_required
 def rubric_settings(request, slug):
     event = event_for(request.user, slug, "manage_fields", "judges")
-    if not event.is_hackathon and "all" not in request.GET and request.POST.get("action") != "copy":
-        return judging_views.sheet_settings(request, event)
+    if not event.is_hackathon and "all" not in request.GET:
+        return redirect("event_mark_sheets", slug)
     settings_row = rubric.settings_for(event)
     rounds = list(Round.objects.filter(event=event))
     if request.method == "POST" and request.POST.get("action") == "copy":
         source = get_object_or_404(events_to_copy_from(event, request.user), pk=request.POST.get("source"))
         made = rubric.copy_rubric(source, event)
         messages.success(request, f"Copied {made} round(s) and the rubric settings from {source.title}. Rounds that already have marks were left alone.")
-        return redirect("hackathon_rubric_settings" if event.is_hackathon else "hackathon_manage_rounds", slug)
+        return redirect("hackathon_rubric_settings" if event.is_hackathon else "event_rounds", slug)
     initial = {
         "bands_text": "\n".join(f"{b['name']} {b['min']:g}" for b in rubric.bands(event)),
         "red_flags_text": "\n".join(settings_row.red_flags), "self_score_max": settings_row.self_score_max,

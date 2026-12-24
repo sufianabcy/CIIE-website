@@ -11,7 +11,7 @@
     <h1 class="heading-3">Rounds</h1>
     <p>In a round, the judges look at their teams and fill in a mark sheet for each one. They can do that only while the round is open.</p>
   </div>
-  {% if rounds and may_add %}<a class="btn btn-ink" href="{% url 'hackathon_manage_round_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a round</a>{% endif %}
+  {% if rounds and may_add %}<a class="btn btn-ink" href="{% url 'event_round_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a round</a>{% endif %}
 </header>
 
 {% if rounds %}
@@ -22,7 +22,7 @@
       <h2>{{ round.name }}</h2>
       {% if round.state == "open" %}<span class="tag tag-green">Open now</span>{% elif round.state == "upcoming" %}<span class="tag tag-blue">Opens later</span>{% elif round.state == "closed" %}<span class="tag">Closed</span>{% else %}<span class="tag tag-amber">No time yet</span>{% endif %}
     </div>
-    {% if round.opens_at %}<p class="meta"><span>{% include "hackathon/_round_time.html" %}</span></p>{% endif %}
+    {% if round.opens_at %}<p class="meta"><span>{% include "judging/_round_time.html" %}</span></p>{% endif %}
     {% if sheet %}
     <ul class="sheet-list">{% for line in sheet %}<li><span>{{ line.label }}</span><span>{{ line.max_marks.normalize }}</span></li>{% endfor %}<li><span>Together</span><span>{{ round.out_of.normalize }}</span></li></ul>
     {% else %}<p class="job-note">No mark sheet yet.{% if not can.manage_fields %} Ask an admin to make it.{% endif %}</p>{% endif %}
@@ -33,31 +33,31 @@
     {% if stops_teams and round.decided and not forloop.last %}<p class="caption-2 text-secondary" data-testid="going-on">{{ round.going_on }} of {{ round.decided }} teams go on.</p>{% endif %}
     <div class="person-actions">
       {% if can.edit_rounds %}
-      <a class="btn btn-sm {% if not sheet and can.manage_fields %}btn-primary{% else %}btn-quiet{% endif %}" href="{% url 'hackathon_manage_round_edit' event.slug round.pk %}">{% if not sheet and can.manage_fields %}Make the mark sheet{% else %}Change{% endif %}</a>
-      {% if round.state == "open" %}<form method="post" action="{% url 'hackathon_round_action' event.slug round.pk 'close' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Close it now</button></form>
-      {% elif sheet %}<form method="post" action="{% url 'hackathon_round_action' event.slug round.pk 'open' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Open it {% if round.state == "closed" %}again{% else %}now{% endif %}</button></form>{% endif %}
+      <a class="btn btn-sm {% if not sheet and can.manage_fields %}btn-primary{% else %}btn-quiet{% endif %}" href="{% url 'event_round' event.slug round.pk %}">{% if not sheet and can.manage_fields %}Make the mark sheet{% else %}Change{% endif %}</a>
+      {% if round.state == "open" %}<form method="post" action="{% url 'event_round_do' event.slug round.pk 'close' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Close it now</button></form>
+      {% elif sheet %}<form method="post" action="{% url 'event_round_do' event.slug round.pk 'open' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Open it {% if round.state == "closed" %}again{% else %}now{% endif %}</button></form>{% endif %}
       {% endif %}
-      {% if can.publish and round.marks_released %}<form method="post" action="{% url 'hackathon_round_action' event.slug round.pk 'unpublish' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Hide the marks</button></form>
-      {% elif can.publish and round.handed_in %}<form method="post" action="{% url 'hackathon_round_action' event.slug round.pk 'publish' %}" onsubmit="return confirm('Every team sees its own marks of {{ round.name|escapejs }}. Show them now?');">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Show the teams their marks</button></form>{% endif %}
-      {% if can.is_admin and stops_teams and round.handed_in and not forloop.last %}<a class="btn btn-quiet btn-sm" href="{% url 'hackathon_advance' event.slug round.pk %}">{% if round.decided %}Change who goes on{% else %}Choose who goes on{% endif %}</a>{% endif %}
+      {% if can.publish and round.marks_released %}<form method="post" action="{% url 'event_round_do' event.slug round.pk 'unpublish' %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Hide the marks</button></form>
+      {% elif can.publish and round.handed_in %}<form method="post" action="{% url 'event_round_do' event.slug round.pk 'publish' %}" onsubmit="return confirm('Every team sees its own marks of {{ round.name|escapejs }}. Show them now?');">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit">Show the teams their marks</button></form>{% endif %}
+      {% if can.is_admin and stops_teams and round.handed_in and not forloop.last %}<a class="btn btn-quiet btn-sm" href="{% url 'event_who_goes_on' event.slug round.pk %}">{% if round.decided %}Change who goes on{% else %}Choose who goes on{% endif %}</a>{% endif %}
     </div>
   </li>
   {% endwith %}{% endfor %}
 </ol>
 <div class="link-row">
-  <a href="{% url 'hackathon_manage_allocations' event.slug %}">Who marks which team</a>
+  <a href="{% url 'event_judges' event.slug %}">Who marks which team</a>
   {% if "times" in event.blocks %}<a href="{% url 'event_times' event.slug %}">When each team is on</a>{% endif %}
-  {% if can.manage_fields %}<a href="{% url 'hackathon_rubric_settings' event.slug %}">All the mark sheets</a>{% endif %}
+  {% if can.manage_fields %}<a href="{% url 'event_mark_sheets' event.slug %}">All the mark sheets</a>{% endif %}
 </div>
 {% else %}
 <div class="empty-state mb-4">
   <div class="empty-icon">{% include "ui/icon.html" with name="star-four" %}</div>
   <h2>No round yet</h2>
   <p>{% if "rounds" in event.blocks %}Most events need one or two.{% else %}This event has one.{% endif %} You say when the judges give marks and what they look at.</p>
-  {% if may_add %}<a class="btn btn-primary" href="{% url 'hackathon_manage_round_add' event.slug %}">Add the first round</a>{% endif %}
+  {% if may_add %}<a class="btn btn-primary" href="{% url 'event_round_add' event.slug %}">Add the first round</a>{% endif %}
 </div>
 {% if others %}
-<form method="post" action="{% url 'hackathon_rubric_settings' event.slug %}" class="form-card">{% csrf_token %}<input type="hidden" name="action" value="copy">
+<form method="post" class="form-card">{% csrf_token %}
   <label class="form-label" for="source">Or take the rounds and mark sheets of another event</label>
   <div class="box-and-button">
     <select class="form-select" id="source" name="source">{% for other in others %}<option value="{{ other.pk }}">{{ other.title }}</option>{% endfor %}</select>

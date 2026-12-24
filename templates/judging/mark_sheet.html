@@ -34,7 +34,7 @@
 {% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'hackathon_judge_event' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}All your teams</a>
+<a class="back-link" href="{% url 'judge_teams' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}All your teams</a>
 <header class="tool-head">
   <div>
     <span class="eyebrow">{{ round.name }} · {{ event.title }}</span>
@@ -46,7 +46,7 @@
   <div class="col-lg">
     <div class="panel h-100">
       <h2 class="panel-title">Team</h2>
-      {% include "hackathon/_team_details.html" with mentor=team.mentor_display %}
+      {% include "teams/_details.html" with mentor=team.mentor_display %}
     </div>
   </div>
   {% if round.focus or round.suggested_questions or event.is_hackathon %}
@@ -76,7 +76,7 @@
     <form method="post" class="form-card" novalidate data-marks>{% csrf_token %}
       <fieldset {% if not editable %}disabled{% endif %}>
       {% for row in form.rows %}
-        {% include "hackathon/_star_rating.html" with show_details=True %}
+        {% include "judging/_stars.html" with show_details=True %}
       {% empty %}
         <p class="text-secondary">The {% if event.is_hackathon %}rubric{% else %}mark sheet{% endif %} for this round isn't ready yet.</p>
       {% endfor %}

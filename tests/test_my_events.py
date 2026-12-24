@@ -152,7 +152,7 @@ def test_a_judge_sees_how_many_teams_are_left_to_mark(client, on, make_person):
     assert card.state.startswith("Open until tomorrow, ")
     client.force_login(judge.person)
     page = client.get(reverse("my_events")).content.decode()
-    assert "1 of 2 teams marked" in page and f'href="{reverse("hackathon_judge_event", args=[hack.slug])}"' in page
+    assert "1 of 2 teams marked" in page and f'href="{reverse("judge_teams", args=[hack.slug])}"' in page
     assert "No events yet" not in page
 
     # All marked: nothing waits. Closed: the next round. After the event: only something to look back at.

@@ -5,8 +5,8 @@ shown. rounds: from judging.selectors.rounds_for_students(); team: theirs, if th
 <ol class="job-cards list-unstyled">
   {% for r in rounds %}
   <li class="job-card" data-testid="my-round">
-    <div class="job-title"><h3 class="heading-6 mb-0">{{ r.round.name }}</h3>{% include "hackathon/_round_state.html" with round=r.round %}</div>
-    <p class="meta"><span>{% include "hackathon/_round_time.html" with round=r.round %}</span></p>
+    <div class="job-title"><h3 class="heading-6 mb-0">{{ r.round.name }}</h3>{% include "judging/_round_state.html" with round=r.round %}</div>
+    <p class="meta"><span>{% include "judging/_round_time.html" with round=r.round %}</span></p>
     {% if r.time %}<p data-testid="round-time">Your team {% if r.time.is_over %}was{% else %}is{% endif %} on: <strong>{% include "times/_when.html" with time=r.time %}</strong></p>{% endif %}
     {% if r.outcome %}<p data-testid="round-outcome"><strong>{% if r.outcome.advanced %}Your team goes on{% if r.next %} to {{ r.next.name }}{% endif %}.{% else %}Your team doesn't go on.{% endif %}</strong></p>{% endif %}
     {% if r.jury %}<p>Your judges: {{ r.jury|join:", " }}</p>{% endif %}

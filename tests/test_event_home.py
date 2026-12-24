@@ -134,25 +134,25 @@ def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
 
     assert stands() == ("No judges yet.", "Add a judge", page("event_people"))
     judge = give_job(event, make_person(), Job.JUDGE)[0]
-    assert stands()[1:] == ("Add a round", page("hackathon_manage_round_add"))
+    assert stands()[1:] == ("Add a round", page("event_round_add"))
     round_ = Round.objects.create(event=event, name="Final")
-    assert stands() == ("Final has no mark sheet yet.", "Make the mark sheet", page("hackathon_manage_round_edit", round_.pk))
+    assert stands() == ("Final has no mark sheet yet.", "Make the mark sheet", page("event_round", round_.pk))
     Criterion.objects.create(round=round_, label="Idea", max_marks=10)
     teams = [Team.objects.create(event=event, name=name) for name in ("Rocket", "Comet")]
     give_teams(round_, [judge], teams[:1])
-    assert stands() == ("Final: 1 of 2 teams have a judge.", "Give them judges", page("hackathon_manage_allocations"))
+    assert stands() == ("Final: 1 of 2 teams have a judge.", "Give them judges", page("event_judges"))
     give_teams(round_, [judge], teams)
     assert stands()[:2] == ("Final has no time yet.", "Choose the time")
     round_.opens_at, round_.closes_at = now + timedelta(hours=1), now + timedelta(hours=3)
     round_.save()
-    assert stands() == (f"Final opens {moment(round_.opens_at)}.", "See the rounds", page("hackathon_manage_rounds"))  # a student doesn't see marks
+    assert stands() == (f"Final opens {moment(round_.opens_at)}.", "See the rounds", page("event_rounds"))  # a student doesn't see marks
     round_.opens_at = now - timedelta(hours=1)
     round_.save()
     shown = judging(admin_user)
     assert (shown.says, shown.button) == ("Final is open. 0 of 2 mark sheets are in.", "See the rounds")  # there are no marks to see yet
     save_ratings(round_.assignments.first(), {round_.criteria.get(): 4}, "", submit=False)
     shown = judging(admin_user)
-    assert (shown.button, shown.url) == ("See the marks", page("hackathon_marks"))
+    assert (shown.button, shown.url) == ("See the marks", page("event_marks"))
 
 
 def test_between_two_rounds_an_admin_chooses_who_goes_on(run, organiser, admin_user, make_person):
@@ -180,7 +180,7 @@ def test_between_two_rounds_an_admin_chooses_who_goes_on(run, organiser, admin_u
     Event.objects.filter(pk=event.pk).update(starts_at=now - timedelta(hours=5), ends_at=now + timedelta(hours=5))
     event.refresh_from_db()  # on the day itself too, that is what an admin does next, and the others tick names
     assert judging(admin_user).now and not judging(organiser).now and stops(event, organiser)["Who came"].now
-    assert shown.url == reverse("hackathon_advance", args=[event.slug, first.pk])
+    assert shown.url == reverse("event_who_goes_on", args=[event.slug, first.pk])
     assert judging(organiser).says.endswith("Ask an admin to do this.") and judging(organiser).button == "See the rounds"
     decide(first, teams, teams[:1], by=admin_user)
     final.opens_at = now - timedelta(minutes=1)
@@ -261,7 +261,7 @@ def test_what_is_not_theirs_is_not_offered(run, client, make_person):
     client.force_login(person)
     shown, page = stops(event, person), home_of(client, event)
     assert not {"Questions at sign-up", "Winners", "Report"} & set(shown)
-    for name in ("event_what", "event_when", "event_who", "event_blocks", "event_cancel", "event_people_add", "hackathon_import_start", "hackathon_marks"):
+    for name in ("event_what", "event_when", "event_who", "event_blocks", "event_cancel", "event_people_add", "hackathon_import_start", "event_marks"):
         assert f'href="{reverse(name, args=[event.slug])}' not in page, name
     assert "Excel files" not in page and "Close sign-up" in page  # the switch for sign-up is every organiser's
 
@@ -358,7 +358,7 @@ def test_the_menu_with_twelve_pages_is_only_at_hackathons(run, client, organiser
 def test_rooms_only_where_there_are_rooms(run, client, organiser):
     hack, session = run("hackathon"), run("session")
     client.force_login(organiser)
-    for name in ("event_rooms", "hackathon_floors", "event_teams", "hackathon_marks"):
+    for name in ("event_rooms", "hackathon_floors", "event_teams", "event_marks"):
         assert client.get(reverse(name, args=[session.slug])).status_code == 404, name
     Room.objects.create(event=hack, name="L501")
     assert "L501" in client.get(reverse("hackathon_manage_rooms", args=[hack.slug])).content.decode()

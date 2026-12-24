@@ -320,16 +320,16 @@ def test_faculty_see_only_their_teams_and_their_own_marks(client, setup, make_ev
     b_alpha.save()
 
     client.force_login(a.person)
-    page = client.get(reverse("hackathon_judge_event", args=[setup["event"].slug]))
+    page = client.get(reverse("judge_teams", args=[setup["event"].slug]))
     assert b"Alpha" in page.content and b"Beta" in page.content and b"Gamma" not in page.content
     assert b"17.25" not in page.content
     mine = a.assignments.get(team__name="Alpha")
-    mark_page = client.get(reverse("hackathon_mark", args=[mine.pk]))
+    mark_page = client.get(reverse("judge_sheet", args=[mine.pk]))
     assert b"Alpha project" in mark_page.content and b"Alpha student" in mark_page.content and b"17.25" not in mark_page.content
     # Someone else's allocation, a team in another room, another event: all 404.
-    assert client.get(reverse("hackathon_mark", args=[b_alpha.pk])).status_code == 404
+    assert client.get(reverse("judge_sheet", args=[b_alpha.pk])).status_code == 404
     other = make_event(kind="hackathon")
-    assert client.get(reverse("hackathon_judge_event", args=[other.slug])).status_code == 404
+    assert client.get(reverse("judge_teams", args=[other.slug])).status_code == 404
     # Faculty are not overseers.
     assert client.get(reverse("hackathon_dashboard", args=[setup["event"].slug])).status_code == 403
     assert client.get(reverse("hackathon_marks", args=[setup["event"].slug])).status_code == 403
@@ -345,11 +345,11 @@ def test_marks_only_while_the_round_is_open_then_submit_locks(client, setup):
 
     later = a.assignments.get(round=round2, team__name="Alpha")
     pitch = round2.criteria.get()
-    client.post(reverse("hackathon_mark", args=[later.pk]), {f"c_{pitch.pk}": "4", "save": "1"})
+    client.post(reverse("judge_sheet", args=[later.pk]), {f"c_{pitch.pk}": "4", "save": "1"})
     assert not later.scores.exists()  # round 2 is not open yet
 
     mine = a.assignments.get(round=round1, team__name="Alpha")
-    url = reverse("hackathon_mark", args=[mine.pk])
+    url = reverse("judge_sheet", args=[mine.pk])
     assert b"Choose from 1 to 5 stars." in client.post(url, {f"c_{idea.pk}": "11", "save": "1"}).content
     client.post(url, {f"c_{idea.pk}": "4", "save": "1"})
     assert mine.scores.get().marks == Decimal("8")
@@ -364,10 +364,10 @@ def test_marks_only_while_the_round_is_open_then_submit_locks(client, setup):
     # After the round closes, drafts can't be changed either.
     beta = a.assignments.get(round=round1, team__name="Beta")
     close_round_now(round1)
-    client.post(reverse("hackathon_mark", args=[beta.pk]), {f"c_{idea.pk}": "5", "save": "1"})
+    client.post(reverse("judge_sheet", args=[beta.pk]), {f"c_{idea.pk}": "5", "save": "1"})
     assert not beta.scores.exists()
     open_round_now(round1)
-    client.post(reverse("hackathon_mark", args=[beta.pk]), {f"c_{idea.pk}": "5", "save": "1"})
+    client.post(reverse("judge_sheet", args=[beta.pk]), {f"c_{idea.pk}": "5", "save": "1"})
     assert beta.scores.get().marks == 10
 
 
@@ -396,7 +396,7 @@ def test_an_organiser_sees_their_hackathon_only_and_cannot_change_marks(client, 
     assert not round1.is_open()
     assert client.post(reverse("hackathon_round_action", args=[event.slug, round1.pk, "publish"])).status_code == 403
 
-    assert client.get(reverse("hackathon_change_marks", args=[event.slug, assignment.pk])).status_code == 403
+    assert client.get(reverse("event_marks_change", args=[event.slug, assignment.pk])).status_code == 403
     other_team = Team.objects.create(event=other, name="Elsewhere")
     assert client.get(reverse("hackathon_manage_team_edit", args=[other.slug, other_team.pk])).status_code == 403
 
@@ -410,7 +410,7 @@ def test_admin_changes_a_submitted_mark_with_a_recorded_reason(client, setup, ad
     idea, demo = round1.criteria.all()
     typed_marks(assignment, {idea: 3, demo: 10}, "ok", submit=True)
     client.force_login(admin_user)
-    url = reverse("hackathon_change_marks", args=[event.slug, assignment.pk])
+    url = reverse("event_marks_change", args=[event.slug, assignment.pk])
     assert client.get(url).status_code == 200
     no_reason = client.post(url, {f"c_{idea.pk}": "5", "remarks": "ok", "action": "change"})
     assert no_reason.status_code == 200 and assignment.scores.get(criterion=idea).marks == 3
@@ -437,10 +437,10 @@ def test_students_and_outsiders_reach_nothing(client, setup, make_person):
     student = Registration.objects.filter(event=event).first().person
     client.force_login(student)
     assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 403
-    assert client.get(reverse("hackathon_judge_event", args=[event.slug])).status_code == 404
+    assert client.get(reverse("judge_teams", args=[event.slug])).status_code == 404
     a = setup["faculty"][0]
     give_room(setup["rounds"][0], a, setup["rooms"][0])
-    assert client.get(reverse("hackathon_mark", args=[a.assignments.first().pk])).status_code == 404
+    assert client.get(reverse("judge_sheet", args=[a.assignments.first().pk])).status_code == 404
     assert client.get(reverse("event_export", args=[event.slug, "marks"])).status_code == 403
 
 
@@ -664,9 +664,9 @@ def test_faculty_request_is_pending_with_no_access_until_approved(client, setup,
     # Pending: still a plain student.
     applicant.refresh_from_db()
     assert not applicant.is_faculty and not applicant.jobs.exists()
-    assert client.get(reverse("hackathon_judge_event", args=[event.slug])).status_code == 404
+    assert client.get(reverse("judge_teams", args=[event.slug])).status_code == 404
     assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 403
-    assert client.get(reverse("hackathon_mark", args=[Assignment.objects.first().pk])).status_code == 404
+    assert client.get(reverse("judge_sheet", args=[Assignment.objects.first().pk])).status_code == 404
     # Students can't approve anything, including themselves.
     assert client.get(reverse("faculty_requests")).status_code == 403
     client.post(reverse("faculty_requests"), {"request": req.pk, "decision": "approve"})
@@ -691,7 +691,7 @@ def test_faculty_request_is_pending_with_no_access_until_approved(client, setup,
     assert "registered as faculty" in mail.subject and "Welcome" in mail.text_body
 
     client.force_login(applicant)
-    assert client.get(reverse("hackathon_judge_event", args=[event.slug])).status_code == 200
+    assert client.get(reverse("judge_teams", args=[event.slug])).status_code == 200
     assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 403
     # They can set a password so the faculty sign-in works too.
     client.post(reverse("password_change"), {"password": GOOD_PASSWORD})
@@ -848,8 +848,8 @@ def test_each_switch_allows_then_forbids(client, setup, running, admin_user):
         "edit_allocations": lambda: client.post(reverse("hackathon_allocate", args=[slug]), {"round": round1.pk, "faculty": b.pk, "room": r1.pk, "action": "allocate"}),
         "edit_rounds": lambda: client.post(reverse("hackathon_round_action", args=[slug, round1.pk, "open"])),
         "download": lambda: client.get(reverse("event_export", args=[slug, "teams"])),
-        "change_marks": lambda: client.post(reverse("hackathon_change_marks", args=[slug, assignment.pk]), {f"c_{idea.pk}": "3", "reason": "fix", "action": "change"}),
-        "reopen_marks": lambda: client.post(reverse("hackathon_change_marks", args=[slug, assignment.pk]), {f"c_{idea.pk}": "3", "reason": "judge asked", "action": "reopen"}),
+        "change_marks": lambda: client.post(reverse("event_marks_change", args=[slug, assignment.pk]), {f"c_{idea.pk}": "3", "reason": "fix", "action": "change"}),
+        "reopen_marks": lambda: client.post(reverse("event_marks_change", args=[slug, assignment.pk]), {f"c_{idea.pk}": "3", "reason": "judge asked", "action": "reopen"}),
         "publish": lambda: client.post(reverse("hackathon_jury_switch", args=[slug]), {"show": "1"}),
         "make_logins": lambda: client.post(reverse("hackathon_logins", args=[slug]), {"which": "all", "expires_at": expiry}),
         "import": lambda: wizard(client, slug, "faculty", xlsx([["Name", "Email"], ["Dr. Z", "z@kluniversity.in"]])),

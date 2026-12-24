@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% comment %}What goes for all the mark sheets of an event. form: judging_forms.SheetsForm.{% endcomment %}
+{% comment %}What goes for all the mark sheets of an event. form: judging.forms.SheetsForm.{% endcomment %}
 {% block title %}All the mark sheets · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-narrow">
-  <a class="back-link" href="{% url 'hackathon_manage_rounds' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rounds</a>
+  <a class="back-link" href="{% url 'event_rounds' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rounds</a>
   <header class="tool-head tool-head-tight">
     <div>
       <span class="eyebrow">{{ event.title }}</span>
@@ -17,6 +17,6 @@
     {% if form.eliminate_teams %}<div class="switches">{% include "ui/switch.html" with field=form.eliminate_teams %}</div>{% endif %}
     <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
   </form>
-  <div class="link-row mt-3"><a href="?all=1">More: names for good and bad marks, red flags, how much each round counts</a></div>
+  <div class="link-row mt-3"><a href="{% url 'hackathon_rubric_settings' event.slug %}?all=1">More: names for good and bad marks, red flags, how much each round counts</a></div>
 </div>
 {% endblock %}

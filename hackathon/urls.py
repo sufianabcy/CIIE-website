@@ -1,6 +1,7 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
-from . import day_views, judging_views, manage_views, views
+from . import day_views, manage_views, views
 
 urlpatterns = [
     path("manage/<slug:slug>/hackathon/", views.dashboard, name="hackathon_dashboard"),
@@ -15,7 +16,6 @@ urlpatterns = [
     path("manage/<slug:slug>/hackathon/teams/<int:pk>/room/", views.move_team, name="hackathon_move_team"),
     path("manage/<slug:slug>/hackathon/logins/", views.logins, name="hackathon_logins"),
     path("manage/<slug:slug>/hackathon/marks/", views.marks, name="hackathon_marks"),
-    path("manage/<slug:slug>/hackathon/marks/<int:pk>/change/", views.change_marks, name="hackathon_change_marks"),
     path("manage/<slug:slug>/hackathon/jury/", views.jury_switch, name="hackathon_jury_switch"),
     path("manage/<slug:slug>/hackathon/add-faculty/", views.add_faculty, name="hackathon_add_faculty"),
     path("manage/<slug:slug>/hackathon/students/", manage_views.students, name="hackathon_manage_students"),
@@ -53,7 +53,6 @@ urlpatterns = [
     path("manage/<slug:slug>/hackathon/faculty/<int:pk>/delete/", manage_views.faculty_remove, name="hackathon_manage_faculty_remove"),
     path("manage/<slug:slug>/hackathon/rounds/<int:pk>/delete/", manage_views.round_delete, name="hackathon_manage_round_delete"),
     path("manage/<slug:slug>/hackathon/allocations/<int:pk>/delete/", manage_views.allocation_delete, name="hackathon_manage_allocation_delete"),
-    path("manage/<slug:slug>/hackathon/allocations/judges/<int:pk>/", judging_views.judge_teams, name="hackathon_judge_teams"),
     path("manage/<slug:slug>/hackathon/fields/<int:pk>/delete/", manage_views.field_delete, name="hackathon_manage_field_delete"),
     path("manage/<slug:slug>/hackathon/allocate-random/", day_views.random_allocate, name="hackathon_random_allocate"),
     path("manage/<slug:slug>/hackathon/assign-rooms/", day_views.rooms_plan, name="hackathon_rooms_plan"),
@@ -72,6 +71,7 @@ urlpatterns = [
     path("me/hackathon/<slug:slug>/team/", views.my_team, name="my_team"),
     path("manage/faculty-requests/", views.faculty_requests, name="faculty_requests"),
     path("faculty/register/", views.faculty_register, name="faculty_register"),
-    path("faculty/<slug:slug>/", views.judge_event, name="hackathon_judge_event"),
-    path("faculty/marks/<int:pk>/", views.mark, name="hackathon_mark"),
+    # The addresses of pages that are in judging now.
+    path("manage/<slug:slug>/hackathon/marks/<int:pk>/change/", RedirectView.as_view(pattern_name="event_marks_change")),
+    path("manage/<slug:slug>/hackathon/allocations/judges/<int:pk>/", RedirectView.as_view(pattern_name="event_judge")),
 ]

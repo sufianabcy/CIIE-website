@@ -500,12 +500,12 @@ def test_a_judge_sees_the_teams_in_the_order_they_are_on(first_round, teams, jud
     event, judge = first_round.event, judge_of(first_round, *teams)
     apple, _, cherry = give(first_round)
     services.swap(apple, cherry)
-    page = page_of(judge.person, "hackathon_judge_event", event.slug)
+    page = page_of(judge.person, "judge_teams", event.slug)
     assert [name for _, name in sorted((page.index(name), name) for name in ("Apple", "Banana", "Cherry"))] == ["Cherry", "Banana", "Apple"]
     assert "10:20 AM" in page
     assert "Cherry is on" in page_of(judge.person, "my_events")
     sheet = Assignment.objects.get(faculty=judge, team=teams[0])
-    assert "10:20 AM, Open Air Theatre" in page_of(judge.person, "hackathon_mark", sheet.pk)
+    assert "10:20 AM, Open Air Theatre" in page_of(judge.person, "judge_sheet", sheet.pk)
 
 
 def test_the_page_of_a_team_tells_the_organisers_too(first_round, teams, organiser, page_of):

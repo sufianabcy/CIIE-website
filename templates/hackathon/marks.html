@@ -23,7 +23,7 @@
       {% for v in values %}<td class="text-end num">{% if v is not None %}{{ v.normalize }}{% else %}—{% endif %}</td>{% endfor %}
       <td class="text-end num"><strong>{% if total is not None %}{{ total.normalize }}{% else %}—{% endif %}</strong></td>
       <td>{% if a.submitted_at %}<span class="tag tag-green">Submitted</span>{% elif total is not None %}<span class="tag tag-amber">Draft</span>{% else %}<span class="tag">Not started</span>{% endif %}</td>
-      {% if can.change_marks or can.reopen_marks %}<td><a class="btn btn-quiet btn-sm" href="{% url 'hackathon_change_marks' event.slug a.pk %}">Change</a></td>{% endif %}
+      {% if can.change_marks or can.reopen_marks %}<td><a class="btn btn-quiet btn-sm" href="{% url 'event_marks_change' event.slug a.pk %}">Change</a></td>{% endif %}
     </tr>{% endfor %}</tbody></table></div>
   {% else %}<p class="text-secondary mb-0">No judge has a team in this round yet.</p>{% endif %}
 </section>

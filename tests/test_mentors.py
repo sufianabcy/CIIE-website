@@ -259,7 +259,7 @@ def test_a_round_that_ends_on_another_day_says_which():
     def shown(*days):
         times = [datetime.datetime(2026, 12, day, hour, tzinfo=timezone.get_default_timezone()) for day, hour in days]
         round_ = Round(name="Round 1", **dict(zip(("opens_at", "closes_at"), times)))
-        return " ".join(render_to_string("hackathon/_round_time.html", {"round": round_}).split("</svg>")[-1].split())
+        return " ".join(render_to_string("judging/_round_time.html", {"round": round_}).split("</svg>")[-1].split())
 
     assert shown((23, 9), (23, 17)) == "Wed 23 Dec, 9:00 AM – 5:00 PM"
     assert shown((23, 9), (26, 17)) == "Wed 23 Dec, 9:00 AM – Sat 26 Dec, 5:00 PM"

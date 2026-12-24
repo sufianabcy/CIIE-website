@@ -5,7 +5,7 @@ nothing when this person may not change them.{% endcomment %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-narrow">
-  <a class="back-link" href="{% url 'hackathon_manage_rounds' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rounds</a>
+  <a class="back-link" href="{% url 'event_rounds' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rounds</a>
   <header class="tool-head tool-head-tight">
     <div>
       <span class="eyebrow">{{ event.title }}</span>
@@ -22,8 +22,8 @@ nothing when this person may not change them.{% endcomment %}
     <p class="text-secondary">What do the judges look at, and how many marks is each thing worth? They give every team 1 to 5 stars for it, and the website works out the marks.</p>
     {{ sheet.management_form }}
     {% for error in sheet.non_form_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
-    <div data-lines="{{ sheet.prefix }}">{% for line in sheet %}{% include "hackathon/_sheet_line.html" %}{% endfor %}</div>
-    <template data-empty-line>{% include "hackathon/_sheet_line.html" with line=sheet.empty_form %}</template>
+    <div data-lines="{{ sheet.prefix }}">{% for line in sheet %}{% include "judging/_sheet_line.html" %}{% endfor %}</div>
+    <template data-empty-line>{% include "judging/_sheet_line.html" with line=sheet.empty_form %}</template>
     <div class="sheet-foot">
       <button class="btn btn-quiet btn-sm" type="button" data-add-line hidden>{% include "ui/icon.html" with name="plus" %}Add a line</button>
       <span>Together <strong data-lines-total>{{ together }}</strong> marks</span>
@@ -45,7 +45,7 @@ nothing when this person may not change them.{% endcomment %}
   <form class="mt-3" method="post" onsubmit="return confirm('Change the mark sheet although there are marks on it? That changes those marks too.');">{% csrf_token %}<input type="hidden" name="action" value="unlock"><button class="btn btn-quiet w-100" type="submit">Change the mark sheet anyway</button></form>
   {% endif %}
   {% if may_delete %}
-  <form class="mt-3" method="post" action="{% url 'hackathon_manage_round_delete' event.slug round.pk %}" onsubmit="return confirm('Delete this round and its mark sheet?');">{% csrf_token %}<button class="btn btn-quiet w-100" type="submit">Delete this round</button></form>
+  <form class="mt-3" method="post" action="{% url 'event_round_delete' event.slug round.pk %}" onsubmit="return confirm('Delete this round and its mark sheet?');">{% csrf_token %}<button class="btn btn-quiet w-100" type="submit">Delete this round</button></form>
   {% endif %}
 </div>
 {% endblock %}

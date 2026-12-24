@@ -175,7 +175,7 @@ def test_volunteers_never_see_marks(client, judged):
         assert "7.75" not in text and "Secret remark" not in text
     for url in (reverse("hackathon_marks", args=[event.slug]), reverse("hackathon_dashboard", args=[event.slug]),
                 reverse("event_export", args=[event.slug, "marks"]), reverse("event_export", args=[event.slug, "teams"]),
-                reverse("hackathon_change_marks", args=[event.slug, judged["assignment"].pk])):
+                reverse("event_marks_change", args=[event.slug, judged["assignment"].pk])):
         assert client.get(url).status_code == 403, url
     print_page = client.get(reverse("hackathon_floors", args=[event.slug]) + "?print=1").content.decode()
     assert "7.75" not in print_page and "Secret remark" not in print_page

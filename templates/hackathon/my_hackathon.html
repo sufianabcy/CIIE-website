@@ -86,10 +86,10 @@
   <section class="panel mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h3 class="heading-6 mb-0">{{ r.round.name }}</h3>
-      {% include "hackathon/_round_state.html" with round=r.round %}
+      {% include "judging/_round_state.html" with round=r.round %}
       {% if r.outcome %}<span class="tag {% if r.outcome.advanced %}tag-green{% else %}tag-amber{% endif %}" data-testid="round-outcome">{% if r.outcome.advanced %}Advanced{% if r.next %} to {{ r.next.name }}{% endif %}{% else %}Not advanced{% endif %}</span>{% endif %}
     </div>
-    <p class="caption-2 text-secondary mb-2">{% include "hackathon/_round_time.html" with round=r.round %}</p>
+    <p class="caption-2 text-secondary mb-2">{% include "judging/_round_time.html" with round=r.round %}</p>
     {% if r.time %}<p class="mb-2" data-testid="round-time">Your team {% if r.time.is_over %}was{% else %}is{% endif %} on: <strong>{% include "times/_when.html" with time=r.time %}</strong></p>{% endif %}
     {% if r.jury %}<p class="mb-2"><strong>Your jury:</strong> {{ r.jury|join:", " }}</p>{% endif %}
     {% if r.marks %}

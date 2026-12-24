@@ -80,7 +80,7 @@ put in it; work: what the teams of this event work on; rounds: [(a round, when t
       {% endfor %}
     </dl>
     <div class="link-row mt-2">
-      {% if "judges" in event.blocks %}<a href="{% url 'hackathon_manage_allocations' event.slug %}">Who marks which team</a>{% endif %}
+      {% if "judges" in event.blocks %}<a href="{% url 'event_judges' event.slug %}">Who marks which team</a>{% endif %}
       {% if "times" in event.blocks %}<a href="{% url 'event_times' event.slug %}">All the times</a>{% endif %}
     </div>
   </section>

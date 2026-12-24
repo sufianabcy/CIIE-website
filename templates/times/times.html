@@ -16,14 +16,14 @@ yet; several_days: they aren't all on the same day.{% endcomment %}
   </div>
   {% if queues %}<div class="tool-actions"><a class="btn btn-quiet" href="{% url 'event_order' event.slug %}{{ this_round }}">{% include "ui/icon.html" with name="printer" %}List to print</a></div>{% endif %}
 </header>
-{% include "hackathon/_round_tabs.html" %}
+{% include "judging/_round_tabs.html" %}
 
 {% if not queues %}
 <div class="empty-state mb-4">
   <div class="empty-icon">{% include "ui/icon.html" with name="clock" %}</div>
   {% if needs_a_round %}
   <h2>First a round</h2><p>The judges see the teams in a round, and there is none yet.</p>
-  <a class="btn btn-primary" href="{% url 'hackathon_manage_rounds' event.slug %}">See the rounds</a>
+  <a class="btn btn-primary" href="{% url 'event_rounds' event.slug %}">See the rounds</a>
   {% elif not rest %}
   <h2>First the teams</h2><p>There is no team with people in it yet.</p>
   <a class="btn btn-primary" href="{% url 'event_teams' event.slug %}">See the teams</a>

@@ -5,7 +5,7 @@
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-mid">
-<a class="back-link" href="{% url 'hackathon_manage_rounds' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rounds</a>
+<a class="back-link" href="{% url 'event_rounds' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Rounds</a>
 <header class="tool-head tool-head-tight">
   <div>
     <span class="eyebrow">{{ event.title }}</span>
@@ -13,7 +13,7 @@
     <p>Tick the teams that go on. The ones with the best marks in {{ round.name }} come first.</p>
   </div>
 </header>
-{% include "hackathon/_missing_sheets.html" %}
+{% include "judging/_missing_sheets.html" %}
 <form method="post" class="form-card" data-goes-on data-next="{{ next_round.name }}">{% csrf_token %}
   <label class="form-label" for="how-many">How many teams go on?</label>
   <p class="goes-on"><input class="form-control" type="number" id="how-many" min="0" max="{{ rows|length }}" value="{{ ticked }}" inputmode="numeric" data-how-many hidden> <span><strong data-ticked>{{ ticked }}</strong> of {{ rows|length }}</span></p>

@@ -9,7 +9,7 @@
   {% if can.run_event %}<a class="back-link" href="{% url 'event_times' event.slug %}{% querystring round=round.pk %}">{% include "ui/icon.html" with name="arrow-left" %}Times</a>{% else %}<a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>{% endif %}
   {% if queues %}<button class="btn btn-primary" onclick="window.print()">{% include "ui/icon.html" with name="printer" %}Print</button>{% endif %}
 </div>
-<div class="d-print-none">{% include "hackathon/_round_tabs.html" %}</div>
+<div class="d-print-none">{% include "judging/_round_tabs.html" %}</div>
 {% for queue in queues %}
 <section class="print-part mb-5">
   <span class="eyebrow d-block mb-1">{{ event.title }}{% if round %} · {{ round.name }}{% endif %}</span>

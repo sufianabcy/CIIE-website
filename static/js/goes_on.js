@@ -1,4 +1,4 @@
-// Which teams go on to the next round (hackathon/who_goes_on.html). A number ticks the best teams, and a tick changes the
+// Which teams go on to the next round (judging/who_goes_on.html). A number ticks the best teams, and a tick changes the
 // number. Two teams with the same marks, of which only one goes on, are named.
 (function () {
   "use strict";

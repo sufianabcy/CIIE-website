@@ -2,7 +2,7 @@
 {% block title %}Change marks · {{ assignment.team.name }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'hackathon_marks' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}All marks</a>
+<a class="back-link" href="{% url 'event_marks' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}All marks</a>
 <header class="tool-head">
   <div>
     <span class="eyebrow">{{ assignment.round.name }} · {{ assignment.faculty.person.display_name }}</span>
@@ -16,7 +16,7 @@
       {% for e in form.non_field_errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}
       <fieldset {% if not can_change %}disabled{% endif %}>
       {% for row in form.rows %}
-        {% include "hackathon/_star_rating.html" %}
+        {% include "judging/_stars.html" %}
       {% endfor %}
       {% if form.rows %}<div class="mark-total mt-3"><span>Total</span><strong><span data-marks-total>0</span> / {{ assignment.round.out_of.normalize }}</strong></div>{% endif %}
       <div class="mt-4 mb-3"><label class="form-label" for="{{ form.remarks.id_for_label }}">Remarks</label>{{ form.remarks }}</div>

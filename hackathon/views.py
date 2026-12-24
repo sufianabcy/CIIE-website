@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import Http404
@@ -19,9 +19,9 @@ from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, events_where
 from access.services import give_job
 from events.models import Event
-from judging import allocation, rubric, rubric_file, services as marking
+from judging import allocation, rubric, services as marking
 from judging.models import Assignment, Round
-from judging.selectors import rounds_for_students, rounds_to_judge
+from judging.selectors import rounds_for_students
 from people.finder import clean_id, find
 from people.navigation import next_page
 from registrations.models import Registration
@@ -31,12 +31,12 @@ from teams import services as team_tools
 from teams.models import Room, Team, TeamMember
 from teams.selectors import locked_reason, own_place, size_limits, teams_to_mentor, work_of
 from teams.signup import bring_teammate, create_team
-from times.selectors import by_time, next_time, times_of, times_of_each
+from times.selectors import next_time, times_of, times_of_each
 
-from . import imports, judging_views, services
+from . import imports, services
 from .day_views import RandomForm
 from .exports import credentials_file
-from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
+from .forms import AllocateForm, CredentialsForm, MoveTeamForm, UploadForm
 from .samples import sample_file
 
 # --- Admins and organisers ------------------------------------------------------
@@ -368,9 +368,8 @@ def allocate(request, slug):
 @login_required
 @require_POST
 def round_action(request, slug, pk, action):
-    event = event_for(request.user, slug, block="judges")
+    event = event_for(request.user, slug, "publish" if action in ("publish", "unpublish") else "edit_rounds", "judges")
     round_ = get_object_or_404(Round, pk=pk, event=event)
-    must(request.user, "publish" if action in ("publish", "unpublish") else "edit_rounds", event)
     if action == "open":
         marking.open_round_now(round_)
         messages.success(request, f"{round_} is open for marking now.")
@@ -385,12 +384,7 @@ def round_action(request, slug, pk, action):
         messages.success(request, f"Results for {round_} hidden again.")
     else:
         raise Http404
-    return redirect(_rounds_page(event), slug)
-
-
-def _rounds_page(event) -> str:
-    """The page with the buttons that open a round, close it, and show the teams their marks."""
-    return "hackathon_dashboard" if event.is_hackathon else "hackathon_manage_rounds"
+    return redirect("hackathon_dashboard", slug)
 
 
 @login_required
@@ -436,10 +430,10 @@ def logins(request, slug):
 @never_cache
 @login_required
 def marks(request, slug):
-    """Every mark from every faculty member, read-only (admins change marks in the admin)."""
+    """Every mark from every faculty member, each with a link to change it."""
     event = event_for(request.user, slug, "see_marks", "judges")
     if not event.is_hackathon:
-        return judging_views.marks(request, event)
+        return redirect("event_marks", slug)
     rounds = []
     for round_ in Round.objects.filter(event=event).prefetch_related("criteria"):
         criteria = list(round_.criteria.all())
@@ -456,73 +450,6 @@ def marks(request, slug):
     return render(
         request, "hackathon/marks.html",
         {"event": event, "rounds": rounds, "can": Rights(request.user, event)},
-    )
-
-
-# --- Faculty giving marks ---------------------------------------------------------
-
-
-@never_cache
-@login_required
-def judge_event(request, slug):
-    role = get_object_or_404(request.user.jobs.judges().active().select_related("event"), event__slug=slug)
-    rounds = rounds_to_judge(role, "team__members__registration__person", "scores")
-    for judged in rounds:
-        judged.assignments = by_time(role.event, judged.round, judged.assignments)
-    return render(request, "hackathon/judge_event.html", {"role": role, "event": role.event, "rounds": rounds})
-
-
-@never_cache
-@login_required
-def mark(request, pk):
-    # Only the faculty member's own allocation: anyone else's team is a 404.
-    assignment = get_object_or_404(
-        Assignment.objects.select_related("round__event", "team__room", "team__mentor", "faculty"),
-        pk=pk, faculty__person=request.user, faculty__is_active=True,
-    )
-    round_ = assignment.round
-    ids = rubric.eligible_team_ids(round_)
-    if ids is not None and assignment.team_id not in ids:
-        raise Http404("This team did not advance to this round.")
-    criteria = round_.criteria.all()
-    given = {s.criterion_id: s for s in assignment.scores.all()}
-    scores = {pk: s.marks for pk, s in given.items()}
-    settings_row = rubric.settings_for(round_.event)
-    final = not Round.objects.filter(event=round_.event, position__gt=round_.position).exists()
-    extras = {
-        "prompts": rubric.prompts(round_), "red_flags": settings_row.red_flags, "self_score_max": settings_row.self_score_max,
-        "recommendations": settings_row.recommendations if final else [], "allow_override": round_.allow_override,
-    }
-    form = MarksForm(request.POST or None, criteria=criteria, scores=given, assignment=assignment, extras=extras)
-    is_open = round_.is_open()
-    if request.method == "POST" and form.is_valid():
-        submitting = "submit" in request.POST
-        if not submitting or form.require_all():
-            try:
-                marking.save_ratings(assignment, form.ratings(), form.cleaned_data["remarks"], submitting, form.extra_values())
-            except (marking.MarkingClosed, ValidationError) as exc:
-                messages.error(request, " ".join(exc.messages) if isinstance(exc, ValidationError) else str(exc))
-                return redirect("hackathon_mark", assignment.pk)
-            if submitting:
-                messages.success(request, f"Marks for {assignment.team.name} submitted.")
-                return redirect("hackathon_judge_event", round_.event.slug)
-            messages.success(request, "Saved. You can change these until you submit or the round closes.")
-            return redirect("hackathon_mark", assignment.pk)
-    members = [m.registration.person for m in assignment.team.members.select_related("registration__person")]
-    with_bands = rubric.names_bands(round_.event)
-    return render(
-        request, "hackathon/mark.html",
-        {
-            "assignment": assignment, "event": round_.event, "round": round_, "team": assignment.team,
-            "times": {each: time for each, time in times_of(assignment.team).items() if each == round_},
-            "members": members, "form": form, "is_open": is_open, "out_of": round_.out_of,
-            "total": sum(scores.values()) if scores else None,
-            "editable": is_open and not assignment.is_submitted,
-            "guidance": settings_row.guidance,
-            "bands": rubric.bands(round_.event) if with_bands else [],
-            "band_rows": rubric_file.band_rows(round_.event) if with_bands else [],
-            "saved_bands": {c.pk: rubric.band_for(round_.event, scores.get(c.pk), c.max_marks) for c in criteria} if with_bands else {},
-        },
     )
 
 
@@ -686,44 +613,6 @@ def faculty_requests(request):
 # --- Admins, and organisers with the switch: changing marks, jury switch, adding faculty ----
 
 
-@never_cache
-@login_required
-def change_marks(request, slug, pk):
-    """Change one allocation's marks, or reopen it, with a recorded reason."""
-    from .forms import ChangeMarksForm
-
-    event = event_for(request.user, slug, block="judges")
-    assignment = get_object_or_404(
-        Assignment.objects.select_related("round", "faculty__person", "team__room"), pk=pk, round__event=event
-    )
-    can_change = can(request.user, "change_marks", event)
-    can_reopen = can(request.user, "reopen_marks", event)
-    if not (can_change or can_reopen):
-        raise PermissionDenied
-    criteria = list(assignment.round.criteria.all())
-    given = {s.criterion_id: s for s in assignment.scores.all()}
-    form = ChangeMarksForm(request.POST or None, criteria=criteria, scores=given, assignment=assignment)
-    if request.method == "POST":
-        reopening = request.POST.get("action") == "reopen"
-        must(request.user, "reopen_marks" if reopening else "change_marks", event)
-        if form.is_valid():
-            try:
-                if reopening:
-                    marking.reopen_marks(assignment, request.user, form.cleaned_data["reason"])
-                    messages.success(request, f"Reopened: {assignment.faculty} can change these marks again while the round is open.")
-                else:
-                    marking.change_marks(assignment, request.user, form.ratings(), form.cleaned_data["reason"], form.cleaned_data["remarks"])
-                    messages.success(request, "Marks changed. The reason is recorded and appears in the marks Excel.")
-                return redirect("hackathon_marks", slug)
-            except ValidationError as exc:
-                form.add_error(None, exc)
-    return render(
-        request, "hackathon/change_marks.html",
-        {"event": event, "assignment": assignment, "form": form, "can_change": can_change, "can_reopen": can_reopen,
-         "history": assignment.changes.select_related("changed_by")},
-    )
-
-
 @login_required
 @require_POST
 def jury_switch(request, slug):
@@ -731,7 +620,7 @@ def jury_switch(request, slug):
     event.show_jury_to_students = request.POST.get("show") == "1"
     event.save(update_fields=["show_jury_to_students"])
     messages.success(request, "Students now see their jury." if event.show_jury_to_students else "The jury is hidden from students.")
-    return redirect(_rounds_page(event), slug)
+    return redirect("hackathon_dashboard", slug)
 
 
 @login_required
@@ -835,11 +724,11 @@ def invites(request, slug):
 def advance_teams(request, slug, pk):
     """Admins: every team's score for a round, the advancement rule, and which teams go on. Ticks are pre-filled."""
     event = event_for(request.user, slug, block="rounds")
+    if not event.is_hackathon:
+        return redirect("event_who_goes_on", slug, pk)
     if not is_admin(request.user):
         raise PermissionDenied
     round_ = get_object_or_404(Round, pk=pk, event=event)
-    if not event.is_hackathon:
-        return judging_views.who_goes_on(request, event, round_)
     teams = list(rubric.eligible_teams(round_).filter(assignments__round=round_).distinct().order_by("name"))
     eliminating = rubric.eliminating(event)
     if request.method == "POST" and not eliminating:

@@ -60,7 +60,7 @@ def cards_for(person) -> list[Card]:
 
 def _give_marks(job) -> list[Card]:
     event, rounds = job.event, rounds_to_judge(job)
-    card = Card("Give marks", event, "star-four", reverse("hackathon_judge_event", args=[event.slug]), "See my teams", moment(event.starts_at))
+    card = Card("Give marks", event, "star-four", reverse("judge_teams", args=[event.slug]), "See my teams", moment(event.starts_at))
     if not rounds:
         card.note = NO_TEAMS
         return [] if event.is_over else [card]

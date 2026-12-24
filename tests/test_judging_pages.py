@@ -46,7 +46,7 @@ def boss(client, admin_user):
 
 
 def address(name, event, *args) -> str:
-    return reverse(f"hackathon_{name}", args=[event.slug, *args])
+    return reverse(f"event_{name}", args=[event.slug, *args])
 
 
 def page_of(client, name, event, *args) -> str:
@@ -73,13 +73,13 @@ def lines_of(round_) -> list[tuple[str, int]]:
 
 
 def test_the_first_round_with_its_mark_sheet(client, ideathon, boss):
-    assert "No round yet" in page_of(client, "manage_rounds", ideathon)
-    page = page_of(client, "manage_round_add", ideathon)
+    assert "No round yet" in page_of(client, "rounds", ideathon)
+    page = page_of(client, "round_add", ideathon)
     assert 'value="Round 1"' in page and page.count("data-line>") == 4  # three empty lines, and the one that "Add a line" copies
-    client.post(address("manage_round_add", ideathon), sheet(("Idea", 10), ("Pitch", 15), ("", 10)))
+    client.post(address("round_add", ideathon), sheet(("Idea", 10), ("Pitch", 15), ("", 10)))
     round_ = ideathon.rounds.get()
     assert lines_of(round_) == [("Idea", 10), ("Pitch", 15)] and round_.total_marks == 25  # nobody types what they add up to
-    page = page_of(client, "manage_rounds", ideathon)
+    page = page_of(client, "rounds", ideathon)
     assert "Idea 10 Pitch 15 Together 25" in words(page) and "No time yet" in page
     assert not {"rubric", "criteria", "criterion", "faculty"} & set(words(page).lower().split())
 
@@ -88,7 +88,7 @@ def test_a_mark_sheet_keeps_its_order(client, ideathon, boss):
     """New lines come last, and a line can be taken away."""
     round_ = make_round(ideathon, "Final", ("Idea", 10), ("Team", 10))
     idea, team = round_.criteria.all()
-    client.post(address("manage_round_edit", ideathon, round_.pk),
+    client.post(address("round", ideathon, round_.pk),
                 sheet(("Idea", 20), ("Team", 10), ("Pitch", 5), ("Slides", 5), old=[idea, team], **{"line-1-DELETE": "on"}))
     round_.refresh_from_db()
     assert lines_of(round_) == [("Idea", 20), ("Pitch", 5), ("Slides", 5)] and round_.total_marks == 30
@@ -97,7 +97,7 @@ def test_a_mark_sheet_keeps_its_order(client, ideathon, boss):
 def test_a_round_that_is_filled_in_wrongly_says_so_and_keeps_what_was_typed(client, ideathon, boss):
     now = timezone.localtime().replace(second=0, microsecond=0)
     box = "%Y-%m-%dT%H:%M"
-    answer = client.post(address("manage_round_add", ideathon), sheet(
+    answer = client.post(address("round_add", ideathon), sheet(
         ("Idea", 0), opens_at=now.strftime(box), closes_at=(now - timedelta(hours=1)).strftime(box)))
     page = answer.content.decode()
     assert answer.status_code == 200 and not ideathon.rounds.exists()
@@ -105,37 +105,37 @@ def test_a_round_that_is_filled_in_wrongly_says_so_and_keeps_what_was_typed(clie
 
 
 def test_pressing_save_twice_makes_one_round(client, ideathon, boss, monkeypatch):
-    add, all_rounds = address("manage_round_add", ideathon), address("manage_rounds", ideathon)
+    add, all_rounds = address("round_add", ideathon), address("rounds", ideathon)
     assert client.post(add, sheet(("Idea", 10)))["Location"] == all_rounds
     assert "There is a round with this name already." in client.post(add, sheet(("Idea", 10), name="final")).content.decode()
     assert ideathon.rounds.count() == 1
     # In the very same moment: neither has seen the other one, and the database keeps the second out.
-    monkeypatch.setattr("hackathon.judging_forms.RoundForm.clean_name", lambda form: form.cleaned_data["name"])
-    monkeypatch.setattr("hackathon.judging_views.Max", lambda place: Min(place) - 1)
+    monkeypatch.setattr("judging.forms.RoundForm.clean_name", lambda form: form.cleaned_data["name"])
+    monkeypatch.setattr("judging.manage_views.Max", lambda place: Min(place) - 1)
     assert client.post(add, sheet(("Idea", 10)))["Location"] == all_rounds
-    assert ideathon.rounds.count() == 1 and "This round is saved already." in page_of(client, "manage_rounds", ideathon)
+    assert ideathon.rounds.count() == 1 and "This round is saved already." in page_of(client, "rounds", ideathon)
 
 
 def test_an_organiser_says_when_and_an_admin_makes_the_mark_sheet(client, ideathon, organiser):
     round_ = make_round(ideathon)
     client.force_login(organiser)
-    page = page_of(client, "manage_round_edit", ideathon, round_.pk)
+    page = page_of(client, "round", ideathon, round_.pk)
     assert "An admin makes the mark sheet" in page and "Idea: 10 marks" in page and "data-line" not in page
-    client.post(address("manage_round_edit", ideathon, round_.pk), sheet(("Mine", 50), name="The final", focus="Mine"))  # what isn't theirs is left out
+    client.post(address("round", ideathon, round_.pk), sheet(("Mine", 50), name="The final", focus="Mine"))  # what isn't theirs is left out
     round_.refresh_from_db()
     assert (round_.name, round_.focus, lines_of(round_)) == ("The final", "", [("Idea", 10)])
     change_job(ideathon.jobs.organisers().get(), switches={"manage_fields": True})
-    client.post(address("manage_round_edit", ideathon, round_.pk), sheet(("Mine", 50)))
+    client.post(address("round", ideathon, round_.pk), sheet(("Mine", 50)))
     assert ("Mine", 50) in lines_of(round_)
     change_job(ideathon.jobs.organisers().get(), switches={"edit_rounds": False})
-    assert client.get(address("manage_round_edit", ideathon, round_.pk)).status_code == 403
+    assert client.get(address("round", ideathon, round_.pk)).status_code == 403
 
 
 def test_a_mark_sheet_with_marks_on_it_is_locked(client, ideathon, boss, judge_at):
     round_, line = make_round(ideathon), None
     give_marks(*give(judge_at(ideathon), round_, *make_teams(ideathon, "Rocket")))
-    line, edit = round_.criteria.get(), address("manage_round_edit", ideathon, round_.pk)
-    page = page_of(client, "manage_round_edit", ideathon, round_.pk)
+    line, edit = round_.criteria.get(), address("round", ideathon, round_.pk)
+    page = page_of(client, "round", ideathon, round_.pk)
     assert "The judges have given marks on it" in page and "data-line" not in page and "Delete this round" not in page
     client.post(edit, sheet(("Other", 50), old=[line], name="The final"))
     round_.refresh_from_db()
@@ -150,15 +150,15 @@ def test_only_an_admin_unlocks_a_mark_sheet(client, ideathon, organiser, judge_a
     give_marks(*give(judge_at(ideathon), round_, *make_teams(ideathon, "Rocket")))
     change_job(ideathon.jobs.organisers().get(), switches={"manage_fields": True})
     client.force_login(organiser)
-    assert "Change the mark sheet anyway" not in page_of(client, "manage_round_edit", ideathon, round_.pk)
-    assert client.post(address("manage_round_edit", ideathon, round_.pk), {"action": "unlock"}).status_code == 403
+    assert "Change the mark sheet anyway" not in page_of(client, "round", ideathon, round_.pk)
+    assert client.post(address("round", ideathon, round_.pk), {"action": "unlock"}).status_code == 403
 
 
 def test_an_event_without_more_rounds_has_one(client, make_event, boss):
     event = make_event(kind="session", title="Quiz", blocks=["names", "teams", "judges"])
-    client.post(address("manage_round_add", event), sheet(("Answers", 10)))
-    assert event.rounds.count() == 1 and "Add a round" not in page_of(client, "manage_rounds", event)
-    assert client.get(address("manage_round_add", event)).status_code == 404
+    client.post(address("round_add", event), sheet(("Answers", 10)))
+    assert event.rounds.count() == 1 and "Add a round" not in page_of(client, "rounds", event)
+    assert client.get(address("round_add", event)).status_code == 404
 
 
 def test_the_rounds_of_another_event_can_be_used_again(client, make_event, ideathon, boss, organiser, make_person):
@@ -166,14 +166,14 @@ def test_the_rounds_of_another_event_can_be_used_again(client, make_event, ideat
     make_round(old, "Final", ("Pitch", 30))
     draft = make_event(kind="pitching", title="Secret draft", status=Event.Status.DRAFT)
     make_round(draft, "Final", ("Secret", 30))
-    assert "Pitch to win" in page_of(client, "manage_rounds", ideathon) and "Secret draft" in page_of(client, "manage_rounds", ideathon)  # an admin
+    assert "Pitch to win" in page_of(client, "rounds", ideathon) and "Secret draft" in page_of(client, "rounds", ideathon)  # an admin
 
     change_job(ideathon.jobs.organisers().get(), switches={"manage_fields": True})
     client.force_login(organiser)
-    page, settings = page_of(client, "manage_rounds", ideathon), address("rubric_settings", ideathon)
+    page, rounds = page_of(client, "rounds", ideathon), address("rounds", ideathon)
     assert "Pitch to win" in page and "Secret draft" not in page
-    assert client.post(settings, {"action": "copy", "source": draft.pk}).status_code == 404
-    assert client.post(settings, {"action": "copy", "source": old.pk})["Location"] == address("manage_rounds", ideathon)
+    assert client.post(rounds, {"source": draft.pk}).status_code == 404
+    assert client.post(rounds, {"source": old.pk})["Location"] == rounds
     assert lines_of(ideathon.rounds.get()) == [("Pitch", 30)]
 
 
@@ -190,15 +190,15 @@ def test_open_and_close_a_round_and_show_its_marks(client, ideathon, boss, judge
     round_ = make_round(ideathon, opens_at=None, closes_at=None)
     judge, team = judge_at(ideathon), make_teams(ideathon, "Rocket")[0]
     given, = give(judge, round_, team)
-    act = lambda what: client.post(address("round_action", ideathon, round_.pk, what))  # noqa: E731
-    assert act("open")["Location"] == address("manage_rounds", ideathon)  # and not the hackathon's Overview
-    assert "Open now" in page_of(client, "manage_rounds", ideathon) and "0 of 1 mark sheets are in" in page_of(client, "manage_rounds", ideathon)
+    act = lambda what: client.post(address("round_do", ideathon, round_.pk, what))  # noqa: E731
+    assert act("open")["Location"] == address("rounds", ideathon)  # and not the hackathon's Overview
+    assert "Open now" in page_of(client, "rounds", ideathon) and "0 of 1 mark sheets are in" in page_of(client, "rounds", ideathon)
     give_marks(given)
     act("close"), act("publish")
-    page = page_of(client, "manage_rounds", ideathon)
+    page = page_of(client, "rounds", ideathon)
     assert "1 of 1 mark sheets are in" in page and "The teams see their marks." in page
     act("unpublish")
-    assert "The teams don't see their marks." in page_of(client, "manage_rounds", ideathon)
+    assert "The teams don't see their marks." in page_of(client, "rounds", ideathon)
 
 
 def test_hidden_marks_stay_hidden_though_a_time_was_chosen(ideathon):
@@ -218,7 +218,7 @@ def test_hidden_marks_stay_hidden_though_a_time_was_chosen(ideathon):
 
 
 def test_what_is_missing_first(client, ideathon, boss, judge_at):
-    says = lambda: words(page_of(client, "manage_allocations", ideathon))  # noqa: E731
+    says = lambda: words(page_of(client, "judges", ideathon))  # noqa: E731
     assert "First the teams" in says()
     make_teams(ideathon, "Rocket", "Comet")
     assert "First the judges" in says()
@@ -232,14 +232,14 @@ def test_a_judge_who_is_switched_off_gets_no_teams(client, ideathon, boss, judge
     on, off = judge_at(ideathon, "Prof. On"), judge_at(ideathon, "Prof. Off")
     change_job(off, is_active=False)
     teams, round_ = make_teams(ideathon, "Rocket", "Comet"), make_round(ideathon)
-    page = client.post(address("manage_allocations", ideathon), {"per_team": 1}, follow=True).content.decode()
+    page = client.post(address("judges", ideathon), {"per_team": 1}, follow=True).content.decode()
     assert on.assignments.count() == 2 and not off.assignments.exists()
     assert "Every team has a judge in Final." in page and "Every judge has about as many teams." in page
-    assert client.get(address("judge_teams", ideathon, off.pk)).status_code == 404
+    assert client.get(address("judge", ideathon, off.pk)).status_code == 404
     # A team that only someone who is switched off marks counts as one without a judge.
     Assignment.objects.all().delete()
     give(off, round_, *teams)
-    assert "2 of 2 teams have no judge" in page_of(client, "manage_allocations", ideathon)
+    assert "2 of 2 teams have no judge" in page_of(client, "judges", ideathon)
 
 
 def test_the_teams_of_one_judge(client, ideathon, boss, judge_at):
@@ -247,7 +247,7 @@ def test_the_teams_of_one_judge(client, ideathon, boss, judge_at):
     rocket, comet, orbit = make_teams(ideathon, "Rocket", "Comet", "Orbit")
     first, final = make_round(ideathon, "First look"), make_round(ideathon, "Final")
     give(ravi, first, rocket)
-    page_address = address("judge_teams", ideathon, asha.pk)
+    page_address = address("judge", ideathon, asha.pk)
     page = client.get(f"{page_address}?round={first.pk}").content.decode()
     assert "The teams of Prof. Asha" in page and "Also: Prof. Ravi" in page
     client.post(f"{page_address}?round={first.pk}", {"teams": [rocket.pk, comet.pk], "every_round": "1"})
@@ -255,7 +255,7 @@ def test_the_teams_of_one_judge(client, ideathon, boss, judge_at):
     assert theirs(first) == theirs(final) == ["Comet", "Rocket"]
     client.post(f"{page_address}?round={final.pk}", {"teams": [orbit.pk]})
     assert theirs(first) == ["Comet", "Rocket"] and theirs(final) == ["Orbit"]
-    listed = words(client.get(f"{address('manage_allocations', ideathon)}?round={final.pk}").content.decode())
+    listed = words(client.get(f"{address('judges', ideathon)}?round={final.pk}").content.decode())
     assert "1 team: Orbit" in listed and "2 of 3 teams have no judge in Final: Comet, Rocket." in listed
 
 
@@ -263,11 +263,11 @@ def test_a_team_with_marks_stays_with_its_judge(client, ideathon, boss, organise
     judge, (rocket, comet), round_ = judge_at(ideathon), make_teams(ideathon, "Rocket", "Comet"), make_round(ideathon)
     marked, _ = give(judge, round_, rocket, comet)
     give_marks(marked, submit=False)
-    page_address = address("judge_teams", ideathon, judge.pk)
+    page_address = address("judge", ideathon, judge.pk)
     client.post(page_address, {"teams": []})
     assert [a.team for a in judge.assignments.all()] == [rocket] and marked.scores.exists()
 
-    take_away = address("manage_allocation_delete", ideathon, marked.pk)
+    take_away = address("judge_sheet_delete", ideathon, marked.pk)
     assert take_away in client.get(page_address).content.decode()
     client.force_login(organiser)  # who may not change marks
     assert take_away not in client.get(page_address).content.decode()
@@ -280,7 +280,7 @@ def test_a_team_with_marks_stays_with_its_judge(client, ideathon, boss, organise
 
 def test_who_may_choose_the_teams(client, ideathon, organiser, judge_at, make_person):
     judge, team, round_ = judge_at(ideathon), make_teams(ideathon, "Rocket")[0], make_round(ideathon)
-    pages = [address("manage_allocations", ideathon), address("judge_teams", ideathon, judge.pk)]
+    pages = [address("judges", ideathon), address("judge", ideathon, judge.pk)]
     for person in (judge.person, make_person()):
         client.force_login(person)
         assert [client.get(page).status_code for page in pages] == [403, 403]
@@ -302,12 +302,12 @@ def test_a_judge_marks_their_teams(client, ideathon, judge_at):
     mine, = give(judge, round_, rocket)
     theirs, = give(judge_at(ideathon, "Prof. Two"), round_, comet)
     client.force_login(judge.person)
-    page = page_of(client, "judge_event", ideathon)
+    page = client.get(reverse("judge_teams", args=[ideathon.slug])).content.decode()
     assert "Rocket" in page and "Comet" not in page and "Room" not in page
-    sheet_address = reverse("hackathon_mark", args=[mine.pk])
+    sheet_address = reverse("judge_sheet", args=[mine.pk])
     page = client.get(sheet_address).content.decode()
     assert "Idea" in page and "Pitch" in page and "Room" not in page and "rubric" not in page.lower()
-    assert client.get(reverse("hackathon_mark", args=[theirs.pk])).status_code in (403, 404)
+    assert client.get(reverse("judge_sheet", args=[theirs.pk])).status_code in (403, 404)
     save_ratings(mine, {line: 4 for line in round_.criteria.all()}, "", submit=True)
     assert rubric.team_score(round_, rocket)["total"] == Decimal(24)
 
@@ -333,9 +333,9 @@ def test_a_judge_is_told_when_a_round_has_no_time_yet(client, ideathon, judge_at
     over = make_round(ideathon, "First look", closes_at=timezone.now() - timedelta(minutes=1))
     sheets = give(judge, later, *team) + give(judge, over, *team)
     client.force_login(judge.person)
-    teams = words(client.get(reverse("hackathon_judge_event", args=[ideathon.slug])).content.decode())
+    teams = words(client.get(reverse("judge_teams", args=[ideathon.slug])).content.decode())
     assert "Final No time yet" in teams and "First look Marking closed" in teams
-    said = [client.get(reverse("hackathon_mark", args=[sheet.pk])).content.decode() for sheet in sheets]
+    said = [client.get(reverse("judge_sheet", args=[sheet.pk])).content.decode() for sheet in sheets]
     assert "Final has no time yet." in said[0] and "Marking for First look is closed." in said[1]
 
 
@@ -346,13 +346,13 @@ def test_bands_show_once_an_admin_has_chosen_them(client, ideathon, make_event, 
     def sheet_of(event):
         judge = judge_at(event)
         client.force_login(judge.person)
-        return client.get(reverse("hackathon_mark", args=[give(judge, make_round(event), *make_teams(event, "Rocket"))[0].pk])).content.decode()
+        return client.get(reverse("judge_sheet", args=[give(judge, make_round(event), *make_teams(event, "Rocket"))[0].pk])).content.decode()
 
     assert "marksheet-bands" in sheet_of(hack) and "marksheet-bands" not in sheet_of(ideathon)
     settings = rubric.settings_for(ideathon)
     settings.bands = [{"name": "Wow", "min": 50}, {"name": "Keep going", "min": 0}]
     settings.save()
-    page = client.get(reverse("hackathon_mark", args=[Assignment.objects.get(round__event=ideathon).pk])).content.decode()
+    page = client.get(reverse("judge_sheet", args=[Assignment.objects.get(round__event=ideathon).pk])).content.decode()
     assert "marksheet-bands" in page and "Wow" in page
 
 
@@ -408,22 +408,22 @@ def test_an_admin_chooses_who_goes_on(client, two_rounds, boss, make_person):
         people[team.name] = make_person()
         TeamMember.objects.create(team=team, registration=register(event=two_rounds, person=people[team.name])[0], is_leader=True)
     share_out([final], 1)
-    page = client.get(address("advance", two_rounds, first.pk))
+    page = client.get(address("who_goes_on", two_rounds, first.pk))
     assert [row.ticked for row in page.context["rows"]] == [False] * 4  # nobody goes on by themselves
-    assert "Tick the teams that go on first." in client.post(address("advance", two_rounds, first.pk)).content.decode()
+    assert "Tick the teams that go on first." in client.post(address("who_goes_on", two_rounds, first.pk)).content.decode()
     assert not first.outcomes.exists()
 
     going_on = [team.pk for team in two_rounds.teams.filter(name__in=("Lotus", "Comet"))]
-    answer = client.post(address("advance", two_rounds, first.pk), {"advance": going_on}, follow=True)
+    answer = client.post(address("who_goes_on", two_rounds, first.pk), {"advance": going_on}, follow=True)
     said = words(answer.content.decode())
     assert "2 of 4 teams go on to Final." in said and "2 of 4 teams go on." in said and "Change who goes on" in said
     assert set(first.outcomes.filter(advanced=True).values_list("team", flat=True)) == set(going_on)
     # From here on the final is only about these two teams.
     assert [name for _, name, _ in order(client, two_rounds, round=final.pk)] == ["Comet", "Lotus"]
-    assert "2 teams go on" not in words(client.get(address("manage_allocations", two_rounds), {"round": final.pk}).content.decode())
-    shown = client.get(address("manage_allocations", two_rounds), {"round": final.pk}).context["rows"]
+    assert "2 teams go on" not in words(client.get(address("judges", two_rounds), {"round": final.pk}).content.decode())
+    shown = client.get(address("judges", two_rounds), {"round": final.pk}).context["rows"]
     assert {sheet.team.name for _, sheets, _ in shown for sheet in sheets} == {"Lotus", "Comet"}
-    row = next(one for one in client.get(address("manage_rounds", two_rounds)).context["rounds"] if one == final)
+    row = next(one for one in client.get(address("rounds", two_rounds)).context["rounds"] if one == final)
     assert (row.sheets, row.handed_in) == (2, 0)
 
     mine = {}
@@ -438,47 +438,54 @@ def test_a_round_with_a_rule_has_the_teams_that_meet_it_ticked(client, two_round
     first = two_rounds.rounds.first()
     first.min_total = 8
     first.save()
-    rows = client.get(address("advance", two_rounds, first.pk)).context["rows"]
+    rows = client.get(address("who_goes_on", two_rounds, first.pk)).context["rows"]
     assert [(row.team.name, row.ticked) for row in rows] == [("Lotus", True), ("Comet", False), ("Rocket", False), ("Nova", False)]
 
 
 def test_who_goes_on_is_for_admins_and_needs_a_next_round(client, two_rounds, boss, organiser, make_event):
     first, final = two_rounds.rounds.all()
-    assert client.get(address("advance", two_rounds, final.pk)).status_code == 404  # nothing comes after it
+    assert client.get(address("who_goes_on", two_rounds, final.pk)).status_code == 404  # nothing comes after it
     settings = rubric.settings_for(two_rounds)
     settings.eliminate_teams = False
     settings.save()
-    assert client.get(address("advance", two_rounds, first.pk)).status_code == 404  # every team is in every round
+    assert client.get(address("who_goes_on", two_rounds, first.pk)).status_code == 404  # every team is in every round
     client.force_login(organiser)
-    assert client.get(address("advance", two_rounds, first.pk)).status_code == 403
+    assert client.get(address("who_goes_on", two_rounds, first.pk)).status_code == 403
 
 
 def test_what_goes_for_all_the_mark_sheets(client, ideathon, make_event, boss, judge_at):
-    page = page_of(client, "rubric_settings", ideathon)
+    page = page_of(client, "mark_sheets", ideathon)
     assert "A note for the judges" in page and "Only some teams go on" in page and "Scoring bands" not in page
-    answer = client.post(address("rubric_settings", ideathon), {"guidance": "Be kind."})
-    assert answer["Location"] == address("manage_rounds", ideathon)
+    answer = client.post(address("mark_sheets", ideathon), {"guidance": "Be kind."})
+    assert answer["Location"] == address("rounds", ideathon)
     settings = rubric.settings_for(ideathon)
     settings.refresh_from_db()
     assert (settings.guidance, settings.eliminate_teams) == ("Be kind.", False)
-    assert "Scoring bands" in client.get(address("rubric_settings", ideathon), {"all": 1}).content.decode()
+    everything = reverse("hackathon_rubric_settings", args=[ideathon.slug])
+    assert f'href="{everything}?all=1"' in page and "Scoring bands" in client.get(everything, {"all": 1}).content.decode()
     one_round = make_event(kind="pitching", blocks=["teams", "names", "judges"])
-    assert "Only some teams go on" not in page_of(client, "rubric_settings", one_round)
-    assert "Scoring bands" in page_of(client, "rubric_settings", make_event(kind="hackathon"))
+    assert "Only some teams go on" not in page_of(client, "mark_sheets", one_round)
 
 
 def test_an_event_without_judges_has_no_such_pages(client, make_event, boss):
     event = make_event(kind="session", title="Git in two hours")
-    for name in ("manage_rounds", "manage_round_add", "manage_allocations"):
+    for name in ("rounds", "round_add", "judges", "marks", "mark_sheets"):
         assert client.get(address(name, event)).status_code == 404, name
 
 
-def test_a_hackathon_keeps_its_own_pages(client, make_event, boss, judge_at):
+def test_every_kind_of_event_has_its_own_pages(client, make_event, two_rounds, boss, judge_at):
+    """A hackathon has pages with more on them. Each address leads to the page that fits the event, also from an old link."""
     hack = make_event(kind="hackathon", title="Hack")
-    judge = judge_at(hack)
-    make_teams(hack, "Rocket")
-    make_round(hack)
-    assert "rubric" in page_of(client, "manage_rounds", hack).lower()
-    assert "hackathon/who_marks.html" not in [template.name for template in client.get(address("manage_allocations", hack)).templates]
-    assert client.get(address("judge_teams", hack, judge.pk)).status_code == 404  # there, a judge gets the teams of one room
-    assert client.post(address("round_action", hack, hack.rounds.get().pk, "close"))["Location"] == address("dashboard", hack)
+    judge_at(hack), make_teams(hack, "Rocket"), make_round(hack, "First look"), make_round(hack, "Final")
+    ours = {"rounds": "manage_rounds", "round_add": "manage_round_add", "round": "manage_round_edit", "who_goes_on": "advance",
+            "mark_sheets": "rubric_settings", "judges": "manage_allocations", "marks": "marks"}
+    for event in (hack, two_rounds):
+        first = event.rounds.first().pk
+        for name, theirs in ours.items():
+            args = [first] if name in ("round", "who_goes_on") else []
+            new, old = address(name, event, *args), reverse(f"hackathon_{theirs}", args=[event.slug, *args])
+            leads, stays = (new, old) if event == hack else (old, new)
+            assert client.get(leads)["Location"] == stays, (name, event)
+            assert client.get(stays).status_code == 200, (name, event)
+    for name, args in (("round_do", [hack.rounds.first().pk, "close"]), ("round_delete", [hack.rounds.first().pk]), ("judges_clear", [])):
+        assert client.post(address(name, hack, *args)).status_code == 404, name

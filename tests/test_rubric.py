@@ -6,11 +6,11 @@ from django.urls import reverse
 
 from access.services import give_job
 from home.exports import build_export
-from tests.marking import give_room, typed_marks
-from hackathon.forms import MarksForm
 from judging import rubric
+from judging.forms import MarksForm
 from judging.models import Assignment, Round, RoundOutcome, RubricSettings, Score
 from tests.excel import rows_of
+from tests.marking import give_room, typed_marks
 from tests.test_hackathon import hack, setup  # noqa: F401
 
 
@@ -123,7 +123,7 @@ def test_marksheet_checks_range_and_carries_prompts_flags_self_score(client, set
     assignment = a.assignments.get(team__name="Alpha")
     idea, demo = round1.criteria.all()
     client.force_login(a.person)
-    url = reverse("hackathon_mark", args=[assignment.pk])
+    url = reverse("judge_sheet", args=[assignment.pk])
     page = client.get(url).content.decode()
     assert "One strength to tell the team" in page and "Copied idea" in page and "out of 50" in page
     assert "Recommendation" not in page  # only in the final round
@@ -213,9 +213,9 @@ def test_only_advanced_teams_reach_the_next_round(client, setup, admin_user, mak
     # A leftover allocation for a team that did not go on is hidden from the faculty member.
     stale = Assignment.objects.create(round=round2, faculty=a, team=beta)
     client.force_login(a.person)
-    assert client.get(reverse("hackathon_mark", args=[stale.pk])).status_code == 404
-    page = client.get(reverse("hackathon_judge_event", args=[event.slug])).content.decode()
-    assert reverse("hackathon_mark", args=[stale.pk]) not in page
+    assert client.get(reverse("judge_sheet", args=[stale.pk])).status_code == 404
+    page = client.get(reverse("judge_teams", args=[event.slug])).content.decode()
+    assert reverse("judge_sheet", args=[stale.pk]) not in page
     # The floor list for round 2 leaves Beta out.
     from hackathon.rooms import floors
 

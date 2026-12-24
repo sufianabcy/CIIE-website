@@ -13,7 +13,7 @@ they gave marks on already.{% endcomment %}
       <p>Tick the teams that they mark.</p>
     </div>
   </header>
-  {% include "hackathon/_round_tabs.html" %}
+  {% include "judging/_round_tabs.html" %}
   <form class="form-card" method="post">{% csrf_token %}
     <ul class="tick-list">
       {% for row in rows %}
@@ -22,7 +22,7 @@ they gave marks on already.{% endcomment %}
           <input type="checkbox" id="team-{{ row.team.pk }}" name="teams" value="{{ row.team.pk }}"{% if row.ticked %} checked{% endif %}{% if row.closed or row.marked %} disabled{% endif %}>
           <span><strong>{{ row.team }}</strong><small>{% if row.marked %}They have given marks to this team{% elif row.closed %}{{ row.closed|capfirst }}{% elif row.others %}Also: {{ row.others|join:", " }}{% else %}Nobody else{% endif %}</small></span>
         </label>
-        {% if row.marked and can.change_marks %}<button class="btn btn-quiet btn-sm" type="submit" formaction="{% url 'hackathon_manage_allocation_delete' event.slug row.marked.pk %}" onclick="return confirm('Take {{ row.team.name|escapejs }} away from this judge? The marks they gave it are deleted.');">Take it away, with the marks</button>{% endif %}
+        {% if row.marked and can.change_marks %}<button class="btn btn-quiet btn-sm" type="submit" formaction="{% url 'event_judge_sheet_delete' event.slug row.marked.pk %}" onclick="return confirm('Take {{ row.team.name|escapejs }} away from this judge? The marks they gave it are deleted.');">Take it away, with the marks</button>{% endif %}
       </li>
       {% endfor %}
     </ul>

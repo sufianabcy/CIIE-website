@@ -189,13 +189,13 @@ def _judging(event, rights) -> Stop | None:
         stop.says += " Ask an admin to do this."
         stop.url, stop.button = _look_at(needs[0], event)
     elif rights.can("see_marks") and Assignment.objects.filter(round__event=event, scores__isnull=False).exists():
-        stop.url, stop.button = _to("hackathon_marks", event), "See the marks"
+        stop.url, stop.button = _to("event_marks", event), "See the marks"
     else:
-        stop.url, stop.button = _to("hackathon_manage_rounds", event), "See the rounds"
-    stop.links = [("Judges", _judges(event)), ("Rounds", _to("hackathon_manage_rounds", event)),
-                  ("Who marks which team", _to("hackathon_manage_allocations", event))]
+        stop.url, stop.button = _to("event_rounds", event), "See the rounds"
+    stop.links = [("Judges", _judges(event)), ("Rounds", _to("event_rounds", event)),
+                  ("Who marks which team", _to("event_judges", event))]
     if rights.can("see_marks"):
-        stop.links.append(("Marks", _to("hackathon_marks", event)))
+        stop.links.append(("Marks", _to("event_marks", event)))
     return stop
 
 
@@ -208,9 +208,9 @@ def _look_at(right, event) -> tuple[str, str]:
     """For someone without this right, which the next thing to do needs: the page where it shows, and its button."""
     return {
         "add_judges": (_judges(event), "See the judges"),
-        "edit_rounds": (_to("hackathon_manage_rounds", event), "See the rounds"),
-        "edit_allocations": (_to("hackathon_manage_allocations", event), "See who marks which team"),
-        ADMIN: (_to("hackathon_manage_rounds", event), "See the rounds"),
+        "edit_rounds": (_to("event_rounds", event), "See the rounds"),
+        "edit_allocations": (_to("event_judges", event), "See who marks which team"),
+        ADMIN: (_to("event_rounds", event), "See the rounds"),
     }[right]
 
 
@@ -221,22 +221,22 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
     if not judges:
         return "No judges yet.", ["add_judges"], _to("hackathon_manage_faculty_add" if event.is_hackathon else "event_people", event), "Add a judge"
     if not rounds:
-        return "No round yet: what the judges look at, and when they give marks.", ["edit_rounds"], _to("hackathon_manage_round_add", event), "Add a round"
+        return "No round yet: what the judges look at, and when they give marks.", ["edit_rounds"], _to("event_round_add", event), "Add a round"
     for round_ in rounds:
         if not round_.criteria.all():
             return (f"{round_.name} has no mark sheet yet.", ["edit_rounds", "manage_fields"],
-                    _to("hackathon_manage_round_edit", event, round_.pk), "Make the mark sheet")
+                    _to("event_round", event, round_.pk), "Make the mark sheet")
     round_ = next((r for r in rounds if r.state == "open"), None) or next((r for r in rounds if r.state != "closed"), rounds[-1])
     before = rounds[rounds.index(round_) - 1] if round_ != rounds[0] and round_.state in ("upcoming", "not scheduled") else None
     if before and eliminating(event) and before.assignments.filter(submitted_at__isnull=False).exists() and not before.outcomes.exists():
-        return f"{before.name} is over. Which teams go on to {round_.name}?", [ADMIN], _to("hackathon_advance", event, before.pk), "Choose who goes on"
+        return f"{before.name} is over. Which teams go on to {round_.name}?", [ADMIN], _to("event_who_goes_on", event, before.pk), "Choose who goes on"
     teams = eligible_teams(round_).annotate(judges=Count("assignments", filter=Q(assignments__round=round_)))
     given = sum(bool(team.judges) for team in teams)
     if given < len(teams) and round_.state != "closed":
         return (f"{round_.name}: {given} of {len(teams)} teams have a judge.", ["edit_allocations"],
-                _to("hackathon_manage_allocations", event), "Give them judges")
+                _to("event_judges", event), "Give them judges")
     if round_.state == "not scheduled":
-        return f"{round_.name} has no time yet.", ["edit_rounds"], _to("hackathon_manage_round_edit", event, round_.pk), "Choose the time"
+        return f"{round_.name} has no time yet.", ["edit_rounds"], _to("event_round", event, round_.pk), "Choose the time"
     if round_.state == "upcoming":
         return f"{round_.name} opens {moment(round_.opens_at)}.", [], "", ""
     sheets = sheets_of(round_).aggregate(all=Count("pk"), done=Count("submitted_at"))

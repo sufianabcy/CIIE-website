@@ -84,7 +84,7 @@ teammate; work: what the team can still do about its problem and its idea.{% end
   <section class="panel mb-4" data-testid="no-team-locked"><h2 class="panel-title">{% include "ui/icon.html" with name="users" %}You're not in a team</h2><p class="mb-0">{{ locked }} Ask the organisers to put you in one.</p></section>
   {% endif %}
 
-  {% if "judges" in event.blocks %}{% include "hackathon/_my_rounds.html" %}{% endif %}
+  {% if "judges" in event.blocks %}{% include "judging/_my_rounds.html" %}{% endif %}
 
   <div class="link-row mt-5">
     <a href="{{ event.get_absolute_url }}">About this event</a>

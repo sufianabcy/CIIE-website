@@ -119,10 +119,10 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     assert "Give marks" in home and "Flow Hack" in home and "0 of 1 teams marked" in home
 
     # 4. Only their own teams; the marksheet shows everything it should.
-    judge_page = client.get(reverse("hackathon_judge_event", args=[event.slug])).content.decode()
+    judge_page = client.get(reverse("judge_teams", args=[event.slug])).content.decode()
     assert "Rockets" in judge_page and "Team 2" not in judge_page
     assignment = asha.assignments.get()
-    url = reverse("hackathon_mark", args=[assignment.pk])
+    url = reverse("judge_sheet", args=[assignment.pk])
     sheet = client.get(url).content.decode()
     for text in ("Sample guidance for judges", "Sample strong A", "Sample weak B", "Sample focus one", "Sample question one?",
                  *PROMPTS, "Sample flag one.", "Student self-score (out of 20)", "Sample meaning for the top band", "data-band"):
@@ -148,7 +148,7 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     # Bala signs in the same way and marks Team 2.
     first_sign_in(client, "bala.judge@kluniversity.in", passwords["bala.judge@kluniversity.in"])
     other = bala.assignments.get()
-    client.post(reverse("hackathon_mark", args=[other.pk]), marks_post(other, ["2", "3"], submit=True))
+    client.post(reverse("judge_sheet", args=[other.pk]), marks_post(other, ["2", "3"], submit=True))
     other.refresh_from_db()
     assert other.is_submitted
 
@@ -199,7 +199,7 @@ def test_self_registered_faculty_is_approved_then_marks(client, event, ready, ad
     client.post(reverse("faculty_register"), {"full_name": "Dr. New Judge", "employee_id": "KLF2001", "department": "ECE",
                                               "designation": "Assistant Professor", "phone": "9000002001", "event": event.pk})
     req = FacultyRequest.objects.get(person=applicant)
-    assert client.get(reverse("hackathon_judge_event", args=[event.slug])).status_code == 404  # not yet
+    assert client.get(reverse("judge_teams", args=[event.slug])).status_code == 404  # not yet
     client.force_login(admin_user)
     client.post(reverse("faculty_requests"), {"request": req.pk, "decision": "approve"})
     role = event.jobs.judges().get(person=applicant)
@@ -207,7 +207,7 @@ def test_self_registered_faculty_is_approved_then_marks(client, event, ready, ad
     client.force_login(applicant)
     assert "Flow Hack" in client.get(reverse("my_events")).content.decode()
     assignment = role.assignments.get()
-    client.post(reverse("hackathon_mark", args=[assignment.pk]), marks_post(assignment, ["3", "4"], submit=True))
+    client.post(reverse("judge_sheet", args=[assignment.pk]), marks_post(assignment, ["3", "4"], submit=True))
     assignment.refresh_from_db()
     assert assignment.is_submitted and assignment.total() == 68
 
@@ -232,12 +232,12 @@ def test_faculty_who_is_also_a_student(client, event, ready, django_capture_on_c
     response = first_sign_in(client, "2500059999@kluniversity.in", password)
     assert response["Location"] == reverse("my_events")
     home = client.get(reverse("my_events")).content.decode()
-    assert reverse("hackathon_judge_event", args=[event.slug]) in home and reverse("my_hackathon", args=[event.slug]) in home
+    assert reverse("judge_teams", args=[event.slug]) in home and reverse("my_hackathon", args=[event.slug]) in home
     assert client.get(reverse("my_hackathon", args=[event.slug])).status_code == 200
-    judge_page = client.get(reverse("hackathon_judge_event", args=[event.slug])).content.decode()
+    judge_page = client.get(reverse("judge_teams", args=[event.slug])).content.decode()
     assert "Team 1" in judge_page and "Team 2" not in judge_page
     assignment = role.assignments.get()
-    client.post(reverse("hackathon_mark", args=[assignment.pk]), marks_post(assignment, ["2", "3"], submit=True))
+    client.post(reverse("judge_sheet", args=[assignment.pk]), marks_post(assignment, ["2", "3"], submit=True))
     assignment.refresh_from_db()
     assert assignment.is_submitted
 
@@ -259,16 +259,16 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
     assert client.get("/admin/").status_code in (302, 403)
     # Another faculty member's team: not found, and marks can't be posted to it.
     theirs = b.assignments.get()
-    assert client.get(reverse("hackathon_mark", args=[theirs.pk])).status_code == 404
-    assert client.post(reverse("hackathon_mark", args=[theirs.pk]), marks_post(theirs, ["1", "1"])).status_code == 404
+    assert client.get(reverse("judge_sheet", args=[theirs.pk])).status_code == 404
+    assert client.post(reverse("judge_sheet", args=[theirs.pk]), marks_post(theirs, ["1", "1"])).status_code == 404
     assert not Score.objects.filter(assignment=theirs).exists()
     # Another hackathon: nothing.
     other = make_event(title="Other Hack", kind="hackathon")
-    assert client.get(reverse("hackathon_judge_event", args=[other.slug])).status_code == 404
+    assert client.get(reverse("judge_teams", args=[other.slug])).status_code == 404
     # A round that isn't open: the marksheet is read-only and the server refuses marks.
     Round.objects.filter(pk=round2.pk).update(opens_at=timezone.now() + timedelta(days=1))
     later = Assignment.objects.create(round=round2, faculty=a, team=ready["teams"][0], source=Assignment.Source.IMPORT)
-    url = reverse("hackathon_mark", args=[later.pk])
+    url = reverse("judge_sheet", args=[later.pk])
     page = client.get(url).content.decode()
     assert "<fieldset disabled>" in page and "opens" in page
     response = client.post(url, marks_post(later, ["5", "5"]), follow=True)
@@ -276,7 +276,7 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
     assert not Score.objects.filter(assignment=later).exists()
     # A faculty member made inactive loses access too.
     EventJob.objects.filter(pk=a.pk).update(is_active=False)
-    assert client.get(reverse("hackathon_mark", args=[a.assignments.filter(round=round1).get().pk])).status_code == 404
+    assert client.get(reverse("judge_sheet", args=[a.assignments.filter(round=round1).get().pk])).status_code == 404
 
 
 def test_star_ratings_outside_1_to_5_are_refused_and_marks_are_never_taken_from_the_page(client, event, ready):
@@ -284,7 +284,7 @@ def test_star_ratings_outside_1_to_5_are_refused_and_marks_are_never_taken_from_
     give_room(ready["round"], role, ready["rooms"][0])
     assignment = role.assignments.get()
     client.force_login(role.person)
-    url = reverse("hackathon_mark", args=[assignment.pk])
+    url = reverse("judge_sheet", args=[assignment.pk])
     for bad in ("6", "0", "-1", "2.5", "48"):
         page = client.post(url, marks_post(assignment, [bad, "3"])).content.decode()
         assert "Choose from 1 to 5 stars." in page, bad
