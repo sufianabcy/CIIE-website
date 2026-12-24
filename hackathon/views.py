@@ -261,16 +261,17 @@ def import_step(request, slug, pk):
         warnings.insert(0, f"The column \"{column}\" is empty, so {leaving} of these people would be taken out of the team they are in. "
                            f"To leave every team as it is, choose \"Skip this column\" for it.")
     errors = twice + errors
-    problems, step, new_people, replace_plan = None, 2, 0, None
+    problems, notes, step, new_people, replace_plan = None, [], 2, 0, None
     if action in ("check", "import") and not errors and imports.replacing(item.kind, item.options):
         replace_plan = bulk.replace_plan(event, item.kind, bulk.sheet_keys(item.kind, c_headers, c_rows, c_mapping))
     if action == "import" and replace_plan and replace_plan.remove and request.POST.get("confirm_replace") != "1":
         messages.error(request, "Tick the box to confirm removing the old rows that aren't in this sheet.")
         action = "check"
     if action in ("check", "import") and not errors:
-        found, new_people = imports.row_checks(event, item.kind, c_headers, c_rows, c_mapping, targets_, want_new=True,
-                                               options=item.options)
+        checked = imports.row_checks(event, item.kind, c_headers, c_rows, c_mapping, targets_, options=item.options)
+        found, new_people = checked.problems, checked.new_here
         problems = {numbers[line - 2]: imports.real_rows(msgs, numbers) for line, msgs in found.items() if 0 <= line - 2 < len(numbers)}
+        notes = [note for note in imports.real_rows(checked.notes, numbers) if note not in warnings]
         step = 3
         if action == "import":
             valid = {line for line in range(2, len(rows) + 2) if line not in found}
@@ -303,7 +304,7 @@ def import_step(request, slug, pk):
         "columns": imports.columns_view(headers, rows, mapping), "sheets": sheet_names(item.content),
         "unmapped": [t for t in targets_ if mapping.get(t.key) is None],
         "constant_rows": (list(item.constants.items()) + [("", "")] * 3)[:3],
-        "errors": errors, "warnings": warnings, "problems": sorted((problems or {}).items()),
+        "errors": errors, "warnings": warnings, "problems": sorted((problems or {}).items()), "notes": notes,
         "valid_count": len(rows) - len(problems or {}), "row_count": len(rows), "can_fields": can_fields, "new_people": new_people,
         "can_define_fields": can(request.user, "manage_fields", event),
         "no_team": no_team, "leaving": leaving, "team_mode": mode, "team_modes": services.TEAM_MODES.items(),

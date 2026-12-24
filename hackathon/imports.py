@@ -16,7 +16,7 @@ from people.finder import clean_id, find
 from people.models import normalise_email
 from spreadsheets.reading import Table, column_letter, column_name, plain, read_table
 from spreadsheets.writing import Book
-from teams.models import Team, TeamMember
+from teams.models import Room, Team, TeamMember
 from teams.selectors import size_limits
 
 from . import services
@@ -52,6 +52,15 @@ OTHER_SHEETS = {  # the same at an event that is no hackathon
 NEEDS = {"teams": "teams", "faculty": "judges", "allocations": "judges", "rooms": "rooms"}
 COLUMN_NEEDS = {"team": "teams", "team_number": "teams", "project_title": "teams", "project_description": "teams", "category": "teams",
                 "room": "rooms", "rooms": "rooms", "mentor": "mentors"}
+# What a sheet can say about a team, and the words that a hackathon has for some of it.
+TEAM_WORDS = {"team": "Team name", "team_number": "Team number", "problem": "Problem (its title or its number)", "project_title": "Idea",
+              "project_description": "About the idea", "category": "Category", "link": "Link to the slides", "room": "Room", "mentor": "Mentor"}
+HACKATHON_WORDS = {
+    "students": {"project_title": "Project title", "project_description": "Project description (problem statement)"},
+    "teams": {"project_title": "Problem statement / project title", "project_description": "Project description", "mentor": "Mentor (faculty email)"},
+}
+# Where the words of these columns are saved as they are, so that they can't be longer than what fits there.
+SAVED_AS = {"team": (Team, "name"), "team_number": (Team, "number"), "room": (Room, "name"), "mentor": (Team, "mentor_name")}
 # Where "+ New field" adds a custom field, by import type.
 NEW_FIELD_FOR = {"students": "student", "faculty": "faculty"}
 
@@ -74,6 +83,7 @@ class Target:
     aliases: list = field(default_factory=list)
     defn: object = None  # a FieldDefinition when values are checked by type
     question: object = None  # the question at sign-up that it answers
+    longest: int | None = None  # how many characters fit
 
 
 def targets(event, kind, user=None) -> list[Target]:
@@ -103,27 +113,22 @@ def _all_targets(event, kind) -> list[Target]:
             else:
                 out.append(Target(f"f:{d.key}", d.label, d.required, [plain(d.label), plain(d.key)], d))
         if kind == "students":
-            for key, label in (("team", "Team name"), ("team_number", "Team number"), ("project_title", "Project title"),
-                               ("project_description", "Project description (problem statement)"), ("category", "Category"),
-                               ("room", "Room"), ("mentor", "Mentor")):
-                out.append(Target(key, label, False, services.STUDENT_COLUMNS[key]))
+            out += _team_targets(event, kind, services.STUDENT_COLUMNS)
             for q in event.questions_asked():
                 out.append(Target(f"q:{q.key}", f"Question: {q.label}", False, [plain(q.label), plain(q.key)], question=q))
     elif kind == "teams":
         from .models import FieldDefinition
 
         K = FieldDefinition.Kind
-        for key, label in (("team", "Team name"), ("project_title", "Problem statement / project title"),
-                           ("project_description", "Project description"), ("room", "Room"), ("mentor", "Mentor (faculty email)")):
-            out.append(Target(key, label, key == "team", services.TEAM_COLUMNS[key]))
+        out += _team_targets(event, kind, services.TEAM_COLUMNS)
         for n in range(1, size_limits(event)[1] + 1):
             lead = " (leader)" if n == 1 else ""
             for part, label, kind_ in (("name", "name", K.TEXT), ("email", "email", K.EMAIL), ("student_id", "KL ID", K.TEXT), ("phone", "phone", K.PHONE)):
                 check = FieldDefinition(kind=kind_, label=f"Member {n} {label}", required=False)  # type checks only
                 out.append(Target(f"m{n}_{part}", f"Member {n}{lead} {label}", False, services.member_aliases(n, part), check))
     elif kind == "rooms":
-        for key, label in (("name", "Room number (like L502)"), ("capacity", "Max capacity (teams)")):
-            out.append(Target(key, label, key == "name", services.ROOM_COLUMNS[key]))
+        for key, label, longest in (("name", "Room number (like L502)", _most(Room, "name")), ("capacity", "Max capacity (teams)", 4)):
+            out.append(Target(key, label, key == "name", services.ROOM_COLUMNS[key], longest=longest))
     elif kind == "people":
         for key, label, required in (("name", "Name", True), ("role", f"Role ({services.roles_in_a_sheet(event)})", True),
                                      ("employee_id", "Employee ID (makes a Faculty person if new)", False),
@@ -141,6 +146,16 @@ def _all_targets(event, kind) -> list[Target]:
                            ("team", "Team"), ("member", "Or a team member (email or KL ID)"), ("room", "Or a whole room")):
             out.append(Target(key, label, key == "faculty", services.ALLOCATION_COLUMNS[key]))
     return out
+
+
+def _most(model, name) -> int:
+    return model._meta.get_field(name).max_length
+
+
+def _team_targets(event, kind, columns) -> list[Target]:
+    words, columns = {**TEAM_WORDS, **(HACKATHON_WORDS[kind] if event.is_hackathon else {})}, services.columns_asked(event, columns)
+    return [Target(key, label, kind == "teams" and key == "team", columns[key], longest=_most(*SAVED_AS[key]) if key in SAVED_AS else None)
+            for key, label in words.items() if key in columns]
 
 
 def team_mode(mapping, options) -> str:
@@ -312,8 +327,17 @@ def sheet_checks(headers, rows, mapping, targets_, kind, team_mode_chosen=""):
     return errors, warnings
 
 
-def row_checks(event, kind, headers, rows, mapping, targets_, want_new=False, options=None):
-    """{sheet row: [problems]} before anything is saved: types, required values, choices, duplicates, clashes."""
+@dataclass
+class Checked:
+    """What an upload would do with the rows of a sheet."""
+
+    problems: dict[int, list[str]]  # {sheet row: why it would be skipped}
+    new_here: int  # how many people would be new to the event
+    notes: list[str]  # what it would do that somebody should know
+
+
+def row_checks(event, kind, headers, rows, mapping, targets_, options=None) -> Checked:
+    """Before anything is saved: types, required values, choices, duplicates, clashes."""
     problems = defaultdict(list)
     by_key = {t.key: t for t in targets_}
     seen = defaultdict(dict)
@@ -343,6 +367,8 @@ def row_checks(event, kind, headers, rows, mapping, targets_, want_new=False, op
                     problems[line].append(f"Row {line}, {where}: {error}.")
             elif t.required and not raw:
                 problems[line].append(f"Row {line}, {where}: required, but empty.")
+            elif t.longest and len(raw) > t.longest:
+                problems[line].append(f"Row {line}, {where}: too long. It has {len(raw)} characters, and {t.longest} is the most.")
             part = key.split("_", 1)[1] if kind == "teams" and re.match(r"m\d+_", key) else key
             if part == "student_id" and kind == "students":
                 continue  # checked above, for every row of a repeated ID
@@ -364,9 +390,7 @@ def row_checks(event, kind, headers, rows, mapping, targets_, want_new=False, op
         m = re.match(r"Row (\d+)", message)
         if m:
             problems[int(m.group(1))].append(message)
-    if want_new:
-        return dict(problems), len(set(report.added))
-    return dict(problems)
+    return Checked(dict(problems), len(set(report.added)), report.warnings)
 
 
 class _Rollback(Exception):

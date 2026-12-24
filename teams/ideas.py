@@ -1,18 +1,23 @@
 """What the teams of an event work on: the problems that the organisers put on a list, the one that each team picks, and the idea
-that it sends in. Every change to them comes here, whether an organiser makes it or somebody in a team.
+that it sends in. Every change to them comes here, whether an organiser makes it, somebody in a team, or an Excel sheet.
 
 Everybody in a team may pick for it and send in its idea, not only its leader: until the last moment (selectors.last_moment)
 they can change both as often as they like. The organisers can always change them.
 """
 
+from django import forms
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
 from events.ordering import last, move, number
 
-from .models import Problem, Team
-from .selectors import ideas_closed, membership_of, problems_are_out
+from .models import Problem, Team, shorter
+from .selectors import find_problem, ideas_closed, membership_of, problems_are_out
 from .services import TeamError
+
+LONGEST = {name: Team._meta.get_field(name).max_length for name in ("project_title", "category", "link")}
+SHOWN = 60  # as much of a cell as a message repeats
 
 
 # --- The list of problems -----------------------------------------------------------------------
@@ -104,3 +109,43 @@ def _change_idea(team, by, *, title, words, link) -> Team:
             setattr(team, name, value)
         team.save(update_fields=[*idea, "idea_by", "idea_at"])
     return team
+
+
+# --- From an Excel sheet ------------------------------------------------------------------------
+
+
+@transaction.atomic
+def fill_in_work(team, by, *, problem=None, category="", title="", words="", link="") -> Team:
+    """What a sheet says about the work of a team (read_work). What is empty there stays as it is."""
+    return change_work(team, by, problem=problem or team.problem, category=category or team.category, title=title or team.project_title,
+                       words=words or team.project_description, link=link or team.link)
+
+
+def read_work(problems, row) -> tuple[dict, list[str]]:
+    """(what a row says about the work of its team, as fill_in_work takes it, [what is left out of it, and why]).
+
+    problems: the list of the event. row: {the name of a column: what is in it}, not always with all of them.
+    """
+    title, category, picked, link = (" ".join(str(row.get(name) or "").split()) for name in ("project_title", "category", "problem", "link"))
+    work = {
+        "problem": find_problem(problems, picked), "link": _address(link), "words": str(row.get("project_description") or "").strip(),
+        "title": shorter(title, LONGEST["project_title"]), "category": shorter(category, LONGEST["category"]),
+    }
+    if work["title"] != title:
+        work["words"] = work["words"] or title  # the whole of it, where there is room for it
+    left_out = {
+        f"\"{shorter(picked, SHOWN)}\" is left out, because it isn't on the list of problems.": picked and not work["problem"],
+        f"\"{shorter(link, SHOWN)}\" is left out, because it isn't a web address.": link and not work["link"],
+        f"the end of \"{shorter(title, SHOWN)}\" is left out: a title has {LONGEST['project_title']} characters at most.":
+            title not in (work["title"], work["words"]),
+        f"the end of \"{shorter(category, SHOWN)}\" is left out: a category has {LONGEST['category']} characters at most.": category != work["category"],
+    }
+    return work, [why for why, is_so in left_out.items() if is_so]
+
+
+def _address(text) -> str:
+    """The address of a page, or "" where the text is none: "slides.pptx" is only the name of a file."""
+    try:
+        return forms.URLField(max_length=LONGEST["link"], assume_scheme="https").clean(text) if "/" in text else ""
+    except ValidationError:
+        return ""

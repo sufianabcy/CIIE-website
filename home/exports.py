@@ -16,6 +16,7 @@ from hackathon.exports import allocations_workbook, marks_workbook, teams_workbo
 from registrations.exports import registrations_workbook
 from results.exports import results_workbook
 from spreadsheets.writing import Book, download
+from times.exports import has_times, times_workbook
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class File:
 FILES = {
     "registrations": File("Registrations", registrations_workbook),
     "teams": File("Teams, rooms and mentors", teams_workbook, "teams"),
+    "times": File("When each team is on", times_workbook, "times"),
     "allocations": File("Who marks which team", allocations_workbook, "judges"),
     "marks": File("Marks by round", marks_workbook, "judges"),
     "attendance": File("Attendance", attendance_workbook, "names"),
@@ -37,9 +39,10 @@ FILES = {
 
 
 def files_of(event) -> list[str]:
-    """The names of the Excel files that this event can have. The hand-off for points is for events where names are ticked."""
-    return [name for name, file in FILES.items()
-            if (not file.needs or event.has(file.needs)) and (name != "attendance-handoff" or event.has_name_lists)]
+    """The names of the Excel files that this event can have. The hand-off for points is for events where names are ticked, and
+    there is no list of times before a team has one."""
+    left_out = {name for name, is_there in (("attendance-handoff", event.has_name_lists), ("times", has_times(event))) if not is_there}
+    return [name for name, file in FILES.items() if name not in left_out and (not file.needs or event.has(file.needs))]
 
 
 def files_for(event, rights) -> list[tuple[str, str]]:

@@ -1,5 +1,6 @@
 """Looking things up about teams: the rules of an event for them, who is in which one, and what they work on."""
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -11,6 +12,7 @@ from django.utils.formats import date_format
 
 from events.models import Event
 from registrations.models import Registration
+from spreadsheets.reading import plain
 
 from .models import Problem, Team, TeamMember, TeamRules, clean_team_name, team_number_order
 
@@ -104,6 +106,21 @@ def _day_and_time(moment) -> str:
 def problems_of(event) -> list[Problem]:
     """The list of an event, each with how many teams have picked it (.picked)."""
     return list(event.problems.annotate(picked=Count("teams")).prefetch_related("teams").order_by("position", "pk"))
+
+
+BY_NUMBER = re.compile(r"(?:(?:ps|problem)(?: statement)?(?: no| number| id)? ?)?0*(\d+)")
+
+
+def find_problem(problems, text) -> Problem | None:
+    """The one of these that somebody means: by its title, by its number on the list, or by both ("2. Clean water"). They may
+    write out a long title of which the list shows only the beginning."""
+    words = plain(text)
+    if not words:
+        return None
+    titles, number = {plain(problem.title): problem for problem in problems}, BY_NUMBER.fullmatch(words)
+    return (titles.get(words) or titles.get(re.sub(r"^\d+ ", "", words))
+            or next((problem for problem in problems if number and str(problem.position) == number[1]), None)
+            or next((problem for problem in problems if problem.title.endswith("…") and words.startswith(plain(problem.title))), None))
 
 
 def ideas_of(event) -> tuple[list[Team], list[Team]]:

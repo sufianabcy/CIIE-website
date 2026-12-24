@@ -555,7 +555,7 @@ def test_an_excel_file_has_only_the_columns_an_event_needs(client, session, idea
     [ravi] = rows_of(ideathon, "attendance", organiser)
     assert ravi["Team"] == "Rocket" and "Gate" not in ravi
     [team] = rows_of(ideathon, "teams", organiser)
-    assert "Project title" in team and not {"Room", "Mentor", "Category"} & set(team)
+    assert "Idea" in team and not {"Room", "Mentor", "Category"} & set(team)
 
 
 def test_the_excel_file_of_an_event_with_more_lists(two_days, organiser, come):

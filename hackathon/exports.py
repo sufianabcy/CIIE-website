@@ -32,6 +32,15 @@ def _ids(people) -> str:
     return ", ".join(p.student_id or "none" for p in people) if any(p.student_id for p in people) else ""
 
 
+def _idea_headings(event) -> tuple[str, str]:
+    """Over the two columns with what a team wants to do."""
+    return ("Project title", "Project description") if event.is_hackathon else ("Idea", "About the idea")
+
+
+def _problem(team) -> str:
+    return team.problem.title if team.problem else ""
+
+
 def _custom(event, applies_to):
     from .fields import display, ensure_fields
 
@@ -42,39 +51,39 @@ def _custom(event, applies_to):
 
 def teams_workbook(event, book):
     """One row per student with their team, project, room and mentor; then one row per team."""
-    questions = list(event.questions.all())
+    questions, (idea, about) = list(event.questions.all()), _idea_headings(event)
     custom_headers, custom_values = _custom(event, "student")
     members = sorted(
-        TeamMember.objects.filter(team__event=event).select_related("team__room", "team__mentor", "registration__person"),
+        TeamMember.objects.filter(team__event=event).select_related("team__room", "team__mentor", "team__problem", "registration__person"),
         key=lambda m: (team_number_order(m.team), m.registration.person.full_name.lower()),
     )
     book.add(
         "Students",
-        ["Team no", "Team", "Project title", "Category", "Room", "Mentor", "Registration ID"] + PERSON_HEADERS + custom_headers
+        ["Team no", "Team", "Problem", idea, "Category", "Room", "Mentor", "Registration ID"] + PERSON_HEADERS + custom_headers
         + [question.label for question in questions],
         [
-            [m.team.number, m.team.name, m.team.project_title, m.team.category, m.team.room.name if m.team.room else "",
+            [m.team.number, m.team.name, _problem(m.team), m.team.project_title, m.team.category, m.team.room.name if m.team.room else "",
              m.team.mentor_display, m.registration.pass_code_display] + person_columns(m.registration.person)
             + custom_values(m.registration.person) + [answer.text for answer in answers_of(m.registration, questions)]
             for m in members
         ],
         text_columns=["Team no", "Phone", "KL ID", "Registration ID"], if_filled=only_if_filled(event),
     )
-    teams = sorted(Team.objects.filter(event=event).select_related("room", "mentor").prefetch_related("members__registration__person"),
+    teams = sorted(Team.objects.filter(event=event).select_related("problem", "room", "mentor").prefetch_related("members__registration__person"),
                    key=team_number_order)
-    slots = max([size_limits(event)[1]] + [t.members.count() for t in teams])
-    headers = ["Team no", "Team", "Project title", "Project description", "Category", "Room", "Mentor", "Size"]
+    slots = max([size_limits(event)[1]] + [len(t.members.all()) for t in teams])
+    headers = ["Team no", "Team", "Problem", idea, about, "Category", "Link", "Room", "Mentor", "Size"]
     for n in range(1, slots + 1):
         headers += [f"Member {n} name" + (" (leader)" if n == 1 else ""), f"Member {n} email", f"Member {n} KL ID"]
     rows = []
     for t in teams:
-        row = [t.number, t.name, t.project_title, t.project_description, t.category, t.room.name if t.room else "", t.mentor_display,
-               t.members.count()]
+        row = [t.number, t.name, _problem(t), t.project_title, t.project_description, t.category, t.link, t.room.name if t.room else "",
+               t.mentor_display, len(t.members.all())]
         for m in sorted(t.members.all(), key=lambda m: (not m.is_leader, m.registration.person.display_name)):
             p = m.registration.person
             row += [p.display_name, p.email or "", p.student_id]
         rows.append(row)
-    book.add("Teams", headers, rows, text_columns=["Team no"], if_filled=only_if_filled(event))
+    book.add("Teams", headers, rows, text_columns=["Team no"], links=["Link"], if_filled=only_if_filled(event))
 
 
 def allocations_workbook(event, book):
@@ -138,7 +147,7 @@ def marks_workbook(event, book):
     from .rubric_file import band_rows
 
     rounds = list(Round.objects.filter(event=event).select_related("key_criterion").prefetch_related("criteria"))
-    teams = sorted(Team.objects.filter(event=event).select_related("room").prefetch_related("members__registration__person"),
+    teams = sorted(Team.objects.filter(event=event).select_related("problem", "room").prefetch_related("members__registration__person"),
                    key=team_number_order)
     settings_row = rubric.settings_for(event)
     assignments = sorted(
@@ -166,7 +175,7 @@ def marks_workbook(event, book):
         complete = bool(rounds) and all(p is not None for p in percents)
         recs = Counter(a.recommendation for a in mine if final_round and a.round_id == final_round.pk and a.recommendation)
         rows.append({
-            "cells": [team.number, team.name, team.project_title, team.category, ", ".join(p.display_name for p in people),
+            "cells": [team.number, team.name, _problem(team), team.project_title, team.category, ", ".join(p.display_name for p in people),
                       _ids(people), team.room.name if team.room else ""]
                      + [_num(p) for p in percents] + [_num(weighted.quantize(Decimal("0.01"))) if complete else None],
             "tail": [rubric.furthest_round(team, rounds), _num(gap),
@@ -177,7 +186,7 @@ def marks_workbook(event, book):
     final_rows = [r["cells"] + [rank] + r["tail"] for rank, r in enumerate(rows, start=1)]
     book.add(
         "Final",
-        ["Team no", "Team", "Project title", "Category", "Members", "Members' KL IDs", "Room"]
+        ["Team no", "Team", "Problem", _idea_headings(event)[0], "Category", "Members", "Members' KL IDs", "Room"]
         + [f"Round {r.position} (out of 100)" for r in rounds]
         + ["Weighted total (out of 100)", "Rank", "Furthest round reached", "Self-score gap (faculty % minus self-score %)",
            "Recommendation", "Red flags"],

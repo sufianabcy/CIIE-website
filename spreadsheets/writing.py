@@ -21,6 +21,7 @@ TEXT, MOMENT, DAY = "@", "d mmm yyyy, h:mm AM/PM", "d mmm yyyy"  # how Excel sho
 NAVY = PatternFill("solid", fgColor="003049")
 LEFT = Alignment(horizontal="left")
 WHITE, BOLD, AMBER = (Font(name="Calibri", bold=True, color=color) for color in ("FFFFFF", "000000", "B45309"))
+LINKED = Font(name="Calibri", color="0563C1", underline="single")
 NARROWEST, WIDEST = 10, 50  # columns, in characters
 LOOK_AT = 200  # the rows that decide how wide a column is
 
@@ -59,23 +60,27 @@ class Book:
         self._book = Workbook()
         self._book.remove(self._book.active)
 
-    def add(self, title, headings, rows, *, text_columns=(), if_filled=(), note="", wide_enough_for=()) -> None:
+    def add(self, title, headings, rows, *, text_columns=(), links=(), if_filled=(), note="", wide_enough_for=()) -> None:
         """A sheet of rows with a heading over each column.
 
-        text_columns: the ones that stay text, such as a KL ID. if_filled: the ones that are left out while they are empty in
-        every row. note: a line above the headings. wide_enough_for: rows like the ones that somebody will type in here.
+        text_columns: the ones that stay text, such as a KL ID. links: the ones with web addresses, to open with a click.
+        if_filled: the ones that are left out while they are empty in every row. note: a line above the headings.
+        wide_enough_for: rows like the ones that somebody will type in here.
         """
         rows = [list(row) for row in rows]
         empty = {i for i, heading in enumerate(headings) if heading in if_filled and not any(any(row[i:i + 1]) for row in rows)}
         headings, *rows = ([value for i, value in enumerate(row) if i not in empty] for row in [headings, *rows])
-        text = {column for column, heading in enumerate(headings, start=1) if heading in text_columns}
+        text, opens = ({column for column, heading in enumerate(headings, start=1) if heading in names} for names in (text_columns, links))
         sheet, top = self._book.create_sheet(_name(title)), 2 if note else 1
         if note:
             _put(sheet["A1"], note)
             sheet["A1"].font = AMBER
         for line, row in enumerate([headings, *rows], start=top):
             for column, value in enumerate(row, start=1):
-                _put(sheet.cell(line, column), value, as_text=column in text)
+                cell = sheet.cell(line, column)
+                _put(cell, value, as_text=column in text)
+                if column in opens and line > top and re.match(r"https?://", str(value)):
+                    cell.hyperlink, cell.font = value, LINKED
         for cell in sheet[top]:
             cell.font, cell.fill = WHITE, NAVY
         looked_at = [headings, *rows[:LOOK_AT], *wide_enough_for]

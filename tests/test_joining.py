@@ -226,9 +226,9 @@ def test_answers_in_a_sheet_are_read_like_those_on_the_website(ideathon, organis
         "Ravi Kumar": {"classes": ["Talking, fast"]},
     }
     assert report.problems == [] and report.warnings == [
-        'Row 3: "Fish" was left out as the answer to "Food": the answers are Veg, Non-veg.',
-        'Row 3: "perhaps" was left out as the answer to "First time": it is a question for yes or no.',
-        'Row 3: "twenty" was left out as the answer to "Age": it asks for a number.',
+        'Row 3: "Fish" is left out as the answer to "Food": the answers are Veg, Non-veg.',
+        'Row 3: "perhaps" is left out as the answer to "First time": it is a question for yes or no.',
+        'Row 3: "twenty" is left out as the answer to "Age": it asks for a number.',
     ]
 
 

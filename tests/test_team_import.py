@@ -249,7 +249,7 @@ def test_reimport_with_team_names_clears_the_teams_of_one_made_before(client, ha
     report = services.import_students(hack, xlsx([["Name", "KL ID", "Team"], ["Solo Sam", "2300000021", "Nova"]]))
     assert not Team.objects.filter(event=hack, name="Solo Sam").exists()
     assert Team.objects.get(event=hack, name="Nova").members.count() == 2
-    assert any("removed the empty team" in w for w in report.warnings)
+    assert any("the team \"Solo Sam\" goes away" in w for w in report.warnings)
     # A named team that empties out is kept: only a team of one named after its student is removed.
     services.import_students(hack, xlsx([["Name", "KL ID", "Team"], ["Lead", "2300000022", "Other"], ["Solo Sam", "2300000021", "Other"]]))
     nova = Team.objects.get(event=hack, name="Nova")

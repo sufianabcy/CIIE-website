@@ -22,6 +22,11 @@ def clean_team_name(name) -> str:
     return " ".join(str(name or "").split())
 
 
+def shorter(text, most) -> str:
+    """A line that is too long for its column, cut after a whole word: "A very long title…"."""
+    return text if len(text) <= most else f"{text[:most - 1].rsplit(' ', 1)[0]}…"
+
+
 def clean_team_number(value) -> str:
     """A team number as stored: trimmed, and "7.0" (an Excel number cell read as text) becomes "7"."""
     text = " ".join(str(value if value is not None else "").split())

@@ -28,8 +28,9 @@ from registrations.answers import read_answer
 from registrations.models import Registration
 from registrations.services import RegistrationError, add_person
 from spreadsheets.reading import Table, match_columns, plain, read_table
+from teams.ideas import fill_in_work, read_work
 from teams.models import Room, Team, TeamMember, clean_room_code, clean_team_name, clean_team_number, parse_room_code
-from teams.selectors import find_team, membership_of, named_after, size_limits
+from teams.selectors import find_team, membership_of, named_after, size_limits, work_of
 from teams.services import TeamError, drop_if_empty, join, leave, new_team
 
 from .models import STAR_SCALE, Assignment, Round, Score, member_conflict, room_conflict
@@ -47,14 +48,20 @@ PERSON_COLUMNS = {
     "year": ["year", "year of study", "study year"],
     "institution": ["institution", "college", "university", "institute"],
 }
+WORK_COLUMNS = {
+    "problem": ["problem", "problem statement", "problem title", "problem statement title", "ps", "problem number", "problem no", "ps number",
+                "ps no", "ps id", "problem statement number", "problem statement no", "problem statement id"],
+    "category": ["category", "theme", "domain", "project category"],
+    "link": ["link", "slides", "link to the slides", "link to your slides", "slides link", "ppt", "ppt link", "presentation", "presentation link"],
+}
 STUDENT_COLUMNS = {
     **{k: PERSON_COLUMNS[k] for k in ("name", "email", "phone", "branch", "year", "institution")},
     "student_id": PERSON_COLUMNS["student_id"] + ["id", "kl id number", "student kl id"],
     "team": ["team", "team name", "group", "group name", "name of the team", "name of team"],
     "team_number": ["team no", "team number", "team #", "team id", "group no", "team num", "team sno", "group number"],
+    **WORK_COLUMNS,
     "project_title": ["project", "project title", "project name", "title", "idea", "title of the project", "title of project"],
-    "project_description": ["project description", "description", "problem statement", "problem", "abstract", "idea description"],
-    "category": ["category", "theme", "domain", "project category"],
+    "project_description": ["project description", "description", "problem statement", "problem", "abstract", "idea description", "about the idea"],
     "room": ["room", "room no", "room number", "lab", "venue", "allocated room"],
     "mentor": ["mentor", "mentor name", "mentor email", "guide", "faculty mentor"],
 }
@@ -73,6 +80,13 @@ ROOM_COLUMNS = {
     "floor": ["floor", "floor no"],
     "notes": ["notes", "note", "remarks", "description"],
 }
+
+
+def columns_asked(event, columns) -> dict[str, list[str]]:
+    """These columns, without what the teams of this event aren't asked for: a problem from a list, and a link."""
+    work = work_of(event)
+    asked = {"problem": work.has_problems, "link": work.has_ideas}
+    return {key: spellings for key, spellings in columns.items() if asked.get(key, True)}
 
 
 def _table(upload) -> Table:
@@ -267,7 +281,8 @@ TEAM_MODES = {
     "number": "Team number",
     "number_named": "Team number, named from the team-name column where one is given",
 }
-TEAM_VALUE_FIELDS = (("project_title", "project title"), ("project_description", "project description"), ("category", "category"))
+TEAM_VALUE_FIELDS = (("problem", "problem"), ("project_title", "project title"), ("project_description", "project description"),
+                     ("category", "category"), ("link", "link"))
 
 
 def team_mode_for(used, chosen="") -> str:
@@ -291,7 +306,7 @@ class TeamGroup:
     number: str = ""
     name: str = ""  # from the sheet; "" when no row of the team has one (numbered teams are then called "Team <number>")
     lines: list = field(default_factory=list)
-    values: dict = field(default_factory=dict)  # project title, description and category: the first non-blank value
+    values: dict = field(default_factory=dict)  # what its rows say about its work (TEAM_VALUE_FIELDS): the first non-blank value
 
     @property
     def label(self) -> str:
@@ -381,7 +396,7 @@ def _team_for_group(event, group, mode, cache, report_warnings) -> tuple[Team | 
                 problem = (f"team number {group.number} is called \"{group.name}\" in the sheet, but another team already has "
                            "that name. Change one of them.")
             else:
-                report_warnings.append(f"Team number {group.number} was renamed from \"{team.name}\" to \"{group.name}\".")
+                report_warnings.append(f"Team number {group.number} is called \"{group.name}\" from now on, not \"{team.name}\".")
                 team.name = group.name
                 team.save(update_fields=["name"])
     else:
@@ -440,7 +455,7 @@ def _answers_in_row(questions, data) -> tuple[dict, list[str]]:
         if answer:
             answers[question.key] = answer
         elif problem:
-            unread.append(f"\"{cell}\" was left out as the answer to \"{question.label}\": {problem}.")
+            unread.append(f"\"{cell}\" is left out as the answer to \"{question.label}\": {problem}.")
     return answers, unread
 
 
@@ -451,33 +466,38 @@ def _go_to_team(registration, team, mode, line, report, extra) -> None:
         left = leave(registration)
         if left:
             report.warnings.append(f"Row {line}: {person.display_name} has no {'team name' if mode == 'name' else 'team number'}, "
-                                   f"so they were taken out of {left.name} and are listed under Not in a team.")
+                                   f"so they leave {left.name} and are listed under Not in a team.")
     else:
         # By number, the first row of a team is its leader. By name, the sheet of a hackathon doesn't say who leads.
         may_lead = mode != "name" or not team.event.is_hackathon or bool(member and member.is_leader)
         left = join(registration, team, may_lead=may_lead, extra=extra)
         if left:
-            report.warnings.append(f"Row {line}: {person.display_name} moved from {left.name} to {team.name}.")
+            report.warnings.append(f"Row {line}: {person.display_name} goes from {left.name} to {team.name}.")
     if left and named_after(left, person) and drop_if_empty(left):
-        report.warnings.append(f"Row {line}: removed the empty team \"{left.name}\" that was made for {person.display_name} alone.")
+        report.warnings.append(f"Row {line}: the team \"{left.name}\" goes away, because it was made for {person.display_name} alone.")
 
 
-def _fill_in_team(team, values, data, line, report, by) -> None:
-    """What a row says about its team: the project, the category, the mentor and the room."""
+def _read_works(event, rows) -> tuple[dict, list[str]]:
+    """({sheet line: what it says about the work of its team}, [what is left out of it]). rows: [(sheet line, row data)]."""
+    problems, works, left_out = list(event.problems.all()), {}, []
+    for line, data in rows:
+        works[line], reasons = read_work(problems, data)
+        left_out += [f"Row {line}: {why}" for why in reasons]
+    return works, left_out
+
+
+def _fill_in_team(team, work, data, line, report, by) -> None:
+    """What a row says about its team: what it works on, the mentor and the room."""
     event = team.event
-    changed = [name for name, _ in TEAM_VALUE_FIELDS if values.get(name) and getattr(team, name) != values[name]]
-    for name in changed:
-        setattr(team, name, values[name])
+    fill_in_work(team, by, **work)
     if data.get("mentor"):
         mentor = _find_faculty(event.jobs.faculty(), data["mentor"])
         if mentor and team.mentor_id != mentor.person_id:
             set_mentor(team, mentor.person, by=by)
             if team.assignments.filter(faculty__person=mentor.person).exists():
-                report.warnings.append(f"Row {line}: {mentor} now mentors {team.name} but is also allocated to judge it. Remove that allocation.")
+                report.warnings.append(f"Row {line}: {mentor} mentors {team.name} now, but is also allocated to judge it. Remove that allocation.")
         elif not mentor and team.mentor_name != data["mentor"] and not team.mentor_id:
             set_mentor(team, None, data["mentor"])
-    if changed:
-        team.save(update_fields=changed)
     if data.get("room"):
         room = get_room(event, data["room"])
         if team.room_id != room.pk:
@@ -498,15 +518,17 @@ def import_students(event, upload, by=None, columns=None, only_rows=None, team_m
     headers, rows, _ = _table(upload)
     questions = list(event.questions.all())
     if columns is None:
-        columns = match_columns(headers, STUDENT_COLUMNS, {name: f"q:{q.key}" for q in questions for name in (q.key, q.label)})
+        columns = match_columns(headers, columns_asked(event, STUDENT_COLUMNS), {name: f"q:{q.key}" for q in questions for name in (q.key, q.label)})
     used = set(columns.values())
     if missing := student_columns_missing(event, used):
         report.problems.append(missing)
         return report
     mode = team_mode_for(used, team_mode)
     forms_teams = team_column_for(mode) in used
-    plan = plan_teams([(line, _row_data(headers, row, columns)[0]) for line, row in enumerate(rows, start=2)], mode)
-    report.warnings += plan.warnings
+    all_rows = [(line, _row_data(headers, row, columns)[0]) for line, row in enumerate(rows, start=2)]
+    plan = plan_teams(all_rows, mode)
+    works, left_out = _read_works(event, [(group.lines[0], group.values) for group in plan.groups.values()] if forms_teams else all_rows)
+    report.warnings += plan.warnings + left_out
     teams_cache, seen = {}, {}
     for line, row in enumerate(rows, start=2):
         if only_rows is not None and line not in only_rows:
@@ -543,8 +565,7 @@ def import_students(event, upload, by=None, columns=None, only_rows=None, team_m
                 team = member.team if member else None
             _go_to_team(registration, team, mode, line, report, extra)
             if team:
-                values = group.values if group else {name: data.get(name) for name, _ in TEAM_VALUE_FIELDS}
-                _fill_in_team(team, values, data, line, report, by)
+                _fill_in_team(team, works[group.lines[0] if group else line], data, line, report, by)
     return report
 
 
@@ -1049,8 +1070,9 @@ def member_aliases(n: int, part: str) -> list[str]:
 
 TEAM_COLUMNS = {
     "team": ["team", "team name", "group", "group name"],
+    **WORK_COLUMNS,
     "project_title": ["problem statement", "project", "project title", "title", "idea", "problem statement title", "ps"],
-    "project_description": ["project description", "description", "abstract", "idea description", "problem statement description"],
+    "project_description": ["project description", "description", "abstract", "idea description", "problem statement description", "about the idea"],
     "room": ["room", "room no", "room number", "lab"],
     "mentor": ["mentor", "mentor email", "guide", "faculty mentor"],
 }
@@ -1075,7 +1097,7 @@ def import_teams(event, upload, by=None, columns=None, only_rows=None) -> Import
     headers, rows, _ = _table(upload)
     _, max_size = size_limits(event)
     if columns is None:
-        spec = dict(TEAM_COLUMNS)
+        spec = columns_asked(event, TEAM_COLUMNS)
         for n in range(1, max_size + 1):
             for part in MEMBER_PARTS:
                 spec[f"m{n}_{part}"] = member_aliases(n, part)
@@ -1083,6 +1105,8 @@ def import_teams(event, upload, by=None, columns=None, only_rows=None) -> Import
     if "team" not in columns.values():
         report.problems.append("The first row needs a Team name column.")
         return report
+    works, left_out = _read_works(event, [(line, _row_data(headers, row, columns)[0]) for line, row in enumerate(rows, start=2)])
+    report.warnings += left_out
     seen_teams, seen_people = {}, {}
     for line, row in enumerate(rows, start=2):
         if only_rows is not None and line not in only_rows:
@@ -1098,7 +1122,7 @@ def import_teams(event, upload, by=None, columns=None, only_rows=None) -> Import
             report.problems.append(problem)
             continue
         try:
-            report.added += _team_with_members(event, name, slots, data, extra, by)
+            report.added += _team_with_members(event, name, slots, data, works[line], extra, by)
         except _TeamRowRefused as exc:
             report.problems.append(f"Row {line}{exc}")
         else:
@@ -1111,15 +1135,15 @@ class _TeamRowRefused(Exception):
 
 
 @transaction.atomic
-def _team_with_members(event, name, slots, data, extra, by) -> list[int]:
+def _team_with_members(event, name, slots, data, work, extra, by) -> list[int]:
     """Make the team of one row, with its members. Returns the places of those who had none at this event before."""
     try:
         team = new_team(event, name)
     except TeamError as exc:
         raise _TeamRowRefused(f": {exc}") from None
-    team.project_title, team.project_description, team.extra = data.get("project_title") or "", data.get("project_description") or "", extra
-    team.room = get_room(event, data["room"]) if data.get("room") else None
+    team.extra, team.room = extra, get_room(event, data["room"]) if data.get("room") else None
     team.save()
+    fill_in_work(team, by, **work)
     if data.get("mentor"):
         mentor = _find_faculty(event.jobs.faculty(), data["mentor"])
         set_mentor(team, mentor.person if mentor else None, data["mentor"], by=by)

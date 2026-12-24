@@ -11,7 +11,7 @@ from events.fields import MomentInput
 from people.finder import id_or_email
 from people.models import Person
 
-from .models import Problem, Room, Team, TeamRules, clean_room_code, clean_team_number, parse_room_code
+from .models import Problem, Room, Team, TeamRules, clean_room_code, clean_team_number, parse_room_code, shorter
 from .selectors import find_team, rules_of, teams_in_order
 
 LARGEST_TEAM = 20
@@ -368,5 +368,5 @@ class ProblemsForm(forms.Form):
         title = " ".join(IN_FRONT.sub("", title).split())
         most = Problem._meta.get_field("title").max_length
         if len(title) > most:  # the whole of it goes below a shorter title
-            return f"{title[:most - 1].rsplit(' ', 1)[0]}…", "\n".join([title, *more])
-        return title, "\n".join(more)
+            more.insert(0, title)
+        return shorter(title, most), "\n".join(more)

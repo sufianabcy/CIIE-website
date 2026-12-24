@@ -1,7 +1,7 @@
 """One way to read an Excel file that somebody uploads: its sheets, its rows as text, and what is in which column."""
 
 import datetime
-import re
+import unicodedata
 from io import BytesIO
 from typing import NamedTuple
 
@@ -87,8 +87,9 @@ def column_name(i, headings) -> str:
 
 
 def plain(text) -> str:
-    """A heading or a word without what people write differently: capitals, spaces and signs."""
-    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
+    """A heading or a word without what people write differently: capitals, spaces and signs. Letters of every script stay."""
+    text = unicodedata.normalize("NFKC", str(text or "")).lower()
+    return " ".join("".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in text).split())
 
 
 def match_columns(headings, spellings, also=None) -> dict[int, str]:

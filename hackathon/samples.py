@@ -25,7 +25,7 @@ JUDGE = {"name": "Dr. A. Example", "employee_id": "1201", "email": "a.example@ex
 MENTOR = {"name": "Dr. B. Example", "employee_id": "1202", "email": "b.example@example.com"}
 ORGANISER = {"name": "C. Example", "employee_id": "1203", "email": "c.example@example.com"}
 PROJECT = {"project_title": "Smart attendance", "project_description": "A camera at the door ticks who is here.", "category": "Campus",
-           "room": "L502", "mentor": MENTOR["email"]}
+           "link": "https://example.com/our-slides", "room": "L502", "mentor": MENTOR["email"]}
 
 
 def _student(n) -> dict:
@@ -35,15 +35,17 @@ def _student(n) -> dict:
 
 def _example_rows(event, kind) -> list[dict]:
     """The rows of the example, by the key of each column. The event may have no column for some of it."""
+    first_problem = event.problems.first()
+    project = {**PROJECT, "problem": first_problem.title if first_problem else ""}
     if kind == "students":
         team = {"institution": "KL University", "branch": "CSE", "year": "3", "team": "Bright Minds", "team_number": "1"}
         no_team = {**(_student(3) if event.needs_kl_ids else FROM_ELSEWHERE), "branch": "ECE", "year": "2"}
-        return [{**_student(1), **team, **PROJECT}, {**_student(2), **team}, no_team]
+        return [{**_student(1), **team, **project}, {**_student(2), **team}, no_team]
     if kind == "teams":
         smallest, largest = size_limits(event)
         size = max(smallest, min(2, largest))
         members = {f"m{n}_{part}": _student(10 + n)[part] for n in range(1, size + 1) for part in services.MEMBER_PARTS}
-        return [{"team": "Green Loop", **PROJECT, **members}]
+        return [{"team": "Green Loop", **project, **members}]
     if kind == "faculty":
         return [JUDGE]
     if kind == "people":
@@ -58,15 +60,20 @@ def _example_rows(event, kind) -> list[dict]:
 # --- What goes in a column ------------------------------------------------------------------------------------------------
 
 ONCE_A_TEAM = "One row of each team is enough."
+PROBLEM, LINK = "Its title or its number on the list.", "A web address that opens for anyone with the link."
 NOTES = {  # by sheet and column, where the label alone doesn't say it
     ("students", "team"): "The same name on each row makes a team. Empty: not in a team.",
     ("students", "team_number"): "The same number on each row makes a team, and its first row is the leader.",
     ("students", "project_title"): ONCE_A_TEAM,
     ("students", "project_description"): ONCE_A_TEAM,
     ("students", "category"): ONCE_A_TEAM,
+    ("students", "problem"): f"{PROBLEM} {ONCE_A_TEAM}",
+    ("students", "link"): f"{LINK} {ONCE_A_TEAM}",
     ("students", "room"): f"Like L502. {ONCE_A_TEAM}",
     ("students", "mentor"): f"Their email, employee ID or name. {ONCE_A_TEAM}",
     ("teams", "m1_name"): "Member 1 leads the team. Each member needs an email or a KL ID.",
+    ("teams", "problem"): PROBLEM,
+    ("teams", "link"): LINK,
     ("teams", "room"): "Like L502",
     ("teams", "mentor"): "Their email, employee ID or name",
     ("people", "employee_id"): "For teachers and staff. Each row needs an employee ID or a KL ID.",
