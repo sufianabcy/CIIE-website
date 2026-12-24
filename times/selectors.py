@@ -148,22 +148,24 @@ def _at(moment, near=None) -> str:
 # --- One team -------------------------------------------------------------------------------------
 
 
-def time_of(team, round_) -> TeamTime | None:
-    """When this team is on, with how many teams go before it from now on (.ahead)."""
-    times = list(times_in(team.event, round_))
-    own = next((time for time in times if time.team_id == team.pk), None)
-    if own:
-        own.ahead = sum(time.where == own.where and time.starts_at < own.starts_at and not time.is_over for time in times)
-    return own
+def times_of_each(event, teams) -> dict[int, dict]:
+    """{the id of one of these teams: {a round, or None where there are none: when it is on in it}}, for the rounds in which it
+    has a time. Each time says how many teams go before it from now on (.ahead)."""
+    found = {team.pk: {} for team in teams}
+    if not event.has("times"):
+        return found
+    for round_ in rounds_with_times(event) or [None]:
+        times = list(times_in(event, round_))
+        for own in times:
+            if own.team_id in found:
+                own.ahead = sum(time.where == own.where and time.starts_at < own.starts_at and not time.is_over for time in times)
+                found[own.team_id][round_] = own
+    return found
 
 
 def times_of(team) -> dict:
-    """{a round, or None where there are none: when this team is on in it}, for the rounds in which it has a time."""
-    event = team.event
-    if not event.has("times"):
-        return {}
-    times = {round_: time_of(team, round_) for round_ in rounds_with_times(event) or [None]}
-    return {round_: time for round_, time in times.items() if time}
+    """The same for one team."""
+    return times_of_each(team.event, [team])[team.pk]
 
 
 def next_time(times) -> TeamTime | None:

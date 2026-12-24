@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Prefetch
 from django.utils import timezone
 
 from attendance.selectors import last_taken
@@ -354,9 +355,10 @@ def floors(event, round_, block="", floor="", room_ids=None):
 
     ids = eligible_team_ids(round_) if round_ else None
     out = defaultdict(list)
-    for room in rooms:
+    people = Team.objects.order_by("name").prefetch_related("members__registration__person")
+    for room in rooms.prefetch_related(Prefetch("teams", people)):
         teams = []
-        for t in room.teams.prefetch_related("members__registration__person").order_by("name"):
+        for t in room.teams.all():
             if ids is not None and t.pk not in ids:
                 continue  # did not advance to this round
             marks = sorted(status.get(t.pk, []), key=lambda x: str(x[0]))

@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Prefetch, Q, prefetch_related_objects
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.formats import date_format
@@ -47,11 +47,15 @@ def teams_in_order(event) -> list[Team]:
     return sorted(Team.objects.filter(event=event).annotate(size=Count("members")), key=team_number_order)
 
 
+def fetch_people(teams) -> list[Team]:
+    """These teams, with everyone who is in them looked up at once."""
+    prefetch_related_objects(teams, Prefetch("members", TeamMember.objects.select_related("registration__person")))
+    return teams
+
+
 def teams_with_people(event) -> list[Team]:
     """The teams of an event in the same order, each with its people, its problem and its room."""
-    people = Prefetch("members", TeamMember.objects.select_related("registration__person"))
-    teams = Team.objects.filter(event=event).select_related("problem", "room", "idea_by").prefetch_related(people)
-    return sorted(teams, key=team_number_order)
+    return fetch_people(sorted(Team.objects.filter(event=event).select_related("problem", "room", "idea_by"), key=team_number_order))
 
 
 def what_teams_lack(event) -> dict[str, tuple[str, Callable[[Team], bool]]]:

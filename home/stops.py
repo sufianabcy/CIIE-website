@@ -113,7 +113,7 @@ def _people(event, rights) -> Stop:
 def _questions(event, rights) -> Stop | None:
     if not event.has("questions") or not rights.can("edit_event"):
         return None
-    questions, people = list(event.questions_asked()), places(event).only("answers")
+    questions, people = list(event.questions_asked()), places(event).only("event", "answers")
     change = _to("event_questions", event), "Change the questions"
     if not questions or not people:
         return Stop("Questions at sign-up", "question", f"{_how_many(len(questions), 'question')}." if questions else "No extra questions.", *change)

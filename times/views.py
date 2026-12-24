@@ -20,6 +20,7 @@ from access.selectors import event_for
 from events.models import Event
 from hackathon.judging import without_a_judge
 from hackathon.selectors import volunteer_rooms
+from teams.selectors import fetch_people
 
 from . import services
 from .forms import GiveTimesForm, MoveForm, PlaceForm, SwapForm, TimeForm
@@ -204,6 +205,7 @@ def order(request, slug):
         raise PermissionDenied
     round_ = round_to_plan(event, request.GET.get("round"))
     planned = queues(event, round_, volunteer_rooms(rights) if event.has("rooms") else None)
+    fetch_people([turn.time.team for queue in planned for turn in queue.turns])
     return render(request, "times/order.html", {
         "event": event, "can": rights, "rounds": rounds_with_times(event), "round": round_, "queues": planned, "printed_at": timezone.now(),
     })

@@ -152,7 +152,7 @@ def mentored_teams(event) -> dict[int, list[Team]]:
 
 def teams_to_mentor(job: EventJob, *also) -> list[Team]:
     """The teams of this mentor. also: what else to fetch with each team."""
-    teams = job.event.teams.filter(mentor=job.person_id).select_related("room").prefetch_related(*also)
+    teams = job.event.teams.filter(mentor=job.person_id).select_related("room", "problem").prefetch_related(*also)
     return sorted(teams, key=team_number_order)
 
 

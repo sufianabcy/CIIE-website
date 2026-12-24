@@ -28,7 +28,7 @@ from teams import services as team_tools
 from teams.models import Room, Team, TeamMember
 from teams.selectors import locked_reason, own_place, size_limits, work_of
 from teams.signup import bring_teammate, create_team
-from times.selectors import by_time, next_time, times_of
+from times.selectors import by_time, next_time, times_of, times_of_each
 
 from . import imports, judging_views, rubric, services
 from .day_views import RandomForm
@@ -531,9 +531,10 @@ def mentor_event(request, slug):
     """The teams that someone mentors, and when the rounds are. Nothing on this page comes from the marks."""
     job = get_object_or_404(request.user.jobs.mentors().active().select_related("event"), event__slug=slug)
     teams = teams_to_mentor(job, "members__registration__person")
+    times = times_of_each(job.event, teams)
     return render(request, "hackathon/mentor_event.html", {
         "event": job.event, "rounds": job.event.rounds.all(),
-        "teams": [(team, [member.registration.person for member in team.members.all()], times_of(team)) for team in teams],
+        "teams": [(team, [member.registration.person for member in team.members.all()], times[team.pk]) for team in teams],
     })
 
 

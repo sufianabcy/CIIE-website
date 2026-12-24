@@ -5,10 +5,11 @@ team, for everyone. The students' attendance is in the module attendance.
 """
 
 from django import forms
-from django.db import transaction
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -21,7 +22,7 @@ from access.selectors import event_for
 from attendance.selectors import open_links
 from events.models import Event
 from spreadsheets.writing import Book, download
-from teams.models import Room
+from teams.models import Room, Team
 
 from . import rooms as room_tools
 from .models import Assignment, Attendance, Round
@@ -117,10 +118,8 @@ def rooms_plan(request, slug):
                 messages.success(request, f"Moved {group.size} team(s) of {group.who()} to {room.name}.")
         return redirect(f"{reverse('hackathon_rooms_plan', args=[slug])}?round={round_.pk}")
     plan = room_tools.plan_rooms(round_) if round_ else None
-    current = [
-        (room, list(room.teams.order_by("name")))
-        for room in Room.objects.filter(event=event).order_by("block", "floor", "name")
-    ]
+    teams = Prefetch("teams", Team.objects.order_by("name"))
+    current = [(room, room.teams.all()) for room in Room.objects.filter(event=event).order_by("block", "floor", "name").prefetch_related(teams)]
     from .services import room_rule_warnings
 
     return render(request, "hackathon/rooms_plan.html", {
