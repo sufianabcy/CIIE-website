@@ -389,6 +389,18 @@ def test_who_can_reach_the_attendance_pages(client, hack, admin_user, organiser)
     assert client.get(reverse("attendance_take", args=["not-a-real-token"])).status_code == 404
 
 
+def test_the_addresses_from_before_lead_to_these_pages(client, hack, admin_user, make_event):
+    event, talk = hack["event"], make_event()
+    on = make(hack, admin_user, hack["rooms"][0])
+    client.force_login(admin_user)
+    for old, new in ((f"/door/{talk.slug}/list/", reverse("who_came_print", args=[talk.slug])),
+                     (f"/door/{talk.slug}/walk-in/", reverse("who_came", args=[talk.slug])),
+                     (f"/manage/{event.slug}/hackathon/attendance/sessions/{on.pk}/", reverse("classroom_list", args=[event.slug, on.pk])),
+                     (f"/manage/{event.slug}/hackathon/attendance/report/", reverse("event_export", args=[event.slug, "attendance"]))):
+        response = client.get(old, follow=True)
+        assert response.redirect_chain == [(new, 302)] and response.status_code == 200
+
+
 def test_the_overview_shows_every_section_and_the_attendance_button(client, hack, admin_user, organiser):
     event = hack["event"]
     client.force_login(admin_user)

@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import room_views, views
 
@@ -21,4 +22,9 @@ urlpatterns = [
     path("manage/<slug:slug>/hackathon/attendance/requests/<int:pk>/", room_views.request_decide, name="classroom_request"),
     path("manage/<slug:slug>/hackathon/attendance/takers/", room_views.takers, name="attendance_takers"),
     path("attendance/<str:token>/", room_views.take, name="attendance_take"),
+    # The pages that these took the place of.
+    path("door/<slug:slug>/list/", RedirectView.as_view(pattern_name="who_came_print")),
+    path("door/<slug:slug>/walk-in/", RedirectView.as_view(pattern_name="who_came")),
+    path("manage/<slug:slug>/hackathon/attendance/sessions/<int:pk>/", RedirectView.as_view(pattern_name="classroom_list")),
+    path("manage/<slug:slug>/hackathon/attendance/report/", RedirectView.as_view(pattern_name="event_export"), {"kind": "attendance"}),
 ]
