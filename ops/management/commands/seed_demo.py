@@ -12,10 +12,15 @@ from django.utils import timezone
 from access.models import EventJob
 from access.services import give_job
 from events.models import Event, EventKind, Question
+from hackathon import rooms as room_tools, services
+from hackathon.models import Criterion, Round
 from people.models import Person
+from people.services import issue_temp_password
 from registrations.models import Registration
 from registrations.services import register
 from teams.models import Team
+from teams.selectors import membership_of
+from teams.services import join
 
 
 class Command(BaseCommand):
@@ -87,12 +92,6 @@ class Command(BaseCommand):
 
     def seed_hackathon(self, ten_am, now, organiser):
         """A hackathon with 3 rooms, 9 teams, 2 rounds with rubrics, 4 faculty, 2 organisers, a volunteer and allocations."""
-        from hackathon import services
-        from hackathon.models import Criterion, Round
-        from teams.selectors import membership_of
-        from teams.services import join
-        from people.services import issue_temp_password
-
         event, created = Event.objects.get_or_create(
             slug="demo-hackathon",
             defaults=dict(
@@ -181,8 +180,6 @@ class Command(BaseCommand):
                 Criterion.objects.create(round=round2, label=label, max_marks=top, position=i)
 
         # Faculty to teams first (at random, never a mentor), then rooms by capacity, one room per faculty.
-        from hackathon import rooms as room_tools
-
         if not round1.assignments.exists():
             room_tools.random_allocate(round1, per_team=1, seed=7)
         try:
