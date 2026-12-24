@@ -18,6 +18,7 @@ from events.selectors import report_numbers
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import RegistrationError, add_person, register
+from tests.excel import xlsx
 from tests.reading import words
 
 pytestmark = pytest.mark.django_db
@@ -255,3 +256,14 @@ def test_they_give_their_name_when_they_sign_in(client, talk, organiser, visitor
     page = words(client.get(talk.get_absolute_url()).content.decode())
     assert "You were here" in page and "Cancel my place" not in page
     assert "Learn Git" in client.get(reverse("my_events")).content.decode()
+
+
+def test_a_sheet_brings_the_names_that_are_missing(client, talk, organiser, admin_user):
+    add_ids(list_to_tick(talk), f"{ASHA} {RAVI}", by=organiser)
+    client.force_login(admin_user)
+    sheet = xlsx([["Name", "KL ID"], ["Asha Rao", ASHA], ["Ravi Kumar", RAVI]])
+    steps = client.post(reverse("hackathon_upload", args=[talk.slug, "students"]), {"file": sheet})["Location"]
+    assert client.post(steps, {"action": "check"}).context["problems"] == []
+    client.post(steps, {"action": "import"})
+    assert sorted(on_the_list(talk)) == ["Asha Rao", "Ravi Kumar"]
+    assert how_many(list_to_tick(talk)) == {"here": 2, "total": 2} and talk.registrations.count() == 2
