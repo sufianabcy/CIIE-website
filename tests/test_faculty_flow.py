@@ -18,7 +18,6 @@ from django.utils import timezone
 
 from access.models import EventJob
 from access.services import give_job
-from hackathon import services
 from hackathon.models import FacultyRequest
 from judging import rubric, rubric_file
 from judging.models import Assignment, Round, RoundOutcome, RubricSettings, Score
@@ -27,6 +26,7 @@ from people.models import Person
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of, xlsx
+from tests.marking import give_room
 
 SAMPLE = Path(__file__).with_name("rubric_sample.json")
 NEW_PASSWORD = "Quiet-Harbour-Lamp-71"
@@ -203,7 +203,7 @@ def test_self_registered_faculty_is_approved_then_marks(client, event, ready, ad
     client.force_login(admin_user)
     client.post(reverse("faculty_requests"), {"request": req.pk, "decision": "approve"})
     role = event.jobs.judges().get(person=applicant)
-    services.allocate_room(ready["round"], role, ready["rooms"][0])
+    give_room(ready["round"], role, ready["rooms"][0])
     client.force_login(applicant)
     assert "Flow Hack" in client.get(reverse("my_events")).content.decode()
     assignment = role.assignments.get()
@@ -220,11 +220,9 @@ def test_faculty_who_is_also_a_student(client, event, ready, django_capture_on_c
     TeamMember.objects.create(team=ready["teams"][1], registration=reg)
     role, _ = give_job(event, person, "judge")
     # They never judge their own team.
-    made, notes = services.allocate_room(ready["round"], role, ready["rooms"][1])
-    assert made == 0 and any("is one of its members" in n for n in notes)
-    with pytest.raises(ValidationError):
-        Assignment(round=ready["round"], faculty=role, team=ready["teams"][1], source=Assignment.Source.IMPORT).full_clean()
-    services.allocate_room(ready["round"], role, ready["rooms"][0])
+    made, refused = give_room(ready["round"], role, ready["rooms"][1])
+    assert made == 0 and [one.why for one in refused] == ["they are in this team"]
+    give_room(ready["round"], role, ready["rooms"][0])
     # Login details, first sign-in: My events, with the teams to mark and the hackathon they take part in.
     from people.logins import send_login_details
 
@@ -248,8 +246,8 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
     a = give_job(event, Person.objects.create_user(email="a.judge@kluniversity.in", full_name="Dr. A Judge"), "judge")[0]
     b = give_job(event, Person.objects.create_user(email="b.judge@kluniversity.in", full_name="Dr. B Judge"), "judge")[0]
     round1, round2 = Round.objects.filter(event=event)[:2]
-    services.allocate_room(round1, a, ready["rooms"][0])
-    services.allocate_room(round1, b, ready["rooms"][1])
+    give_room(round1, a, ready["rooms"][0])
+    give_room(round1, b, ready["rooms"][1])
     client.force_login(a.person)
     slug = event.slug
     for name, args in (("hackathon_dashboard", [slug]), ("hackathon_marks", [slug]), ("hackathon_manage_teams", [slug]),
@@ -283,7 +281,7 @@ def test_faculty_never_reach_admin_pages_other_teams_other_hackathons_or_closed_
 
 def test_star_ratings_outside_1_to_5_are_refused_and_marks_are_never_taken_from_the_page(client, event, ready):
     role = give_job(event, Person.objects.create_user(email="max.judge@kluniversity.in", full_name="Dr. Max Judge"), "judge")[0]
-    services.allocate_room(ready["round"], role, ready["rooms"][0])
+    give_room(ready["round"], role, ready["rooms"][0])
     assignment = role.assignments.get()
     client.force_login(role.person)
     url = reverse("hackathon_mark", args=[assignment.pk])

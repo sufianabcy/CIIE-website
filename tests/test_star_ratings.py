@@ -7,10 +7,9 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 
-from hackathon.services import allocate_room
 from judging import services
 from judging.models import Criterion, Score, marks_for_rating
-from tests.marking import typed_marks
+from tests.marking import give_room, typed_marks
 from tests.test_hackathon import hack, setup  # noqa: F401
 
 
@@ -33,7 +32,7 @@ def test_stars_convert_to_marks_using_the_criterion_maximum(max_marks, expected)
 def _alpha(setup):
     a = setup["faculty"][0]
     round1 = setup["rounds"][0]
-    allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     idea, demo = round1.criteria.all()
     return a, a.assignments.get(round=round1, team__name="Alpha"), idea, demo
 

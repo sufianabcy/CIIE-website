@@ -11,7 +11,6 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.text import get_text_list
 
@@ -20,8 +19,8 @@ from access.parts import PARTS, jobs_at
 from access.rules import is_admin
 from access.selectors import own_password_only
 from access.services import give_job
-from judging.models import Assignment, Round, member_conflict, room_conflict, volunteer_conflict
-from judging.rubric import eligible_team_ids
+from judging.allocation import FROM_A_SHEET, RoomsRefused, Rules, give, set_volunteer_rooms, two_rooms
+from judging.models import Assignment, Round
 from people.finder import Found, clean_id, find, find_or_create, find_typed
 from people.models import normalise_email
 from people.services import issue_temp_password, make_faculty
@@ -547,132 +546,7 @@ def import_students(event, upload, by=None, columns=None, only_rows=None, team_m
     return report
 
 
-# --- Allocation ---------------------------------------------------------------
-
-
-class AllocationError(Exception):
-    pass
-
-
-@transaction.atomic
-def allocate_room(round_, faculty, room) -> tuple[int, list[str]]:
-    """Website allocation: this faculty member judges every team in this room in this round.
-
-    One faculty member judges one room per round. Teams they mentor are skipped.
-    Returns (new allocations, notes).
-    """
-    if round_.event_id != faculty.event_id or round_.event_id != room.event_id:
-        raise AllocationError("The round, faculty member and room must belong to the same event.")
-    other = (
-        Assignment.objects.filter(round=round_, faculty=faculty).exclude(team__room=room).select_related("team__room").first()
-    )
-    if other:
-        where = other.team.room.name if other.team.room else "a team with no room"
-        raise AllocationError(
-            f"{faculty} already judges in {where} in {round_}. One faculty member judges one room per round; "
-            f"remove that allocation first."
-        )
-    made, notes = 0, []
-    ids = eligible_team_ids(round_)
-    for team in room.teams.all():
-        if ids is not None and team.pk not in ids:
-            notes.append(f"Skipped {team.name}: it did not advance to {round_.name}.")
-            continue
-        if team.mentor_id == faculty.person_id:
-            notes.append(f"Skipped {team.name}: {faculty} mentors it.")
-            continue
-        if member_conflict(faculty.person_id, team):
-            notes.append(f"Skipped {team.name}: {faculty} is one of its members.")
-            continue
-        assignment = Assignment(round=round_, faculty=faculty, team=team, source=Assignment.Source.WEBSITE)
-        if Assignment.objects.filter(round=round_, faculty=faculty, team=team).exists():
-            continue
-        assignment.full_clean()
-        assignment.save()
-        made += 1
-    if not room.teams.exists():
-        notes.append(f"{room.name} has no teams yet. Allocate again after adding them.")
-    return made, notes
-
-
-@transaction.atomic
-def allocate_teams(round_, faculty_list, teams) -> tuple[int, list[str]]:
-    """Website allocation of a jury panel: every chosen faculty member judges every chosen team in this round.
-
-    The teams must all be in one room (one faculty member judges one room per round). Teams a faculty member mentors,
-    belongs to or takes attendance for are skipped for them, with a note. All or nothing when a rule is broken.
-    """
-    faculty_list, teams = list(faculty_list), list(teams)
-    if not faculty_list or not teams:
-        raise AllocationError("Tick at least one faculty member and at least one team.")
-    if any(x.event_id != round_.event_id for x in [*faculty_list, *teams]):
-        raise AllocationError("The round, faculty and teams must belong to the same event.")
-    rooms = {t.room_id for t in teams}
-    if len(rooms) > 1:
-        names = ", ".join(sorted({t.room.name if t.room else "no room" for t in teams}))
-        raise AllocationError(f"Pick teams from one room: one faculty member judges one room per round. You picked teams in {names}.")
-    room_id = rooms.pop()
-    for faculty in faculty_list:
-        elsewhere = Assignment.objects.filter(round=round_, faculty=faculty).exclude(
-            Q(team__room__isnull=True) if room_id is None else Q(team__room_id=room_id)).select_related("team__room").first()
-        if elsewhere:
-            where = elsewhere.team.room.name if elsewhere.team.room else "a team with no room"
-            raise AllocationError(f"{faculty} already judges in {where} in {round_}. One faculty member judges one room per round; "
-                                  "remove that allocation first, or pick teams in that room.")
-    ids = eligible_team_ids(round_)
-    made, notes = 0, []
-    for team in teams:
-        if ids is not None and team.pk not in ids:
-            notes.append(f"Skipped {team.name}: it did not advance to {round_.name}.")
-            continue
-        for faculty in faculty_list:
-            if team.mentor_id == faculty.person_id:
-                notes.append(f"Skipped {team.name} for {faculty}: they mentor it.")
-                continue
-            why = member_conflict(faculty.person_id, team) or volunteer_conflict(faculty.person_id, team)
-            if why:
-                notes.append(f"Skipped {team.name} for {faculty}: {why}")
-                continue
-            if Assignment.objects.filter(round=round_, faculty=faculty, team=team).exists():
-                continue
-            assignment = Assignment(round=round_, faculty=faculty, team=team, source=Assignment.Source.WEBSITE)
-            assignment.full_clean()
-            assignment.save()
-            made += 1
-    return made, notes
-
-
-@transaction.atomic
-def unallocate_room(round_, faculty, room) -> tuple[int, int]:
-    """Remove this faculty member from this room in this round. Allocations that already have marks stay."""
-    qs = Assignment.objects.filter(round=round_, faculty=faculty, team__room=room)
-    kept = qs.filter(scores__isnull=False).distinct().count()
-    removed, _ = qs.filter(scores__isnull=True).delete()
-    return removed, kept
-
-
-def room_rule_warnings(event) -> list[str]:
-    """Faculty who judge teams in more than one room in one round (possible through imports or room moves)."""
-    rooms = defaultdict(set)
-    for round_name, faculty_name, room_name in Assignment.objects.filter(round__event=event).values_list(
-        "round__name", "faculty__person__full_name", "team__room__name"
-    ):
-        rooms[(round_name, faculty_name)].add(room_name or "no room")
-    return [
-        f"{faculty} judges in {len(r)} rooms in {round_name}: {', '.join(sorted(r))}."
-        for (round_name, faculty), r in sorted(rooms.items())
-        if len(r) > 1
-    ]
-
-
-def mentor_conflicts(event) -> list[str]:
-    """Allocations where the judge mentors the team (possible if the mentor was set after allocating)."""
-    return [
-        f"{a.faculty} mentors {a.team.name} but is allocated to judge it in {a.round}."
-        for a in Assignment.objects.filter(round__event=event, team__mentor=F("faculty__person")).select_related(
-            "faculty__person", "team", "round"
-        )
-    ]
+# --- Who marks which team, from an Excel sheet --------------------------------------------------------------
 
 
 def _find_round(event, text):
@@ -730,8 +604,9 @@ def import_rooms(event, upload, columns=None, only_rows=None) -> ImportReport:
 
 @transaction.atomic
 def import_allocations(event, upload, columns=None, only_rows=None) -> ImportReport:
-    """Rows of (round, faculty, room or team). Breaking the one-room rule is allowed but warned; mentors never judge their team."""
-    report = ImportReport()
+    """Rows of (round, judge, room or team). A sheet may give a judge teams in two rooms of a hackathon, with a warning; nobody gets a
+    team that they mentor or are in."""
+    report, rules = ImportReport(), {}
     headers, rows, _ = _table(upload)
     columns = columns if columns is not None else match_columns(headers, ALLOCATION_COLUMNS)
     names = set(columns.values())
@@ -746,51 +621,33 @@ def import_allocations(event, upload, columns=None, only_rows=None) -> ImportRep
         if not round_:
             report.problems.append(f"Row {line}: no round matches \"{data.get('round', '')}\". Add the rounds first.")
             continue
-        faculty = _find_faculty(event.jobs.judges(), data.get("faculty"))
-        if not faculty:
+        judge = _find_faculty(event.jobs.judges(), data.get("faculty"))
+        if not judge:
             report.problems.append(f"Row {line}: no faculty member of this event matches \"{data.get('faculty', '')}\".")
             continue
-        if not data.get("team") and data.get("member"):
-            registration = find_member_registration(event, data["member"])
-            membership = TeamMember.objects.filter(registration=registration).select_related("team").first() if registration else None
-            if not membership:
-                report.problems.append(f"Row {line}: no student in a team matches \"{data['member']}\".")
-                continue
-            data["team"] = membership.team.name
-        if data.get("team"):
-            teams = list(Team.objects.filter(event=event, name__iexact=data["team"]))
-            if not teams:
-                report.problems.append(f"Row {line}: no team called \"{data['team']}\".")
-                continue
-        else:
-            room = Room.objects.filter(event=event, name__iexact=data.get("room", "")).first()
-            if not room:
-                report.problems.append(f"Row {line}: no room called \"{data.get('room', '')}\".")
-                continue
-            teams = list(room.teams.all())
-        ids = eligible_team_ids(round_)
-        for team in teams:
-            if ids is not None and team.pk not in ids:
-                report.problems.append(f"Row {line}: {team.name} did not advance to {round_.name}. Not allocated.")
-                continue
-            if team.mentor_id == faculty.person_id:
-                report.problems.append(f"Row {line}: {faculty} mentors {team.name}, so they can't judge it. Not allocated.")
-                continue
-            if member_conflict(faculty.person_id, team):
-                report.problems.append(f"Row {line}: {faculty} is a member of {team.name}, so they can't judge it. Not allocated.")
-                continue
-            if Assignment.objects.filter(round=round_, faculty=faculty, team=team).exists():
-                continue
-            clash = room_conflict(round_.pk, faculty.pk, team)
-            if clash:
-                report.warnings.append(f"Row {line}: {faculty}, {team.name}: {clash}")
-            clash = volunteer_conflict(faculty.person_id, team)
-            if clash:
-                report.problems.append(f"Row {line}: {faculty}, {team.name}: {clash}")
-                continue
-            Assignment.objects.create(round=round_, faculty=faculty, team=team, source=Assignment.Source.IMPORT)
-            report.created += 1
+        teams, problem = _teams_in_row(event, data)
+        if problem:
+            report.problems.append(f"Row {line}: {problem}")
+            continue
+        rules[round_] = rules.get(round_) or Rules(round_)
+        made, refused = give(round_, [(judge, team) for team in teams], FROM_A_SHEET, rules[round_])
+        report.created += made
+        report.problems += [f"Row {line}: {one}" for one in refused]
+    report.warnings += two_rooms(event)
     return report
+
+
+def _teams_in_row(event, data) -> tuple[list[Team], str]:
+    """The teams that a row is about: the one it names, the one that a student is in, or all of a room. And why there is none."""
+    if data.get("team"):
+        teams = list(event.teams.filter(name__iexact=data["team"]))
+        return teams, "" if teams else f"no team called \"{data['team']}\"."
+    if data.get("member"):
+        registration = find_member_registration(event, data["member"])
+        member = membership_of(registration) if registration else None
+        return ([member.team], "") if member else ([], f"no student in a team matches \"{data['member']}\".")
+    room = event.rooms.filter(name__iexact=data.get("room", "")).first()
+    return (list(room.teams.all()), "") if room else ([], f"no room called \"{data.get('room', '')}\".")
 
 
 # --- Faculty self-registration --------------------------------------------------
@@ -1022,19 +879,6 @@ def team_row_problem(event, line, name, slots, seen_teams, seen_people) -> str:
 
 
 # --- Volunteers' rooms, and who does what from Excel -----------------------------------------------------
-
-
-class RoomsRefused(Exception):
-    """Why someone can't look after these rooms, in words for the page."""
-
-
-def set_volunteer_rooms(job, rooms):
-    """The rooms a volunteer looks after. They take attendance there, so they never judge a team in one of them."""
-    judged = (Assignment.objects.filter(round__event=job.event, faculty__person=job.person, team__room__in=rooms)
-              .order_by("team__room__name", "team__name").values_list("team__name", "team__room__name").distinct())
-    if judged:
-        raise RoomsRefused(" ".join(f"{job.person.display_name} judges {team} in {room}, so they can't volunteer there." for team, room in judged))
-    job.rooms.set(rooms)
 
 
 def rooms_from_text(event, text) -> tuple[list, list[str]]:

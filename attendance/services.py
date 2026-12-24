@@ -14,7 +14,7 @@ from django.utils.text import capfirst, get_text_list
 
 from access.models import EventJob
 from access.services import give_job
-from hackathon.services import set_volunteer_rooms
+from judging.allocation import set_volunteer_rooms
 from people.finder import find_typed
 from people.models import Person, is_kl_email, is_kl_id
 from people.services import issue_temp_password

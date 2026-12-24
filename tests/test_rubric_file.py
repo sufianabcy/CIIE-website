@@ -13,9 +13,8 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
-from tests.marking import typed_marks
+from tests.marking import give_room, typed_marks
 from access.services import change_job, give_job
-from hackathon import services
 from judging import rubric, rubric_file
 from judging.models import Round, Score
 from tests.test_hackathon import hack, make_faculty, setup  # noqa: F401
@@ -113,7 +112,7 @@ def test_a_round_with_marks_is_locked_and_nothing_is_imported(client, setup, adm
     event = setup["event"]
     round1, round2 = setup["rounds"]
     a = setup["faculty"][0]
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     idea, demo = round1.criteria.all()
     typed_marks(a.assignments.first(), {idea: 5, demo: 10}, "", False)
     assert Score.objects.exists()
@@ -134,7 +133,7 @@ def test_reimporting_the_same_file_after_marks_exist_is_allowed(setup):
     import_sample(event)
     round1 = Round.objects.get(event=event, position=1)
     a = setup["faculty"][0]
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     first = round1.criteria.first()
     typed_marks(a.assignments.first(), {first: 30}, "", False)
     result = import_sample(event)  # no round changes, so nothing is locked
@@ -217,7 +216,7 @@ def test_guidance_and_band_meanings_show_on_the_marksheet(client, setup):
     import_sample(event)
     round1 = Round.objects.get(event=event, position=1)
     a = setup["faculty"][0]
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     client.force_login(a.person)
     page = client.get(reverse("hackathon_mark", args=[a.assignments.first().pk])).content.decode()
     assert 'data-testid="marksheet-guidance"' in page and "Sample guidance for judges" in page

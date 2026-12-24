@@ -5,7 +5,6 @@ from io import BytesIO, StringIO
 
 import pytest
 from django.contrib import admin as django_admin
-from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
@@ -15,6 +14,7 @@ from access.services import change_job, give_job
 from home.exports import build_export
 from events.models import Event, EventKind, Question
 from hackathon import services
+from judging.allocation import AllocationError, not_theirs_any_more, two_rooms
 from judging.models import Assignment, Criterion, MarkChange, Round, Score
 from judging.services import close_round_now, open_round_now
 from people.models import Person
@@ -24,7 +24,7 @@ from registrations.services import register
 from spreadsheets.reading import NotExcel
 from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of, xlsx
-from tests.marking import typed_marks
+from tests.marking import give_room, typed_marks
 from tests.reading import words
 
 GOOD_PASSWORD = "river-lantern-42"
@@ -248,27 +248,15 @@ def test_room_allocation_one_room_per_round_and_mentors_skipped(setup):
     r1, r2 = setup["rooms"]
     a, b, c = setup["faculty"]
     round1, round2 = setup["rounds"]
-    assert services.allocate_room(round1, a, r1) == (2, [])
+    assert give_room(round1, a, r1) == (2, [])
     assert set(a.assignments.values_list("team__name", flat=True)) == {"Alpha", "Beta"}
-    with pytest.raises(services.AllocationError, match="one room per round"):
-        services.allocate_room(round1, a, r2)
-    assert services.allocate_room(round2, a, r2)[0] == 1  # another round, another room: fine
-    made, notes = services.allocate_room(round1, c, r2)
-    assert made == 0 and "mentors it" in notes[0]
+    with pytest.raises(AllocationError, match="one room per round"):
+        give_room(round1, a, r2)
+    assert give_room(round2, a, r2)[0] == 1  # another round, another room: fine
+    made, refused = give_room(round1, c, r2)
+    assert made == 0 and str(refused[0]) == "Dr. C does not get Gamma: they mentor this team."
     # Allocating the same room again adds nothing.
-    assert services.allocate_room(round1, a, r1)[0] == 0
-
-
-def test_model_validation_enforces_room_rule_and_mentor_conflict(setup):
-    a, b, c = setup["faculty"]
-    round1 = setup["rounds"][0]
-    teams = setup["teams"]
-    Assignment.objects.create(round=round1, faculty=a, team=teams["Alpha"])
-    with pytest.raises(ValidationError, match="one room per round"):
-        Assignment(round=round1, faculty=a, team=teams["Gamma"]).full_clean()
-    Assignment(round=round1, faculty=a, team=teams["Gamma"], source=Assignment.Source.IMPORT).full_clean()  # imports only warn
-    with pytest.raises(ValidationError, match="mentors"):
-        Assignment(round=round1, faculty=c, team=teams["Gamma"], source=Assignment.Source.IMPORT).full_clean()
+    assert give_room(round1, a, r1)[0] == 0
 
 
 def test_allocation_import_warns_on_two_rooms_and_refuses_mentors(setup):
@@ -282,10 +270,10 @@ def test_allocation_import_warns_on_two_rooms_and_refuses_mentors(setup):
         ["Round 1", "nobody@kluniversity.in", "R1", ""],
     ]))
     assert report.created == 3
-    assert len(report.warnings) == 1 and "Gamma" in report.warnings[0]
-    assert len(report.problems) == 3 and "mentors Gamma" in report.problems[0]
+    assert report.warnings == ["Dr. A judges in 2 rooms in Round 1: R1, R2."]
+    assert len(report.problems) == 3 and report.problems[0] == "Row 4: Dr. C does not get Gamma: they mentor this team."
     assert not Assignment.objects.filter(faculty=setup["faculty"][2]).exists()
-    assert services.room_rule_warnings(event) == ["Dr. A judges in 2 rooms in Round 1: R1, R2."]
+    assert two_rooms(event) == ["Dr. A judges in 2 rooms in Round 1: R1, R2."]
     warnings = rows_of(build_export(event, "allocations", None)[1], "Warnings")
     assert warnings[1][0].startswith("Dr. A judges in 2 rooms")
 
@@ -293,7 +281,7 @@ def test_allocation_import_warns_on_two_rooms_and_refuses_mentors(setup):
 def test_moving_one_team_that_would_split_a_faculty_is_blocked(client, setup, admin_user):
     r1, r2 = setup["rooms"]
     a = setup["faculty"][0]
-    services.allocate_room(setup["rounds"][0], a, r1)
+    give_room(setup["rounds"][0], a, r1)
     alpha = setup["teams"]["Alpha"]
     assert "two rooms" in services.room_change_warnings(alpha, r2)[0]
     client.force_login(admin_user)
@@ -324,8 +312,8 @@ def test_faculty_see_only_their_teams_and_their_own_marks(client, setup, make_ev
     r1, r2 = setup["rooms"]
     a, b, c = setup["faculty"]
     round1 = setup["rounds"][0]
-    services.allocate_room(round1, a, r1)
-    services.allocate_room(round1, b, r1)
+    give_room(round1, a, r1)
+    give_room(round1, b, r1)
     b_alpha = b.assignments.get(team__name="Alpha")
     Score.objects.create(assignment=b_alpha, criterion=round1.criteria.get(label="Demo"), marks=Decimal("17.25"))
     b_alpha.submitted_at = timezone.now()
@@ -350,8 +338,8 @@ def test_faculty_see_only_their_teams_and_their_own_marks(client, setup, make_ev
 def test_marks_only_while_the_round_is_open_then_submit_locks(client, setup):
     a = setup["faculty"][0]
     round1, round2 = setup["rounds"]
-    services.allocate_room(round1, a, setup["rooms"][0])
-    services.allocate_room(round2, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
+    give_room(round2, a, setup["rooms"][0])
     idea, demo = round1.criteria.all()
     client.force_login(a.person)
 
@@ -390,7 +378,7 @@ def test_an_organiser_sees_their_hackathon_only_and_cannot_change_marks(client, 
     event = setup["event"]
     a = setup["faculty"][0]
     round1 = setup["rounds"][0]
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     assignment = a.assignments.first()
     Score.objects.create(assignment=assignment, criterion=round1.criteria.first(), marks=Decimal("7.5"))
     give_job(event, organiser, "organiser", switches={"see_marks": True})
@@ -417,7 +405,7 @@ def test_admin_changes_a_submitted_mark_with_a_recorded_reason(client, setup, ad
     event = setup["event"]
     a = setup["faculty"][0]
     round1 = setup["rounds"][0]
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     assignment = a.assignments.get(team__name="Alpha")
     idea, demo = round1.criteria.all()
     typed_marks(assignment, {idea: 3, demo: 10}, "ok", submit=True)
@@ -451,7 +439,7 @@ def test_students_and_outsiders_reach_nothing(client, setup, make_person):
     assert client.get(reverse("hackathon_dashboard", args=[event.slug])).status_code == 403
     assert client.get(reverse("hackathon_judge_event", args=[event.slug])).status_code == 404
     a = setup["faculty"][0]
-    services.allocate_room(setup["rounds"][0], a, setup["rooms"][0])
+    give_room(setup["rounds"][0], a, setup["rooms"][0])
     assert client.get(reverse("hackathon_mark", args=[a.assignments.first().pk])).status_code == 404
     assert client.get(reverse("event_export", args=[event.slug, "marks"])).status_code == 403
 
@@ -464,8 +452,8 @@ def test_marks_export_final_rounds_and_rubric(setup, admin_user):
     a, b, _ = setup["faculty"]
     round1 = setup["rounds"][0]
     idea, demo = round1.criteria.all()
-    services.allocate_room(round1, a, setup["rooms"][0])
-    services.allocate_room(round1, b, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
+    give_room(round1, b, setup["rooms"][0])
     for faculty, marks in ((a, (8, 12)), (b, (6, 16))):
         assignment = faculty.assignments.get(team__name="Alpha")
         typed_marks(assignment, {idea: marks[0], demo: marks[1]}, "ok", submit=True)
@@ -491,7 +479,7 @@ def test_marks_export_final_rounds_and_rubric(setup, admin_user):
 
 def test_portal_pages_load_and_the_admin_has_no_hackathon_models(client, setup, organiser, admin_user):
     event = setup["event"]
-    services.allocate_room(setup["rounds"][0], setup["faculty"][0], setup["rooms"][0])
+    give_room(setup["rounds"][0], setup["faculty"][0], setup["rooms"][0])
     row, _ = give_job(event, organiser, "organiser")
     slug = event.slug
     lists = [*(f"hackathon_manage_{name}" for name in ("students", "teams", "rooms", "faculty", "rounds", "allocations", "fields")), "event_people"]
@@ -535,7 +523,7 @@ def test_seed_demo_builds_the_demo_hackathon_and_can_run_twice(db):
     for room in event.rooms.all():
         assert room.capacity and room.teams.count() <= room.capacity
     assert not Assignment.objects.filter(team__name="Team Pulse", faculty__person__employee_id="KLF102").exists()
-    assert services.room_rule_warnings(event) == [] and services.mentor_conflicts(event) == []
+    assert two_rooms(event) == [] and not_theirs_any_more(event) == []
 
 
 # --- Students: My hackathon --------------------------------------------------------
@@ -586,8 +574,8 @@ def test_students_never_see_their_jury_or_any_faculty_name(client, setup):
     r1, r2 = setup["rooms"]
     a, b, c = setup["faculty"]
     round1 = setup["rounds"][0]
-    services.allocate_room(round1, a, r1)
-    services.allocate_room(round1, b, r2)
+    give_room(round1, a, r1)
+    give_room(round1, b, r2)
     client.force_login(_student(setup["teams"]["Alpha"]))
     url = reverse("my_hackathon", args=[event.slug])
     assert b"Dr. A" not in client.get(url).content
@@ -603,9 +591,9 @@ def test_marks_show_only_after_publishing_and_only_own_submitted_marks(client, s
     a, b, _ = setup["faculty"]
     round1 = setup["rounds"][0]
     idea, demo = round1.criteria.all()
-    services.allocate_room(round1, a, r1)
-    services.allocate_room(round1, b, r1)
-    services.allocate_room(round1, make_faculty(event, "D"), r2)
+    give_room(round1, a, r1)
+    give_room(round1, b, r1)
+    give_room(round1, make_faculty(event, "D"), r2)
     typed_marks(a.assignments.get(team__name="Alpha"), {idea: 8, demo: 12}, "", submit=True)
     typed_marks(b.assignments.get(team__name="Alpha"), {idea: 6, demo: 15}, "", submit=True)
     typed_marks(a.assignments.get(team__name="Beta"), {idea: 9.75, demo: 19.25}, "", submit=True)
@@ -665,7 +653,7 @@ def test_faculty_request_is_pending_with_no_access_until_approved(client, setup,
     from mailer.models import OutboxEmail
 
     event = setup["event"]
-    services.allocate_room(setup["rounds"][0], setup["faculty"][0], setup["rooms"][0])
+    give_room(setup["rounds"][0], setup["faculty"][0], setup["rooms"][0])
     applicant = make_person(email="new@kluniversity.in")
     assert client.get(reverse("faculty_register")).status_code == 302  # sign in first
     client.force_login(applicant)
@@ -843,7 +831,7 @@ def test_each_switch_allows_then_forbids(client, setup, running, admin_user):
     r1 = setup["rooms"][0]
     a, b, _ = setup["faculty"]
     round1 = setup["rounds"][0]
-    services.allocate_room(round1, a, r1)
+    give_room(round1, a, r1)
     assignment = a.assignments.get(team__name="Alpha")
     idea, demo = round1.criteria.all()
     typed_marks(assignment, {idea: 5, demo: 5}, "", submit=True)

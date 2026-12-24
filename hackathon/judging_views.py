@@ -17,7 +17,7 @@ from django.views.decorators.cache import never_cache
 
 from access.rules import Rights
 from access.selectors import event_for
-from judging import allocation as judging, rubric
+from judging import allocation, rubric
 from judging.models import Assignment, Round
 from judging.selectors import chosen_round, events_to_copy_from, rounds_with_counts, standings
 from teams.models import team_number_order
@@ -116,7 +116,7 @@ def who_marks(request, event):
         if not rights.can("edit_allocations"):
             raise PermissionDenied
         if form and form.is_valid():
-            _share_out(request, event, all_rounds if form.cleaned_data.get("every_round") else [round_], form.cleaned_data["per_team"])
+            _share_out(request, all_rounds if form.cleaned_data.get("every_round") else [round_], form.cleaned_data["per_team"])
             return redirect(f"{_address(event, 'allocations')}?round={round_.pk}")
     theirs = defaultdict(list)
     for assignment in rubric.sheets_of(round_).select_related("team") if round_ else []:
@@ -126,18 +126,18 @@ def who_marks(request, event):
     return render(request, "hackathon/who_marks.html", {
         "event": event, "can": rights, "teams": teams, "judges": working, "rounds": all_rounds, "round": round_, "form": form,
         "rows": rows, "given": any(theirs.values()),
-        "alone": sorted(judging.without_a_judge(round_), key=team_number_order) if form else [],
+        "alone": sorted(allocation.without_a_judge(round_), key=team_number_order) if form else [],
     })
 
 
-def _share_out(request, event, rounds, per_team) -> None:
-    given, short = judging.share_out(event, rounds, per_team)
-    if short:
-        names = get_text_list([team.name for team in short], "and")
+def _share_out(request, rounds, per_team) -> None:
+    shared = allocation.share_out(rounds, per_team)
+    if shared.short:
+        names = get_text_list([team.name for team in shared.short], "and")
         messages.warning(request, f"Too few judges may mark {names}: nobody marks a team that they guide or are in.")
-    if given:
+    if shared.given:
         messages.success(request, "Done. Every judge has about as many teams.")
-    elif not short:
+    elif not shared.short:
         messages.info(request, "Nothing changed: every team has that many judges already.")
 
 
@@ -151,32 +151,33 @@ def judge_teams(request, slug, pk):
     round_ = chosen_round(all_rounds, request.GET.get("round"))
     if event.has("rooms") or round_ is None:  # where the teams have rooms, a judge gets the teams of one room
         raise Http404
-    teams = sorted(judging.eligible_teams(round_), key=team_number_order)
+    teams = sorted(rubric.eligible_teams(round_).select_related("room"), key=team_number_order)
     given, others = defaultdict(dict), defaultdict(list)
-    for assignment in Assignment.objects.filter(round__event=event).select_related("faculty__person").prefetch_related("scores"):
+    for assignment in Assignment.objects.filter(round__event=event).select_related("faculty__person"):
         if assignment.faculty_id == judge.pk:
             given[assignment.round_id][assignment.team_id] = assignment
         elif assignment.round_id == round_.pk:
             others[assignment.team_id].append(assignment.faculty.person.display_name)
     now = given[round_.pk]
-    marked = {team: assignment for team, assignment in now.items() if assignment.scores.all()}
+    begun = set(round_.assignments.filter(faculty=judge).begun().values_list("team", flat=True))
+    marked = {team: assignment for team, assignment in now.items() if team in begun}
     back = f"{_address(event, 'allocations')}?round={round_.pk}"
     if request.method == "POST":
         ticked = [team for team in teams if str(team.pk) in request.POST.getlist("teams") or team.pk in marked]
         _set_teams(request, judge, all_rounds if request.POST.get("every_round") else [round_], ticked)
         return redirect(back)
-    closed = judging.closed_to(judge)
+    rules = allocation.Rules(round_)
     return render(request, "hackathon/judge_teams.html", {
         "event": event, "can": Rights(request.user, event), "judge": judge, "round": round_, "rounds": all_rounds, "back": back,
         "every_round": all(set(given[other.pk]) in (set(), set(now)) for other in all_rounds),
-        "rows": [{"team": team, "ticked": team.pk in now, "marked": marked.get(team.pk), "closed": closed.get(team.pk, ""),
+        "rows": [{"team": team, "ticked": team.pk in now, "marked": marked.get(team.pk), "closed": rules.why_never(judge, team),
                   "others": others[team.pk]} for team in teams],
     })
 
 
 def _set_teams(request, judge, rounds, teams) -> None:
     for round_ in rounds:
-        if stay := judging.set_teams(judge, round_, teams):
+        if stay := allocation.set_teams(judge, round_, teams):
             names = get_text_list([team.name for team in stay], "and")
             messages.warning(request, f"{round_.name}: {names} stayed, because this judge has given them marks there.")
     messages.success(request, f"Saved the teams of {judge.person.display_name}.")

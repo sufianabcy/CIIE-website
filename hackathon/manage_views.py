@@ -29,7 +29,7 @@ from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, own_password_only
 from access.services import change_job, give_job, remove_job
 from events.fields import MomentInput
-from judging import rubric, rubric_file
+from judging import allocation, rubric, rubric_file
 from judging.models import Assignment, Criterion, Round
 from judging.selectors import events_to_copy_from
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
@@ -43,7 +43,7 @@ from teams.models import Room, Team, team_number_order
 from teams.selectors import locked_reason, made_up_teams, not_in_a_team, rules_of, size_limits, teams_in_order
 
 from . import fields as detail_fields
-from . import judging_views, services
+from . import judging_views
 from . import rooms as room_tools
 from .forms import BaseCriterionFormSet
 from .models import FieldDefinition
@@ -933,25 +933,23 @@ def allocations(request, slug):
 @login_required
 def allocations_clear(request, slug):
     """Remove (reset) every allocation of the event, after typing a phrase."""
-    from . import bulk
-
     event = event_for(request.user, slug, "edit_allocations", "judges")
-    can_marks = can(request.user, "change_marks", event)
+    can_marks, sheets = can(request.user, "change_marks", event), Assignment.objects.filter(round__event=event)
     back = _url(event, "allocations")
     if request.method == "POST":
         if request.POST.get("confirm", "").strip().upper() != CLEAR_WORD:
             messages.error(request, f"Nothing was removed. Type {CLEAR_WORD} exactly to confirm.")
         else:
             include = can_marks and request.POST.get("include_marked") == "1"
-            done = bulk.clear_allocations(event, include_marked=include)
-            text = f"{done['removed']} allocation{'s' if done['removed'] != 1 else ''} removed."
-            if done["total"] - done["removed"]:
-                text += f" {done['total'] - done['removed']} with marks were kept."
+            removed, kept = allocation.take_away(sheets, with_marks=include)
+            text = f"{removed} allocation{'s' if removed != 1 else ''} removed."
+            if kept:
+                text += f" {kept} with marks were kept."
             messages.success(request, text)
             return redirect(back)
     return render(request, "hackathon/clear_allocations.html", _ctx(
         request, event, "allocations", title="Remove all allocations", back=back,
-        counts=bulk.allocation_counts(event), can_marks=can_marks, word=CLEAR_WORD,
+        marked=sheets.begun().count(), unmarked=sheets.exclude(pk__in=sheets.begun()).count(), can_marks=can_marks, word=CLEAR_WORD,
     ))
 
 
@@ -974,12 +972,11 @@ def allocate_teams(request, slug):
     try:
         with transaction.atomic():  # every round or none
             for r in rounds:
-                n, round_notes = services.allocate_teams(r, faculty_list, teams)
+                n, refused = allocation.give_teams(r, faculty_list, teams)
                 made += n
-                notes += [f"{r}: {note}" for note in round_notes] if every_round else round_notes
-    except (services.AllocationError, ValidationError) as exc:
-        text = " ".join(exc.messages) if isinstance(exc, ValidationError) else str(exc)
-        messages.error(request, (f"Nothing was allocated. {text}" if every_round else text))
+                notes += [f"{r}: {one}" if every_round else str(one) for one in refused]
+    except allocation.AllocationError as exc:
+        messages.error(request, f"Nothing was allocated. {exc}" if every_round else str(exc))
         return redirect("hackathon_manage_allocations", slug)
     where = "every round (the same jury and room)" if every_round else str(round_)
     messages.success(request, f"{made} allocation{'s' if made != 1 else ''} made in {where}: "
@@ -993,12 +990,14 @@ def allocate_teams(request, slug):
 @require_POST
 def allocation_delete(request, slug, pk):
     event = event_for(request.user, slug, "edit_allocations", "judges")
-    a = get_object_or_404(Assignment, pk=pk, round__event=event)
-    if a.scores.exists() and not can(request.user, "change_marks", event):
-        messages.error(request, "This allocation has marks. Only someone allowed to change marks can remove it.")
-    else:
-        a.delete()
+    sheet = Assignment.objects.filter(pk=pk, round__event=event)
+    if not sheet:
+        raise Http404
+    removed, _ = allocation.take_away(sheet, with_marks=can(request.user, "change_marks", event))
+    if removed:
         messages.success(request, "Allocation removed.")
+    else:
+        messages.error(request, "This allocation has marks. Only someone allowed to change marks can remove it.")
     return redirect("hackathon_manage_allocations", slug)
 
 

@@ -8,7 +8,6 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -21,6 +20,7 @@ from access.rules import Rights, can, must
 from access.selectors import event_for, volunteer_rooms
 from attendance.selectors import open_links
 from events.models import Event
+from judging import allocation
 from judging.models import Assignment, Round
 from spreadsheets.writing import Book, download
 from teams.models import Room, Team
@@ -70,24 +70,42 @@ def random_allocate(request, slug):
         messages.error(request, "Choose a different round to copy from.")
         return redirect("hackathon_dashboard", slug)
     back = "hackathon_manage_allocations" if request.POST.get("back") == "allocations" else "hackathon_dashboard"
-    try:
-        with transaction.atomic():
-            made, notes = room_tools.random_allocate(d["round"], d["per_team"], d["copy_from"], d["only_unallocated"],
-                                                     teams_per_jury=d["teams_per_jury"])
-            if d["every_round"] and not d["copy_from"]:
-                for other in Round.objects.filter(event=event).exclude(pk=d["round"].pk):
-                    made += room_tools.random_allocate(other, copy_from=d["round"])[0]
-    except ValidationError as exc:
-        messages.error(request, " ".join(exc.messages))
+    judges = event.jobs.judges().active().count()
+    if not judges:
+        messages.error(request, "Add faculty first.")
         return redirect(back, slug)
-    where = "every round (the same juries and teams)" if d["every_round"] and not d["copy_from"] else str(d["round"])
+    if d["copy_from"]:
+        made, shared = allocation.copy_teams(d["copy_from"], d["round"]), None
+    else:
+        others = list(event.rounds.exclude(pk=d["round"].pk)) if d["every_round"] else []
+        shared = allocation.share_out([d["round"], *others], min(d["per_team"], judges), in_groups=True, most=d["teams_per_jury"],
+                                      again=not d["only_unallocated"])
+        made = shared.given
+    where = "every round (the same juries and teams)" if d["every_round"] and shared else str(d["round"])
     messages.success(request, f"{made} allocation(s) made in {where}.")
-    for note in notes:
+    for note in _what_to_know(shared, d) if shared else []:
         messages.warning(request, note)
     if back == "hackathon_manage_allocations":
         return redirect(back, slug)
     messages.info(request, "Next: assign rooms.")
     return redirect(f"{reverse('hackathon_rooms_plan', args=[slug])}?round={d['round'].pk}")
+
+
+def _what_to_know(shared, wanted) -> list[str]:
+    """What an organiser should know after the teams were shared out among the juries."""
+    juries, size, most = len(shared.groups), wanted["per_team"], wanted["teams_per_jury"]
+    notes, bigger = [], [jury for jury in shared.groups if len(jury) > size]
+    if not shared.given and not shared.short:
+        notes.append("Every team already has faculty in this round.")
+    if bigger:
+        notes.append(f"{sum(map(len, shared.groups))} faculty don't split evenly into juries of {size}, so "
+                     f"{len(bigger)} jur{'y has' if len(bigger) == 1 else 'ies have'} {max(map(len, bigger))}.")
+    if shared.idle:
+        notes.append(f"{len(shared.idle)} jur{'y' if len(shared.idle) == 1 else 'ies'} got no teams: there are enough juries already.")
+    if shared.short:
+        why = f"{juries} jur{'y' if juries == 1 else 'ies'} × {most} teams isn't enough" if most else "nobody may judge them"
+        notes.append(f"{len(shared.short)} team(s) not allocated: {why}. Left: {', '.join(team.name for team in shared.short)}.")
+    return notes + [str(refused) for refused in shared.refused]
 
 
 @never_cache
@@ -120,11 +138,9 @@ def rooms_plan(request, slug):
     plan = room_tools.plan_rooms(round_) if round_ else None
     teams = Prefetch("teams", Team.objects.order_by("name"))
     current = [(room, room.teams.all()) for room in Room.objects.filter(event=event).order_by("block", "floor", "name").prefetch_related(teams)]
-    from .services import room_rule_warnings
-
     return render(request, "hackathon/rooms_plan.html", {
         "event": event, "round": round_, "rounds": Round.objects.filter(event=event), "plan": plan, "current": current,
-        "can_edit": can_edit, "conflicts": room_rule_warnings(event),
+        "can_edit": can_edit, "conflicts": allocation.two_rooms(event),
         "faculty": event.jobs.judges().filter(assignments__round=round_).distinct().select_related("person") if round_ else [],
         "rooms": Room.objects.filter(event=event),
     })

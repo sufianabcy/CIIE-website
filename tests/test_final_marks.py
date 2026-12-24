@@ -13,8 +13,7 @@ from openpyxl import load_workbook
 
 from access.services import change_job, give_job
 from home.exports import build_export
-from tests.marking import typed_marks
-from hackathon import services
+from tests.marking import give_room, typed_marks
 from judging import rubric_file
 from judging.models import Round, RoundOutcome
 from people.models import Person
@@ -60,7 +59,7 @@ def marked(make_event, admin_user):
     }
     for i, round_ in enumerate(rounds):
         for judge in judges:
-            services.allocate_room(round_, judge, room)
+            give_room(round_, judge, room)
         criteria = list(round_.criteria.all())
         for (ri, number, judge), (marks, extras) in plan.items():
             if ri != i:

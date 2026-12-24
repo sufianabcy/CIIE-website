@@ -7,7 +7,6 @@ from decimal import Decimal
 
 import pytest
 from django.core import mail
-from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 
@@ -22,6 +21,7 @@ from people.models import Person
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of, xlsx
+from tests.marking import give_room
 
 Job = EventJob.Job
 
@@ -46,7 +46,7 @@ def hack(make_event, make_person):
         TeamMember.objects.create(team=team, registration=reg)
         judge = make_person(email=f"judge{i}@kluniversity.in", full_name=f"Dr. Judge {i}", employee_id=f"EMP10{i}")
         role = give_job(event, judge, Job.JUDGE)[0]
-        services.allocate_room(round1, role, room)
+        give_room(round1, role, room)
         teams.append(team)
         judges.append(role)
     first = Assignment.objects.get(team=teams[0])
@@ -373,8 +373,8 @@ def test_a_volunteer_never_judges_the_teams_they_take_attendance_for(client, pag
     page(event).change(row, is_active="on", rooms=[l503.pk])
     assert row.rooms.get() == l503
     round2 = Round.objects.create(event=event, name="Round 2", position=2)
-    with pytest.raises(ValidationError, match="volunteer in L503"):
-        services.allocate_room(round2, judge, l503)
+    made, not_given = give_room(round2, judge, l503)
+    assert made == 0 and "they volunteer in L503" in str(not_given[0])
     report = services.import_allocations(event, xlsx([["Round", "Faculty", "Team"], ["Round 2", judge.person.email, "Team L503"]]))
     assert "volunteer in L503" in report.problems[0]
     assert not Assignment.objects.filter(round=round2).exists()

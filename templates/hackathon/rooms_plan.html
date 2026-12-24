@@ -28,7 +28,7 @@
         <thead><tr><th>Room</th><th>Faculty</th><th>Teams</th><th class="text-end">Used / max</th></tr></thead>
         <tbody>{% for room, groups, used in plan.rooms %}<tr>
           <td><strong>{{ room.name }}</strong></td>
-          <td>{% for g in groups %}{% for f in g.faculty %}{{ f }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if not forloop.last and g.faculty %}<br>{% endif %}{% empty %}—{% endfor %}</td>
+          <td>{% for g in groups %}{% for f in g.judges %}{{ f }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if not forloop.last and g.judges %}<br>{% endif %}{% empty %}—{% endfor %}</td>
           <td>{% for g in groups %}{% for t in g.teams %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if not forloop.last %}; {% endif %}{% empty %}—{% endfor %}</td>
           <td class="text-end num">{{ used }} / {{ room.capacity }}</td>
         </tr>{% endfor %}</tbody>

@@ -1,5 +1,6 @@
 """Judging at an ideathon or a pitching day: the rounds, each with a mark sheet, and which judge marks which team. (A hackathon
-has pages of its own for this, see test_rubric.py, test_bulk.py and test_faculty_flow.py.)"""
+has pages of its own for this, see test_rubric.py, test_bulk.py and test_faculty_flow.py. The rules for who may mark whom are in
+test_allocation.py.)"""
 
 from datetime import timedelta
 from decimal import Decimal
@@ -12,11 +13,13 @@ from django.utils import timezone
 from access.models import EventJob
 from access.services import change_job, give_job
 from events.models import Event
-from judging import allocation as judging, rubric
-from judging.models import Assignment, Criterion, Round
+from judging import rubric
+from judging.allocation import share_out
+from judging.models import Assignment, Round
 from judging.services import hide_marks, save_ratings, show_marks
 from registrations.services import register
-from teams.models import Team, TeamMember
+from teams.models import TeamMember
+from tests.marking import give, give_marks, make_round, make_teams
 from tests.reading import words
 
 pytestmark = pytest.mark.django_db
@@ -40,29 +43,6 @@ def judge_at(make_person):
 def boss(client, admin_user):
     client.force_login(admin_user)
     return admin_user
-
-
-def make_teams(event, *names) -> list[Team]:
-    return [Team.objects.create(event=event, name=name) for name in names]
-
-
-def make_round(event, name="Final", *lines, **details) -> Round:
-    """An open round with a mark sheet: make_round(event, "Final", ("Idea", 10))."""
-    now = timezone.now()
-    times = {"opens_at": now - timedelta(hours=1), "closes_at": now + timedelta(hours=1)}
-    round_ = Round.objects.create(event=event, name=name, position=event.rounds.count() + 1, **{**times, **details})
-    for position, (label, marks) in enumerate(lines or [("Idea", 10)], start=1):
-        Criterion.objects.create(round=round_, label=label, max_marks=marks, position=position)
-    rubric.set_total(round_)
-    return round_
-
-
-def give(judge, round_, *teams) -> list[Assignment]:
-    return [Assignment.objects.create(round=round_, faculty=judge, team=team) for team in teams]
-
-
-def give_marks(assignment, stars=4, submit=True) -> None:
-    save_ratings(assignment, dict.fromkeys(assignment.round.criteria.all(), stars), "", submit=submit)
 
 
 def address(name, event, *args) -> str:
@@ -248,33 +228,6 @@ def test_what_is_missing_first(client, ideathon, boss, judge_at):
     assert "2 of 2 teams have no judge in Final: Comet, Rocket." in says() and "No teams yet" in says()
 
 
-def test_sharing_out_is_fair(ideathon, judge_at):
-    judges, teams = [judge_at(ideathon, f"Prof. {n}") for n in range(4)], make_teams(ideathon, *(f"Team {n}" for n in range(10)))
-    first, final = make_round(ideathon, "First look"), make_round(ideathon, "Final")
-    given, short = judging.share_out(ideathon, [first, final], 2)
-    assert (given, short) == (40, [])
-    for round_ in (first, final):
-        assert {team.assignments.filter(round=round_).count() for team in teams} == {2}
-        assert {judge.assignments.filter(round=round_).count() for judge in judges} == {5}
-    for team in teams:  # whoever saw the team in the first round sees it again
-        assert set(team.assignments.filter(round=first).values_list("faculty")) == set(team.assignments.filter(round=final).values_list("faculty"))
-    assert judging.share_out(ideathon, [first, final], 2) == (0, [])  # what is there stays
-
-
-def test_nobody_gets_a_team_they_guide_or_are_in(make_event, judge_at):
-    event = make_event(kind="session", title="Quiz", blocks=["names", "teams", "judges", "mentors"])
-    guide, member = judge_at(event, "Prof. Guide"), judge_at(event, "Prof. Member")
-    guided, joined, free = make_teams(event, "Guided", "Joined", "Free")
-    Team.objects.filter(pk=guided.pk).update(mentor=guide.person)
-    TeamMember.objects.create(team=joined, registration=register(event=event, person=member.person)[0])
-    round_ = make_round(event)
-    given, short = judging.share_out(event, [round_], 2)
-    assert (given, short) == (4, [guided, joined])  # each of these two has only one judge who may mark it
-    theirs = lambda judge: set(judge.assignments.values_list("team__name", flat=True))  # noqa: E731
-    assert theirs(guide) == {"Joined", "Free"} and theirs(member) == {"Guided", "Free"}
-    assert judging.set_teams(guide, round_, [guided, free]) == [] and theirs(guide) == {"Free"}  # nor by hand
-
-
 def test_a_judge_who_is_switched_off_gets_no_teams(client, ideathon, boss, judge_at):
     on, off = judge_at(ideathon, "Prof. On"), judge_at(ideathon, "Prof. Off")
     change_job(off, is_active=False)
@@ -313,7 +266,6 @@ def test_a_team_with_marks_stays_with_its_judge(client, ideathon, boss, organise
     page_address = address("judge_teams", ideathon, judge.pk)
     client.post(page_address, {"teams": []})
     assert [a.team for a in judge.assignments.all()] == [rocket] and marked.scores.exists()
-    assert judging.set_teams(judge, round_, [comet]) == [rocket]  # whatever page asks for it
 
     take_away = address("manage_allocation_delete", ideathon, marked.pk)
     assert take_away in client.get(page_address).content.decode()
@@ -455,7 +407,7 @@ def test_an_admin_chooses_who_goes_on(client, two_rounds, boss, make_person):
     for team in two_rounds.teams.all():
         people[team.name] = make_person()
         TeamMember.objects.create(team=team, registration=register(event=two_rounds, person=people[team.name])[0], is_leader=True)
-    judging.share_out(two_rounds, [final], 1)
+    share_out([final], 1)
     page = client.get(address("advance", two_rounds, first.pk))
     assert [row.ticked for row in page.context["rows"]] == [False] * 4  # nobody goes on by themselves
     assert "Tick the teams that go on first." in client.post(address("advance", two_rounds, first.pk)).content.decode()

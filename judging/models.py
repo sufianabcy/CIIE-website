@@ -14,8 +14,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from teams.models import Team, TeamMember
-
+from teams.models import Team
 
 STAR_SCALE = 5  # faculty rate each criterion from 1 to 5 stars
 
@@ -136,42 +135,17 @@ class Criterion(models.Model):
                 score.save(update_fields=["marks", "updated_at"])
 
 
-def room_conflict(round_id, faculty_id, team, exclude_pk=None) -> str:
-    """Why this faculty member can't take this team in this round under the one-room rule, or ""."""
-    others = (
-        Assignment.objects.filter(round_id=round_id, faculty_id=faculty_id)
-        .exclude(pk=exclude_pk)
-        .exclude(team__room_id=team.room_id)
-        .select_related("team__room")
-        .first()
-    )
-    if not others:
-        return ""
-    where = others.team.room.name if others.team.room else "no room"
-    here = team.room.name if team.room else "no room"
-    return f"In this round they already judge teams in {where}; one faculty member judges one room per round, and {team.name} is in {here}."
-
-
-def member_conflict(person_id, team) -> str:
-    """Why this person can't judge this team: they are one of its members (a faculty member who is also a student). Or ""."""
-    if team.pk and TeamMember.objects.filter(team=team, registration__person_id=person_id).exists():
-        return f"They are a member of {team.name}, so they can't judge it."
-    return ""
-
-
-def volunteer_conflict(person_id, team) -> str:
-    """Why this person can't judge this team: they volunteer (take attendance) in its room. Or ""."""
-    if not team.room_id:
-        return ""
-    if team.room.volunteers.active().filter(person=person_id).exists():
-        return (f"They volunteer in {team.room.name}, where they take attendance for {team.name}, "
-                "so they can't judge it. Change their rooms under Who does what first.")
-    return ""
+class SheetQuerySet(models.QuerySet):
+    def begun(self):
+        """The ones that their judge has put marks or words on."""
+        marks = Score.objects.filter(assignment=models.OuterRef("pk"))
+        return self.filter(Q(models.Exists(marks)) | ~Q(remarks="") | Q(submitted_at__isnull=False))
 
 
 @pghistory.track(meta={"db_table": "hackathon_assignmentevent"})
 class Assignment(models.Model):
-    """This faculty member judges this team in this round."""
+    """This judge marks this team in this round, and this is their mark sheet for it. allocation.py makes and deletes these, and
+    knows who may mark whom."""
 
     class Source(models.TextChoices):
         WEBSITE = "website", "Allocated on the website"
@@ -194,6 +168,8 @@ class Assignment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = SheetQuerySet.as_manager()
+
     class Meta:
         db_table = "hackathon_assignment"
         ordering = ["round", "faculty", "team__name"]
@@ -204,22 +180,6 @@ class Assignment(models.Model):
 
     def __str__(self):
         return f"{self.round}: {self.faculty} judges {self.team}"
-
-    def clean(self):
-        if not (self.round_id and self.faculty_id and self.team_id):
-            return
-        event_ids = {self.round.event_id, self.faculty.event_id, self.team.event_id}
-        if len(event_ids) > 1:
-            raise ValidationError("The round, faculty member and team must all belong to the same event.")
-        if self.team.mentor_id and self.team.mentor_id == self.faculty.person_id:
-            raise ValidationError(f"{self.faculty} mentors {self.team.name}, so they can't judge it.")
-        if self.source == self.Source.WEBSITE:
-            problem = room_conflict(self.round_id, self.faculty_id, self.team, exclude_pk=self.pk)
-            if problem:
-                raise ValidationError(problem)
-        problem = volunteer_conflict(self.faculty.person_id, self.team) or member_conflict(self.faculty.person_id, self.team)
-        if problem:
-            raise ValidationError(problem)
 
     @property
     def is_submitted(self) -> bool:

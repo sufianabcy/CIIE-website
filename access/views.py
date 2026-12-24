@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from attendance.selectors import where_to_tick
 from events.models import Event
-from hackathon.services import RoomsRefused, set_volunteer_rooms
+from judging.allocation import RoomsRefused, set_volunteer_rooms
 from judging.selectors import judged_teams
 from people.finder import find_or_create, search
 from people.logins import login_states

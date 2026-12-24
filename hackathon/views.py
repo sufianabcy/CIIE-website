@@ -19,7 +19,7 @@ from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, events_where
 from access.services import give_job
 from events.models import Event
-from judging import rubric, rubric_file, services as marking
+from judging import allocation, rubric, rubric_file, services as marking
 from judging.models import Assignment, Round
 from judging.selectors import rounds_for_students, rounds_to_judge
 from people.finder import clean_id, find
@@ -91,7 +91,7 @@ def dashboard(request, slug):
             "teams_without_room": teams.filter(room__isnull=True).count(),
             "allocated": allocations.count(),
             "submitted": allocations.filter(submitted_at__isnull=False).count(),
-            "warnings": services.room_rule_warnings(event) + services.mentor_conflicts(event),
+            "warnings": allocation.two_rooms(event) + allocation.not_theirs_any_more(event),
             "upload_form": UploadForm(),
             "allocate_form": AllocateForm(event=event),
             "random_form": RandomForm(event=event),
@@ -345,19 +345,23 @@ def allocate(request, slug):
         return redirect("hackathon_dashboard", slug)
     round_, faculty, room = (form.cleaned_data[k] for k in ("round", "faculty", "room"))
     if request.POST.get("action") == "remove":
-        removed, kept = services.unallocate_room(round_, faculty, room)
+        removed, kept = allocation.take_away(round_.assignments.filter(faculty=faculty, team__room=room))
         messages.success(request, f"Removed {faculty} from {room.name} in {round_} ({removed} team(s)).")
         if kept:
             messages.warning(request, f"{kept} allocation(s) already have marks, so they were kept. An admin can remove them.")
         return redirect("hackathon_dashboard", slug)
+    teams = list(room.teams.select_related("room"))
+    if not teams:
+        messages.warning(request, f"{room.name} has no teams yet. Allocate again after adding them.")
+        return redirect("hackathon_dashboard", slug)
     try:
-        made, notes = services.allocate_room(round_, faculty, room)
-    except (services.AllocationError, ValidationError) as exc:
-        messages.error(request, " ".join(exc.messages) if isinstance(exc, ValidationError) else str(exc))
+        made, refused = allocation.give_teams(round_, [faculty], teams)
+    except allocation.AllocationError as exc:
+        messages.error(request, str(exc))
         return redirect("hackathon_dashboard", slug)
     messages.success(request, f"{faculty} judges {room.name} in {round_}: {made} new team(s).")
-    for note in notes:
-        messages.warning(request, note)
+    for one in refused:
+        messages.warning(request, str(one))
     return redirect("hackathon_dashboard", slug)
 
 

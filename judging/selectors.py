@@ -1,10 +1,11 @@
 """Looking things up about the judging: what a judge has to mark, how the teams did, and what the people of a team see."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from django.db.models import Count, Q, prefetch_related_objects
+from django.utils.text import get_text_list
 
 from access.models import EventJob
 from access.selectors import events_where
@@ -125,6 +126,41 @@ def judged_teams(event) -> dict[int, list[Team]]:
     for assignment in Assignment.objects.filter(round__event=event).select_related("faculty", "team"):
         teams[assignment.faculty.person_id].add(assignment.team)
     return {person: sorted(theirs, key=team_number_order) for person, theirs in teams.items()}
+
+
+@dataclass
+class Group:
+    """Teams and the judges who mark them, and no other team."""
+
+    teams: list[Team] = field(default_factory=list)
+    judges: list[EventJob] = field(default_factory=list)
+
+    @property
+    def size(self) -> int:
+        return len(self.teams)
+
+    def who(self) -> str:
+        return get_text_list([str(judge) for judge in self.judges], "and") or f"{self.teams[0].name} (no faculty yet)"
+
+
+def groups_in(round_) -> list[Group]:
+    """All the teams of an event in groups, so that everyone who marks in this round does it in one of them only. A team that nobody
+    marks is a group of its own."""
+    group_of, teams_of = {team.pk: Group([team]) for team in round_.event.teams.select_related("room").order_by("name")}, defaultdict(set)
+    for sheet in round_.assignments.select_related("faculty__person").order_by("faculty__person__full_name"):
+        teams_of[sheet.faculty].add(sheet.team_id)
+    for judge, theirs in teams_of.items():
+        whole = Group()
+        for part in {id(group_of[team]): group_of[team] for team in theirs}.values():
+            whole.teams += part.teams
+            whole.judges += part.judges
+        whole.judges.append(judge)
+        group_of.update({team.pk: whole for team in whole.teams})
+    groups = list({id(group): group for group in group_of.values()}.values())
+    for group in groups:
+        group.teams.sort(key=lambda team: team.name)
+        group.judges.sort(key=str)
+    return groups
 
 
 # --- What the people of a team see ------------------------------------------------------------------

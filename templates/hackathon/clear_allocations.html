@@ -13,14 +13,14 @@
     <form method="post" class="form-card">{% csrf_token %}
       <div class="alert alert-danger">This resets who judges which team in <strong>{{ event.title }}</strong>. It cannot be undone.</div>
       <ul>
-        <li>{{ counts.unmarked }} allocation{{ counts.unmarked|pluralize }} with no marks will be removed.</li>
-        <li>{{ counts.marked }} allocation{{ counts.marked|pluralize }} already ha{{ counts.marked|pluralize:"s,ve" }} marks.</li>
+        <li>{{ unmarked }} allocation{{ unmarked|pluralize }} with no marks will be removed.</li>
+        <li>{{ marked }} allocation{{ marked|pluralize }} already ha{{ marked|pluralize:"s,ve" }} marks.</li>
       </ul>
-      {% if counts.marked %}
+      {% if marked %}
         {% if can_marks %}
           <div class="form-check mb-3">
             <input class="form-check-input" type="checkbox" id="include_marked" name="include_marked" value="1">
-            <label class="form-check-label" for="include_marked">Also remove the {{ counts.marked }} with marks, and delete those marks</label>
+            <label class="form-check-label" for="include_marked">Also remove the {{ marked }} with marks, and delete those marks</label>
           </div>
         {% else %}
           <p>Those with marks are kept. Only someone allowed to change marks can remove them.</p>

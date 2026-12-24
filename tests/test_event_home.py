@@ -12,10 +12,10 @@ from access.rules import Rights
 from access.services import change_job, give_job
 from attendance.services import add_list
 from events.models import Event
-from hackathon.services import allocate_teams
 from home.cards import cards_for
 from home.stops import coming_later, stops_of
 from home.words import moment
+from judging.allocation import give_teams
 from judging.models import Criterion, Round
 from judging.rubric import decide
 from judging.services import save_ratings
@@ -139,9 +139,9 @@ def test_judging_says_what_comes_next(run, organiser, admin_user, make_person):
     assert stands() == ("Final has no mark sheet yet.", "Make the mark sheet", page("hackathon_manage_round_edit", round_.pk))
     Criterion.objects.create(round=round_, label="Idea", max_marks=10)
     teams = [Team.objects.create(event=event, name=name) for name in ("Rocket", "Comet")]
-    allocate_teams(round_, [judge], teams[:1])
+    give_teams(round_, [judge], teams[:1])
     assert stands() == ("Final: 1 of 2 teams have a judge.", "Give them judges", page("hackathon_manage_allocations"))
-    allocate_teams(round_, [judge], teams)
+    give_teams(round_, [judge], teams)
     assert stands()[:2] == ("Final has no time yet.", "Choose the time")
     round_.opens_at, round_.closes_at = now + timedelta(hours=1), now + timedelta(hours=3)
     round_.save()
@@ -162,7 +162,7 @@ def test_between_two_rounds_an_admin_chooses_who_goes_on(run, organiser, admin_u
     lines = [Criterion.objects.create(round=round_, label="Idea", max_marks=10) for round_ in (first, final)]
     teams = [Team.objects.create(event=event, name=name) for name in ("Rocket", "Comet")]
     for round_ in (first, final):
-        allocate_teams(round_, [judge], teams)
+        give_teams(round_, [judge], teams)
     judging = lambda person: stops(event, person)["Judges and marks"]  # noqa: E731
 
     def closes(at):

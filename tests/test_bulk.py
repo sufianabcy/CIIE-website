@@ -14,13 +14,13 @@ from django.utils import timezone
 from access.models import EventJob
 from access.services import give_job
 from attendance.services import make_links, note
-from hackathon import services
 from judging.models import Assignment, Round
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
 from tests.excel import xlsx
+from tests.marking import give_room
 from tests.test_hackathon import hack, make_faculty, setup  # noqa: F401
 
 
@@ -51,7 +51,7 @@ def test_replace_students_removes_those_not_in_the_sheet_and_keeps_judged_ones(c
     gone = student(hack, "2500070001", "Gone Student", old_team)
     kept = student(hack, "2500070002", "Kept Student", judged)
     stays = student(hack, "2500070003", "Stays Student")
-    services.allocate_room(Round.objects.get(event=hack, position=1), make_faculty(hack, "Panel"), room)
+    give_room(Round.objects.get(event=hack, position=1), make_faculty(hack, "Panel"), room)
     client.force_login(admin_user)
     url = start(client, hack, "students", [["Name", "KL ID", "Team"], ["Stays Student", "2500070003", "New Team"],
                                            ["Fresh Student", "2500070004", "New Team"]])
@@ -99,7 +99,7 @@ def test_add_mode_is_the_default_and_removes_nothing(client, hack, admin_user):
 def test_replace_faculty_keeps_those_with_allocations(client, setup, admin_user):
     event = setup["event"]
     a, b, c = setup["faculty"]
-    services.allocate_room(setup["rounds"][0], b, setup["rooms"][0])
+    give_room(setup["rounds"][0], b, setup["rooms"][0])
     Person.objects.filter(pk=a.person_id).update(employee_id="KLF7001")
     client.force_login(admin_user)
     url = start(client, event, "faculty", [["Name", "Email", "Employee ID"], ["Dr. A", "a@kluniversity.in", "KLF7001"],
@@ -112,7 +112,7 @@ def test_replace_faculty_keeps_those_with_allocations(client, setup, admin_user)
 
 def test_replace_teams_makes_them_again_and_keeps_judged_ones(client, setup, admin_user):
     event = setup["event"]
-    services.allocate_room(setup["rounds"][0], setup["faculty"][0], setup["rooms"][0])  # Alpha and Beta are judged
+    give_room(setup["rounds"][0], setup["faculty"][0], setup["rooms"][0])  # Alpha and Beta are judged
     client.force_login(admin_user)
     url = start(client, event, "teams", [["Team", "Member 1 email", "Member 1 name"],
                                          ["Gamma", "g.new@kluniversity.in", "Gamma New"], ["Delta", "d.new@kluniversity.in", "Delta New"]])
@@ -162,7 +162,7 @@ def test_teams_move_to_a_room_and_delete(client, setup, admin_user):
     event = setup["event"]
     alpha, beta, gamma = (setup["teams"][n] for n in ("Alpha", "Beta", "Gamma"))
     r1, r2 = setup["rooms"]
-    services.allocate_room(setup["rounds"][0], setup["faculty"][0], r1)  # Dr. A judges Alpha and Beta in R1
+    give_room(setup["rounds"][0], setup["faculty"][0], r1)  # Dr. A judges Alpha and Beta in R1
     client.force_login(admin_user)
     url = reverse("hackathon_manage_teams_bulk", args=[event.slug])
     assert 'data-testid="bulk-bar"' in client.get(reverse("hackathon_manage_teams", args=[event.slug])).content.decode()
@@ -183,7 +183,7 @@ def test_teams_move_to_a_room_and_delete(client, setup, admin_user):
 def test_faculty_remove_and_email(client, setup, admin_user, django_capture_on_commit_callbacks):
     event = setup["event"]
     a, b, c = setup["faculty"]
-    services.allocate_room(setup["rounds"][0], a, setup["rooms"][0])
+    give_room(setup["rounds"][0], a, setup["rooms"][0])
     client.force_login(admin_user)
     url = reverse("hackathon_manage_faculty_bulk", args=[event.slug])
     with django_capture_on_commit_callbacks(execute=True):
@@ -247,7 +247,7 @@ def test_a_jury_panel_for_one_round_and_the_one_room_rule(client, setup, admin_u
     assert "Nothing was allocated" in said(response) and Assignment.objects.count() == 1
     # Dr. C mentors Gamma: skipped with a note; Dr. B still gets it.
     response = panel(client, event, [b, c], [gamma], round2)
-    assert "they mentor it" in said(response)
+    assert "Dr. C does not get Gamma: they mentor this team." in said(response)
     assert list(Assignment.objects.filter(round=round2).values_list("faculty__person__full_name", flat=True)) == ["Dr. B"]
 
 
@@ -297,7 +297,7 @@ def test_teams_left_over_when_there_are_not_enough_juries(client, setup, admin_u
     event = setup["event"]
     round1 = setup["rounds"][0]
     client.force_login(admin_user)
-    response = auto(client, event, round1, per_team=2, teams_per_jury=2)  # 3 faculty: one jury of 2
-    assert "1 team(s) not allocated" in said(response) and "Gamma" in said(response)
+    response = auto(client, event, round1, per_team=2, teams_per_jury=2)
+    assert "3 faculty don't split evenly into juries of 2, so 1 jury has 3." in said(response)
+    assert "1 team(s) not allocated: 1 jury × 2 teams isn't enough. Left: Gamma." in said(response)
     assert set(Assignment.objects.values_list("team__name", flat=True)) == {"Alpha", "Beta"}
-    assert Assignment.objects.values("faculty").distinct().count() == 2

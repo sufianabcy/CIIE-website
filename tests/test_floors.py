@@ -11,9 +11,10 @@ from openpyxl import load_workbook
 from access.services import change_job, give_job
 from attendance.services import make_links, note
 from hackathon import rooms as room_tools
-from hackathon import services
 from hackathon.models import Attendance
+from judging.allocation import copy_teams, share_out, two_rooms
 from judging.models import Assignment, Criterion, Round, Score
+from judging.selectors import groups_in
 from people.models import Person
 from registrations.services import register
 from teams.models import Room, Team, TeamMember, parse_room_code
@@ -69,26 +70,25 @@ def test_random_allocation_is_even_avoids_mentors_and_can_copy(hack):
     t1 = Team.objects.get(event=event, name="T1")
     t1.mentor = faculty[0].person
     t1.save()
-    made, _ = room_tools.random_allocate(round1, per_team=1, seed=1)
-    assert made == 8
+    assert share_out([round1], 1, in_groups=True).given == 8
     loads = sorted(Assignment.objects.filter(round=round1, faculty=f).count() for f in faculty)
     assert loads == [2, 2, 2, 2]
     assert not Assignment.objects.filter(round=round1, team=t1, faculty=faculty[0]).exists()
-    assert room_tools.random_allocate(round1, per_team=1)[0] == 0  # only unallocated teams by default
+    assert share_out([round1], 1, in_groups=True).given == 0  # every team has someone
     round2 = Round.objects.create(event=event, name="Round 2", position=2)
-    room_tools.random_allocate(round2, copy_from=round1)
+    assert copy_teams(round1, round2) == 8
     assert set(Assignment.objects.filter(round=round2).values_list("faculty", "team")) == set(Assignment.objects.filter(round=round1).values_list("faculty", "team"))
 
 
 def test_two_judges_per_team_form_panels(hack):
-    room_tools.random_allocate(hack["round"], per_team=2, seed=3)
-    groups = room_tools.groups_for(hack["round"])
-    assert sorted(g.size for g in groups) == [4, 4] and all(len(g.faculty) == 2 for g in groups)
+    share_out([hack["round"]], 2, in_groups=True)
+    groups = groups_in(hack["round"])
+    assert [group.size for group in groups] == [4, 4] and all(len(group.judges) == 2 for group in groups)
 
 
 def test_rooms_are_assigned_by_capacity_one_room_per_faculty(client, hack, admin_user):
     event, round1 = hack["event"], hack["round"]
-    room_tools.random_allocate(round1, per_team=1, seed=2)
+    share_out([round1], 1, in_groups=True)
     Room.objects.create(event=event, name="R206", capacity=4)
     Room.objects.create(event=event, name="R207", capacity=4)
     Room.objects.create(event=event, name="S101", capacity=3)
@@ -102,7 +102,7 @@ def test_rooms_are_assigned_by_capacity_one_room_per_faculty(client, hack, admin
         assert room.teams.count() <= room.capacity
     for f in hack["faculty"]:
         assert Assignment.objects.filter(round=round1, faculty=f).values("team__room").distinct().count() == 1
-    assert services.room_rule_warnings(event) == []
+    assert two_rooms(event) == []
 
 
 def test_room_assignment_explains_what_is_short(hack):
@@ -123,7 +123,7 @@ def test_room_assignment_explains_what_is_short(hack):
 
 def test_manual_moves_cannot_split_a_faculty_or_overfill(hack):
     event, round1 = hack["event"], hack["round"]
-    room_tools.random_allocate(round1, per_team=1, seed=2)
+    share_out([round1], 1, in_groups=True)
     r206 = Room.objects.create(event=event, name="R206", capacity=4)
     r207 = Room.objects.create(event=event, name="R207", capacity=4)
     Room.objects.create(event=event, name="S101", capacity=3)
@@ -145,7 +145,7 @@ def test_manual_moves_cannot_split_a_faculty_or_overfill(hack):
 def judged(hack):
     """Rooms assigned, one submitted mark with a distinctive value and remark, and a volunteer."""
     event, round1 = hack["event"], hack["round"]
-    room_tools.random_allocate(round1, per_team=1, seed=2)
+    share_out([round1], 1, in_groups=True)
     Room.objects.create(event=event, name="R206", capacity=4)
     Room.objects.create(event=event, name="R207", capacity=4)
     room_tools.apply_plan(round1)

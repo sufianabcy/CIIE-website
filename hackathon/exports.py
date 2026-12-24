@@ -9,14 +9,13 @@ from django.utils.text import get_text_list
 
 from events.exports import PERSON_HEADERS, about_this_file, only_if_filled, person_columns
 from judging import rubric
+from judging.allocation import not_theirs_any_more, two_rooms
 from judging.models import Assignment, MarkChange, Round
 from judging.rubric_file import band_rows
 from registrations.answers import answers_of
 from spreadsheets.writing import Book
 from teams.models import Team, TeamMember, team_number_order
 from teams.selectors import size_limits
-
-from .services import mentor_conflicts, room_rule_warnings
 
 
 def _num(value):
@@ -105,7 +104,7 @@ def allocations_workbook(event, book):
         ],
         text_columns=["Employee ID", "Team no"], if_filled=only_if_filled(event),
     )
-    problems = room_rule_warnings(event) + mentor_conflicts(event)
+    problems = two_rooms(event) + not_theirs_any_more(event)
     fine = [words for block, words in {"rooms": "every faculty member judges one room per round", "mentors": "no mentor judges their own team"}.items()
             if event.has(block)]
     book.add("Warnings", ["Check these"], [[p] for p in problems] or [[f"None: {get_text_list(fine, 'and')}." if fine else "None."]])

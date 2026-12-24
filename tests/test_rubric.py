@@ -6,8 +6,7 @@ from django.urls import reverse
 
 from access.services import give_job
 from home.exports import build_export
-from tests.marking import typed_marks
-from hackathon import services
+from tests.marking import give_room, typed_marks
 from hackathon.forms import MarksForm
 from judging import rubric
 from judging.models import Assignment, Round, RoundOutcome, RubricSettings, Score
@@ -81,7 +80,7 @@ def test_rubric_locks_once_marks_exist_and_only_an_admin_unlocks(client, setup, 
     event = setup["event"]
     a = setup["faculty"][0]
     round1 = setup["rounds"][0]
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     idea, demo = round1.criteria.all()
     typed_marks(a.assignments.first(), {idea: 5, demo: None}, "", False)
     assert rubric.is_locked(round1)
@@ -120,7 +119,7 @@ def test_marksheet_checks_range_and_carries_prompts_flags_self_score(client, set
     settings_row = rubric.settings_for(event)
     settings_row.red_flags = ["Copied idea", "No users met"]
     settings_row.save()
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     assignment = a.assignments.get(team__name="Alpha")
     idea, demo = round1.criteria.all()
     client.force_login(a.person)
@@ -156,7 +155,7 @@ def test_team_score_averages_two_judges(setup):
     round1 = setup["rounds"][0]
     idea, demo = round1.criteria.all()
     for f in (a, b):
-        services.allocate_room(round1, f, setup["rooms"][0])
+        give_room(round1, f, setup["rooms"][0])
     submit(a.assignments.get(team__name="Alpha"), {idea: 8, demo: 12})
     submit(b.assignments.get(team__name="Alpha"), {idea: 6, demo: 16})
     score = rubric.team_score(round1, setup["teams"]["Alpha"])
@@ -173,7 +172,7 @@ def test_advancement_rule_with_key_criterion_band_and_override(client, setup, ad
     idea, demo = round1.criteria.all()
     round1.min_total, round1.key_criterion, round1.key_min_band, round1.allow_override = 15, idea, "Adequate", True
     round1.save()
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     alpha, beta = setup["teams"]["Alpha"], setup["teams"]["Beta"]
     submit(a.assignments.get(team=alpha), {idea: 7, demo: 15})
     submit(a.assignments.get(team=beta), {idea: 3, demo: 19}, advance_anyway=True)  # total 22 but Idea is Weak
@@ -205,11 +204,11 @@ def test_only_advanced_teams_reach_the_next_round(client, setup, admin_user, mak
     a = setup["faculty"][0]
     round1, round2 = setup["rounds"]
     alpha, beta = setup["teams"]["Alpha"], setup["teams"]["Beta"]
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     for team in (alpha, beta):
         RoundOutcome.objects.create(round=round1, team=team, advanced=team == alpha, decided_by=admin_user)
-    made, notes = services.allocate_room(round2, a, setup["rooms"][0])
-    assert made == 1 and any("Beta" in n and "did not advance" in n for n in notes)
+    made, refused = give_room(round2, a, setup["rooms"][0])
+    assert made == 1 and [str(one) for one in refused] == ["Dr. A does not get Beta: it did not go on to Round 2."]
     assert list(Assignment.objects.filter(round=round2).values_list("team__name", flat=True)) == ["Alpha"]
     # A leftover allocation for a team that did not go on is hidden from the faculty member.
     stale = Assignment.objects.create(round=round2, faculty=a, team=beta)
@@ -245,7 +244,7 @@ def test_final_sheet_weighted_total_rank_and_round_sheets(setup, admin_user):
     settings_row = rubric.settings_for(event)
     settings_row.red_flags = ["Copied idea"]
     settings_row.save()
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     alpha, beta = setup["teams"]["Alpha"], setup["teams"]["Beta"]
     submit(a.assignments.get(team=alpha), {idea: 9, demo: 18}, self_score=Decimal(40),
            comments={"One strength to tell the team": "Clear", "One thing the team must test next": "Price"})
@@ -254,7 +253,7 @@ def test_final_sheet_weighted_total_rank_and_round_sheets(setup, admin_user):
         RoundOutcome.objects.create(round=round1, team=team, advanced=team == alpha, decided_by=admin_user)
     Round.objects.filter(pk=round2.pk).update(opens_at=round1.opens_at, closes_at=round1.closes_at)
     round2.refresh_from_db()
-    services.allocate_room(round2, a, setup["rooms"][0])
+    give_room(round2, a, setup["rooms"][0])
     submit(a.assignments.get(round=round2, team=alpha), {pitch: 4}, recommendation="Pursue as a startup")
     _, content = build_export(event, "marks", admin_user)
     final = rows_of(content, "Final")
@@ -295,12 +294,12 @@ def test_without_elimination_every_team_goes_through_every_round(client, setup, 
     a = setup["faculty"][0]
     round1, round2 = setup["rounds"]
     alpha, beta = setup["teams"]["Alpha"], setup["teams"]["Beta"]
-    services.allocate_room(round1, a, setup["rooms"][0])
+    give_room(round1, a, setup["rooms"][0])
     RoundOutcome.objects.create(round=round1, team=beta, advanced=False, decided_by=admin_user)  # an old decision
     assert not rubric.eliminating(event) and rubric.eligible_team_ids(round2) is None
     Round.objects.filter(pk=round2.pk).update(opens_at=round1.opens_at, closes_at=round1.closes_at)
     round2.refresh_from_db()
-    made, _ = services.allocate_room(round2, a, setup["rooms"][0])
+    made, _ = give_room(round2, a, setup["rooms"][0])
     assert made == 2  # Beta too
     client.force_login(admin_user)
     url = reverse("hackathon_advance", args=[event.slug, round1.pk])

@@ -1,13 +1,11 @@
-"""Faculty first, rooms second: random allocation, automatic room assignment, safe room moves,
-attendance and the floor-wise view.
+"""The rooms of a hackathon: given to all teams at once, moving teams safely, whether the faculty are here, and the floor-wise view.
 
 The rule of a hackathon: in one round, all of one faculty member's teams are in one room. At the other kinds of event a judge
 can have teams in several rooms, and goes from one to the next.
 """
 
-import random
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -16,166 +14,16 @@ from django.utils import timezone
 
 from attendance.selectors import last_taken
 from attendance.services import AttendanceError, clear_room
-from judging.models import Assignment, Round, member_conflict, volunteer_conflict
-from judging.rubric import eligible_team_ids, eligible_teams
-from teams.models import Room, Team, team_number_order
+from judging.models import Assignment, Round
+from judging.rubric import eligible_team_ids
+from judging.selectors import groups_in
+from teams.models import Room, Team
 from teams.services import TeamError, set_mentor
 
 from .models import Attendance
 
 
-# --- Faculty to teams ---------------------------------------------------------------------
-
-
-@transaction.atomic
-def random_allocate(round_, per_team=1, copy_from=None, only_unallocated=True, seed=None, teams_per_jury=None):
-    """Give each team `per_team` faculty for this round, at random; never a team's own mentor.
-
-    Faculty are grouped into juries (panels) of `per_team`, and each jury takes a share of the teams, so a
-    team's judges always judge the same teams (which keeps the room assignment possible).
-    teams_per_jury: each jury gets that many teams, taken from one room (teams with no room yet count as one
-    room); teams left over when there aren't enough juries are listed, not allocated. Empty: all teams are
-    shared out evenly. copy_from (another round) copies that round's allocations instead.
-    Returns (new allocations, notes).
-    """
-    event = round_.event
-    made, notes = 0, []
-    if copy_from is not None:
-        ids = eligible_team_ids(round_)
-        for a in Assignment.objects.filter(round=copy_from).select_related("team", "faculty"):
-            if ids is not None and a.team_id not in ids:
-                continue
-            _, created = Assignment.objects.get_or_create(
-                round=round_, faculty=a.faculty, team=a.team, defaults={"source": Assignment.Source.RANDOM}
-            )
-            made += created
-        return made, notes
-    faculty = list(event.jobs.judges().active().select_related("person"))
-    if not faculty:
-        raise ValidationError("Add faculty first.")
-    per_team = max(1, min(int(per_team), len(faculty)))
-    teams = list(eligible_teams(round_))
-    if only_unallocated:
-        done = set(Assignment.objects.filter(round=round_).values_list("team_id", flat=True))
-        teams = [t for t in teams if t.pk not in done]
-    if not teams:
-        return 0, ["Every team already has faculty in this round."]
-    rng = random.Random(seed)
-    rng.shuffle(faculty)
-    rng.shuffle(teams)
-    panels = [faculty[i:i + per_team] for i in range(0, len(faculty) - per_team + 1, per_team)]
-    leftover = faculty[len(panels) * per_team:]
-    if leftover:
-        notes.append(f"{', '.join(str(f) for f in leftover)} not used: faculty split into panels of {per_team}.")
-    if teams_per_jury:
-        by_room = defaultdict(list)
-        for team in teams:
-            by_room[team.room_id].append(team)
-        blocks = []
-        for room_id in sorted(by_room, key=lambda r: (r is None, r or 0)):
-            in_room = sorted(by_room[room_id], key=team_number_order)
-            blocks += [in_room[i:i + teams_per_jury] for i in range(0, len(in_room), teams_per_jury)]
-        shares = blocks[:len(panels)] + [[] for _ in range(len(panels) - len(blocks))]
-        left = [t for block in blocks[len(panels):] for t in block]
-        if left:
-            notes.append(f"{len(left)} team(s) not allocated: {len(panels)} jur{'y' if len(panels) == 1 else 'ies'} × "
-                         f"{teams_per_jury} teams isn't enough. Left: {', '.join(t.name for t in left)}.")
-        idle = len(panels) - len(blocks)
-        if idle > 0:
-            notes.append(f"{idle} jur{'y' if idle == 1 else 'ies'} got no teams: there are fewer teams than juries × {teams_per_jury}.")
-        _fix_mentors(panels, shares, same_room=True)
-    else:
-        shares = [[] for _ in panels]
-        for i, team in enumerate(teams):
-            shares[i % len(panels)].append(team)
-        _fix_mentors(panels, shares)
-    for panel, share in zip(panels, shares):
-        for team in share:
-            for member in panel:
-                if team.mentor_id == member.person_id:
-                    notes.append(f"{team.name} not given to {member}: they mentor it.")
-                    continue
-                if volunteer_conflict(member.person_id, team):
-                    notes.append(f"{team.name} not given to {member}: they volunteer in its room.")
-                    continue
-                if member_conflict(member.person_id, team):
-                    notes.append(f"{team.name} not given to {member}: they are one of its members.")
-                    continue
-                _, created = Assignment.objects.get_or_create(
-                    round=round_, faculty=member, team=team, defaults={"source": Assignment.Source.RANDOM}
-                )
-                made += created
-    return made, notes
-
-
-def _fix_mentors(panels, shares, same_room=False):
-    """Swap teams between panels so no panel judges a team one of its members mentors (same_room: only with a team
-    in the same room, so each jury stays in one room)."""
-    mentors = [{f.person_id for f in p} for p in panels]
-    for i, share in enumerate(shares):
-        for t_index, team in enumerate(share):
-            if team.mentor_id not in mentors[i]:
-                continue
-            for j, other in enumerate(shares):
-                if j == i:
-                    continue
-                for o_index, swap in enumerate(other):
-                    if same_room and swap.room_id != team.room_id:
-                        continue
-                    if team.mentor_id not in mentors[j] and swap.mentor_id not in mentors[i]:
-                        share[t_index], other[o_index] = swap, team
-                        break
-                else:
-                    continue
-                break
-
-
-# --- Groups: faculty and teams that must share a room ------------------------------------------
-
-
-@dataclass
-class Group:
-    teams: list = field(default_factory=list)
-    faculty: list = field(default_factory=list)
-
-    @property
-    def size(self):
-        return len(self.teams)
-
-    def who(self):
-        names = [str(f) for f in self.faculty]
-        if not names:
-            return f"{self.teams[0].name} (no faculty yet)"
-        return (", ".join(names[:-1]) + " and " + names[-1]) if len(names) > 1 else names[0]
-
-
-def groups_for(round_) -> list[Group]:
-    """Every team of the event, grouped so each group's faculty judge only inside it (union-find over shared teams)."""
-    teams = {t.pk: t for t in Team.objects.filter(event=round_.event).select_related("room")}
-    parent = {f"t{pk}": f"t{pk}" for pk in teams}
-
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    faculty = {}
-    for a in Assignment.objects.filter(round=round_).select_related("faculty__person"):
-        fkey = f"f{a.faculty_id}"
-        faculty[fkey] = a.faculty
-        parent.setdefault(fkey, fkey)
-        parent[find(fkey)] = find(f"t{a.team_id}")
-    groups = defaultdict(Group)
-    for pk, team in teams.items():
-        groups[find(f"t{pk}")].teams.append(team)
-    for fkey, f in faculty.items():
-        groups[find(fkey)].faculty.append(f)
-    out = list(groups.values())
-    for g in out:
-        g.teams.sort(key=lambda t: t.name)
-        g.faculty.sort(key=lambda f: str(f))
-    return out
+# --- Rooms for all teams at once ------------------------------------------------------------------
 
 
 @dataclass
@@ -197,7 +45,7 @@ def plan_rooms(round_) -> Plan:
     for r in rooms:
         if not r.capacity:
             warnings.append(f"{r.name} has no max teams, so it isn't used. Set it on the Rooms page.")
-    groups = sorted(groups_for(round_), key=lambda g: (-g.size, g.who()))
+    groups = sorted(groups_in(round_), key=lambda g: (-g.size, g.who()))
     total = sum(g.size for g in groups)
     if not usable:
         return Plan([], ["Add rooms with a max number of teams first."], warnings)
@@ -293,7 +141,7 @@ def delete_room(room) -> None:
 @transaction.atomic
 def move_group(round_, faculty, room):
     """Move every team in this faculty member's group (for this round) to room, if it fits."""
-    group = next((g for g in groups_for(round_) if faculty in g.faculty), None)
+    group = next((g for g in groups_in(round_) if faculty in g.judges), None)
     if group is None:
         raise ValidationError(f"{faculty} has no teams in {round_}.")
     if room.capacity:

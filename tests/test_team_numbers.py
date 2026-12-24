@@ -16,13 +16,13 @@ from openpyxl.styles import PatternFill
 
 from access.services import give_job
 from home.exports import build_export
-from hackathon import services
 from judging.models import Round
 from people.models import Person
 from teams.models import Room, Team, TeamMember
 from teams.selectors import not_in_a_team
 from teams.services import TeamError, name_team, set_rules
 from tests.excel import rows_of
+from tests.marking import give_room
 
 HEADERS = ["Sno", "Id", "Name", "Branch", "Team No", "Name of the Team", "Title of the Project", "Category", "Problem Statement"]
 
@@ -277,7 +277,7 @@ def test_teams_lock_once_faculty_are_allocated(client, hack, admin_user):
     now = timezone.now()
     round_ = Round.objects.create(event=hack, name="Round 1", position=1, opens_at=now - timedelta(hours=1))
     judge = Person.objects.create_user(email="judge.example@kluniversity.in", full_name="Dr. Judge Example")
-    services.allocate_room(round_, give_job(hack, judge, "judge")[0], room)
+    give_room(round_, give_job(hack, judge, "judge")[0], room)
     leader = TeamMember.objects.get(team=team2, is_leader=True).registration
     with pytest.raises(TeamError):
         name_team(leader, "Bolts")

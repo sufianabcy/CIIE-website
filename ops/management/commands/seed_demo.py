@@ -13,6 +13,7 @@ from access.models import EventJob
 from access.services import give_job
 from events.models import Event, EventKind, Question
 from hackathon import rooms as room_tools, services
+from judging.allocation import set_volunteer_rooms, share_out
 from judging.models import Criterion, Round
 from people.models import Person
 from people.services import issue_temp_password
@@ -181,7 +182,7 @@ class Command(BaseCommand):
 
         # Faculty to teams first (at random, never a mentor), then rooms by capacity, one room per faculty.
         if not round1.assignments.exists():
-            room_tools.random_allocate(round1, per_team=1, seed=7)
+            share_out([round1], 1, in_groups=True)
         try:
             room_tools.apply_plan(round1)
         except Exception as exc:  # noqa: BLE001 - show it, the demo still works
@@ -191,7 +192,7 @@ class Command(BaseCommand):
         )
         volunteer = give_job(event, volunteer_person, EventJob.Job.VOLUNTEER)[0]
         if not volunteer.rooms.exists():
-            services.set_volunteer_rooms(volunteer, [lab1, lab2])
+            set_volunteer_rooms(volunteer, [lab1, lab2])
 
         expires = now + timedelta(days=7)
         self.stdout.write("Demo hackathon staff (local demo data only). Sign in at /signin/:")
