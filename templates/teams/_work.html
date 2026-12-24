@@ -1,0 +1,15 @@
+{% comment %}What somebody's own team works on, and what they can still change about it. team, event; work: teams.selectors.work_of.{% endcomment %}
+{% if team.problem or team.project_title or team.project_description or team.category or team.link or work.closed %}
+<section class="panel mb-4" aria-labelledby="work" data-testid="work">
+  <h2 class="panel-title" id="work">{% include "ui/icon.html" with name="lightbulb" %}What you work on</h2>
+  <dl class="detail-list mb-0">{% include "teams/_idea.html" %}</dl>
+  {% if team.idea_by and team.has_idea %}<p class="form-text mb-0">Last changed by {{ team.idea_by.display_name }} on {{ team.idea_at|date:"D j M, g:i A" }}.</p>{% endif %}
+  {% if work.closed %}<p class="job-note mt-3 mb-0">{{ work.closed }}</p>{% endif %}
+  {% if work.can_pick and team.problem or work.can_send and team.has_idea %}
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    {% if work.can_pick and team.problem %}<a class="btn btn-quiet btn-sm" href="{% url 'own_problem' event.slug %}">Pick another problem</a>{% endif %}
+    {% if work.can_send and team.has_idea %}<a class="btn btn-quiet btn-sm" href="{% url 'own_idea' event.slug %}">Change your {% if event.is_hackathon %}project{% else %}idea{% endif %}</a>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}

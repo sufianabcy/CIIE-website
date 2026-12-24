@@ -1,0 +1,6 @@
+{% comment %}What a team works on, as lines of a <dl>: its problem, its idea (a hackathon says project) and its slides. team, event.{% endcomment %}
+{% if team.problem %}<div><dt>Problem</dt><dd><strong>{{ team.problem }}</strong>{% if team.problem.details %}<br>{{ team.problem.details|linebreaksbr }}{% endif %}</dd></div>{% endif %}
+{% if team.project_title %}<div><dt>{% if event.is_hackathon %}Project{% else %}Idea{% endif %}</dt><dd>{{ team.project_title }}</dd></div>{% endif %}
+{% if team.category %}<div><dt>Category</dt><dd>{{ team.category }}</dd></div>{% endif %}
+{% if team.project_description %}<div><dt>Description</dt><dd>{{ team.project_description|linebreaksbr }}</dd></div>{% endif %}
+{% if team.link %}<div><dt>Slides</dt><dd><a href="{{ team.link }}" target="_blank" rel="noopener nofollow">{{ team.link|truncatechars:60 }}</a></dd></div>{% endif %}

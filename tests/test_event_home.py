@@ -52,19 +52,19 @@ def home_of(client, event) -> str:
 def test_the_stops_follow_what_the_event_has(run, organiser):
     first = ["The event's page", "Who does what", "People"]
     assert list(stops(run("session"), organiser)) == [*first, "Who came", "Report"]
-    assert list(stops(run("ideathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Judges and marks", "Who came", "Winners", "Report"]
-    assert list(stops(run("pitching"), organiser)) == [*first, "Teams", "Judges and marks", "Who came", "Winners", "Report"]
-    assert list(stops(run("hackathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Rooms", "Judges and marks", "Who came", "Winners", "Report"]
+    after = ["Judges and marks", "Who came", "Winners", "Report"]
+    assert list(stops(run("ideathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Ideas", *after]
+    assert list(stops(run("pitching"), organiser)) == [*first, "Teams", "Problems", "Ideas", *after]
+    assert list(stops(run("hackathon"), organiser)) == [*first, "Questions at sign-up", "Teams", "Problems", "Projects", "Rooms", *after]
     # An event from before the kinds: a pass for everyone, and winners.
     assert list(stops(run("normal"), organiser)) == [*first, "Questions at sign-up", "Who came", "Winners", "Report"]
 
 
 def test_what_the_website_cant_do_yet_is_said(run, client, organiser):
     event = run("pitching")
-    assert coming_later(event) == ["Teams pick a problem to solve", "Teams send in their idea or slides", "Every team gets a time", "Certificates"]
+    assert coming_later(event) == ["Every team gets a time", "Certificates"]
     client.force_login(organiser)
-    assert "Coming to this page later: teams pick a problem to solve, teams send in their idea or slides, every team gets a time, certificates." in (
-        home_of(client, event))
+    assert "Coming to this page later: every team gets a time, certificates." in home_of(client, event)
 
 
 def test_every_link_on_the_page_opens(run, client, organiser, admin_user, make_person):
@@ -204,7 +204,10 @@ def test_one_stop_is_marked_as_the_next_one(run, organiser, make_event):
     next_up = lambda event: [stop.title for stop in stops_of(event, Rights(organiser, event)) if stop.now]  # noqa: E731
     now = timezone.now()
     assert next_up(run("session")) == []
-    assert next_up(run("ideathon")) == ["Judges and marks"]
+    ideathon = run("ideathon")
+    assert next_up(ideathon) == ["Problems"]
+    ideathon.problems.create(title="Food waste")
+    assert next_up(ideathon) == ["Judges and marks"]
     assert next_up(run("hackathon")) == ["Rooms"]
     on = {"starts_at": now - timedelta(hours=1), "ends_at": now + timedelta(hours=1)}
     assert next_up(run("ideathon", **on)) == ["Who came"]  # while it is on, the people come first

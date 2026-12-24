@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% comment %}The list of problems, for the organisers. problems: each with .picked and .left; picked: how many of the teams have one; are_out:
+whether the teams see them; until: the last moment to pick one.{% endcomment %}
+{% block title %}Problems · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Problems</h1>
+    <p>Each team picks one from this list and solves it.</p>
+  </div>
+  {% if can.edit_teams and problems %}
+  <div class="tool-actions">
+    <a class="btn btn-quiet" href="{% url 'event_problems_add' event.slug %}">Add several at once</a>
+    <a class="btn btn-ink" href="{% url 'event_problem_add' event.slug %}">{% include "ui/icon.html" with name="plus" %}Add a problem</a>
+  </div>
+  {% endif %}
+</header>
+
+{% if problems %}
+{% if teams %}{% include "ui/progress.html" with done=picked total=teams counted="teams have picked one" %}{% endif %}
+<ol class="reg-list mb-4">
+  {% for problem in problems %}
+  <li class="reg-row" data-testid="problem">
+    <div class="person">
+      <div><span class="r-title">{{ problem }}</span>{% if problem.left == 0 %} <span class="tag tag-amber">Full</span>{% endif %}</div>
+      {% if problem.details %}<div class="caption-2 text-secondary">{{ problem.details|truncatechars:160 }}</div>{% endif %}
+      <div class="caption-2">{% if problem.picked %}{{ problem.picked }} {{ problem.picked|pluralize:"team,teams" }}: {{ problem.teams.all|join:", " }}{% else %}No team yet{% endif %}{% if problem.left %} · {{ problem.left }} more can pick it{% endif %}</div>
+    </div>
+    {% if can.edit_teams %}
+    <div class="person-actions">
+      <form method="post">{% csrf_token %}<input type="hidden" name="problem" value="{{ problem.pk }}">
+        {% if not forloop.first %}<button class="btn btn-quiet btn-sm" type="submit" name="move" value="up" aria-label="Move up: {{ problem.title }}">Up</button>{% endif %}
+        {% if not forloop.last %}<button class="btn btn-quiet btn-sm" type="submit" name="move" value="down" aria-label="Move down: {{ problem.title }}">Down</button>{% endif %}
+      </form>
+      <a class="btn btn-quiet btn-sm" href="{% url 'event_problem' event.slug problem.pk %}">Change</a>
+    </div>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<div class="empty-state mb-4">
+  <div class="empty-icon">{% include "ui/icon.html" with name="lightbulb" %}</div>
+  <h2>No problems yet</h2>
+  <p>Write down what the teams can solve, one line for each. You can also copy a list from Excel or WhatsApp.</p>
+  {% if can.edit_teams %}<div class="d-flex flex-wrap justify-content-center gap-2"><a class="btn btn-primary" href="{% url 'event_problems_add' event.slug %}">Add several at once</a><a class="btn btn-quiet" href="{% url 'event_problem_add' event.slug %}">Add one</a></div>{% endif %}
+</div>
+{% endif %}
+
+<section class="panel mb-5" aria-labelledby="when">
+  <div class="side-by-side">
+    <div>
+      <h2 class="panel-title mb-1" id="when">{% include "ui/icon.html" with name="clock" %}When</h2>
+      <p class="mb-0" data-testid="when">{% if not are_out %}Teams see the problems from {{ rules.problems_from|date:"D j M, g:i A" }}.{% elif event.is_draft %}Teams see the problems as soon as the event is on the website.{% else %}Everyone can see the problems, on the event's page too.{% endif %} Teams can pick one until {{ until|date:"D j M, g:i A" }}{% if not rules.ideas_until %}, when the event is over{% endif %}.</p>
+    </div>
+    {% if can.edit_teams %}<a class="btn btn-quiet btn-sm" href="{% url 'team_rules' event.slug %}?next={{ request.path }}">Change</a>{% endif %}
+  </div>
+</section>
+</div>
+{% endblock %}

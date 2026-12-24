@@ -18,6 +18,7 @@ from hackathon.models import Assignment
 from hackathon.rubric import eligible_teams, eliminating, sheets_of
 from registrations.answers import unanswered
 from results.selectors import prizes
+from teams.selectors import ideas_closed, last_moment, problems_are_out, rules_of
 
 from .words import is_on, moment
 
@@ -40,7 +41,7 @@ class Stop:
 
 def stops_of(event, rights) -> list[Stop]:
     """In the order in which an event goes through them, with only what this person may open."""
-    makers = [_page, _who_does_what, _people, _questions, _teams, _rooms, _judging, _who_came, _winners, _report]
+    makers = [_page, _who_does_what, _people, _questions, _teams, _problems, _ideas, _rooms, _judging, _who_came, _winners, _report]
     if event.status == Event.Status.CANCELLED:
         makers = [_page, _who_does_what, _people, _teams]
     stops = [stop for make in makers if (stop := make(event, rights))]
@@ -130,6 +131,34 @@ def _teams(event, rights) -> Stop | None:
     if event.has("excel") and rights.can("import"):
         stop.links.append(("Upload teams", f"{_to('hackathon_import_start', event)}?kind=teams"))
     return stop
+
+
+def _problems(event, rights) -> Stop | None:
+    if not event.has("problems"):
+        return None
+    n, teams = event.problems.count(), event.teams.count()
+    if not n:
+        return Stop("Problems", "lightbulb", "No problems yet. Each team picks one from your list.", _to("event_problems", event),
+                    "Make the list" if rights.can("edit_teams") else "See the problems", missing=not event.is_over and not event.is_hackathon)
+    says = f"{_how_many(n, 'problem')}."
+    if not problems_are_out(event):
+        says += f" Teams see them from {moment(rules_of(event).problems_from)}."
+    elif teams:
+        says += f" {event.teams.exclude(problem=None).count()} of {_how_many(teams, 'team')} have picked one."
+    return Stop("Problems", "lightbulb", says, _to("event_problems", event), "See the problems")
+
+
+def _ideas(event, rights) -> Stop | None:
+    if not event.has("ideas"):
+        return None
+    title, one = ("Projects", "project") if event.is_hackathon else ("Ideas", "idea")
+    teams, sent = event.teams.count(), event.teams.with_an_idea().count()
+    says = f"{sent} of {_how_many(teams, 'team')} have sent in their {one}." if teams else f"Teams send in their {one} here."
+    if event.is_hackathon and not rules_of(event).ideas_until:
+        says = f"Teams can send in their {one} once you choose a last moment for it."
+    elif not ideas_closed(event):
+        says += f" They can until {moment(last_moment(event))}."
+    return Stop(title, "note", says, _to("event_ideas", event), f"See the {title.lower()}")
 
 
 def _rooms(event, rights) -> Stop | None:

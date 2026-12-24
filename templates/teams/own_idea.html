@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% comment %}Where somebody writes down what their team wants to do, or changes it. form: teams.forms.IdeaForm; work: what the team can still do.{% endcomment %}
+{% block title %}{% if event.is_hackathon %}Your project{% else %}Your idea{% endif %} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{{ place.get_home_url }}">{% include "ui/icon.html" with name="arrow-left" %}{{ team.name }}</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{% if event.is_hackathon %}Your project{% else %}Your idea{% endif %}</h1>
+      <p>{% if team.problem %}For the problem “{{ team.problem.title }}”. {% endif %}Everyone in {{ team.name }} can change this until {{ work.until|date:"D j M, g:i A" }}.</p>
+    </div>
+  </header>
+  <form class="form-card" method="post" novalidate data-validate data-short-form>{% csrf_token %}
+    {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+    {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">{% if team.idea_at %}Save{% else %}Send it in{% endif %}</button>
+  </form>
+</div>
+{% endblock %}

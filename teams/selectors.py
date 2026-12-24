@@ -1,12 +1,17 @@
-"""Looking things up about teams: the rules of an event for them, who is in which one, and whether they can still change."""
+"""Looking things up about teams: the rules of an event for them, who is in which one, and what they work on."""
 
-from django.db.models import Count, Q
+from dataclasses import dataclass
+from datetime import datetime
+
+from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.formats import date_format
 
 from events.models import Event
 from registrations.models import Registration
 
-from .models import Team, TeamMember, TeamRules, clean_team_name, team_number_order
+from .models import Problem, Team, TeamMember, TeamRules, clean_team_name, team_number_order
 
 
 # --- The rules of an event ----------------------------------------------------------------------
@@ -61,6 +66,68 @@ def own_place(person, slug) -> Registration:
     return get_object_or_404(
         Registration.objects.select_related("event__kind", "person"), ~Q(event__status=Event.Status.DRAFT),
         event__slug=slug, event__blocks__contains=["teams"], person=person, status=Registration.Status.CONFIRMED,
+    )
+
+
+# --- What teams work on -------------------------------------------------------------------------
+
+
+def _day_and_time(moment) -> str:
+    return date_format(timezone.localtime(moment), "D j M, g:i A")
+
+
+def problems_of(event) -> list[Problem]:
+    """The list of an event, each with how many teams have picked it (.picked)."""
+    return list(event.problems.annotate(picked=Count("teams")).prefetch_related("teams").order_by("position", "pk"))
+
+
+def ideas_of(event) -> tuple[list[Team], list[Team]]:
+    """The teams that have sent in their idea, and those that haven't, each with its people."""
+    people = Prefetch("members", TeamMember.objects.select_related("registration__person"))
+    teams = sorted(event.teams.select_related("problem", "idea_by").prefetch_related(people), key=team_number_order)
+    return [team for team in teams if team.has_idea], [team for team in teams if not team.has_idea]
+
+
+def problems_are_out(event) -> bool:
+    """Whether everybody may see the list. Until then only the organisers do."""
+    starts = rules_of(event).problems_from
+    return starts is None or starts <= timezone.now()
+
+
+def last_moment(event):
+    """Until when teams can pick a problem and send in their idea, or change them."""
+    return rules_of(event).ideas_until or event.ends_at
+
+
+def ideas_closed(event) -> str:
+    """Why teams can't pick a problem or send in their idea right now, or "" while they can."""
+    if event.status == Event.Status.CANCELLED:
+        return "This event was cancelled."
+    ends = last_moment(event)
+    return "" if timezone.now() <= ends else f"The last moment for this was {_day_and_time(ends)}. Ask the organisers if something has to change."
+
+
+@dataclass
+class Work:
+    """What a team can still do about its problem and its idea, for its own page."""
+
+    is_asked: bool  # whether teams here do either of these at all
+    can_pick: bool  # a problem, or another one
+    can_send: bool  # its idea, or a change to it
+    until: datetime  # the last moment for both
+    problems_from: datetime | None  # when the problems come, while nobody sees them yet
+    closed: str  # why it can't change either of them, if it could before; not said after the event
+
+
+def work_of(event) -> Work:
+    # A hackathon asks for ideas once its organisers chose a last moment for them.
+    asks_for_ideas = event.has("ideas") and bool(rules_of(event).ideas_until or not event.is_hackathon)
+    has_problems, are_out, closed = event.has("problems") and event.problems.exists(), problems_are_out(event), ideas_closed(event)
+    is_asked = has_problems or asks_for_ideas
+    return Work(
+        is_asked=is_asked, can_pick=has_problems and are_out and not closed, can_send=asks_for_ideas and not closed, until=last_moment(event),
+        problems_from=None if are_out or closed or not has_problems else rules_of(event).problems_from,
+        closed=closed if is_asked and not event.is_over else "",
     )
 
 

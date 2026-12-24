@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load static %}{% comment %}The list of problems, for somebody who picks one for their team. problems: each with .picked and .left; work: what the team can still do.{% endcomment %}
+{% block title %}Pick a problem · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+  <a class="back-link" href="{{ place.get_home_url }}">{% include "ui/icon.html" with name="arrow-left" %}{{ team.name }}</a>
+  <header class="tool-head">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{% if team.problem %}Pick another problem{% else %}Pick a problem{% endif %}</h1>
+      <p>One tap picks it for your whole team. You can change it until {{ work.until|date:"D j M, g:i A" }}.</p>
+    </div>
+  </header>
+  {% include "ui/find_box.html" with words="Find a word in the problems" %}
+  <form method="post" data-list data-none="No problem matches." data-one="1 problem matches." data-many="problems match.">{% csrf_token %}
+    <div class="over-list"><span class="caption-2 text-secondary" role="status" data-find-says></span></div>
+    <ul class="job-cards list-unstyled">
+      {% for problem in problems %}
+      <li class="job-card{% if problem.pk == team.problem_id %} is-now{% endif %}" data-name="{{ problem.position }} {{ problem.title|lower }} {{ problem.details|lower }}" data-testid="problem">
+        <div class="job-title"><h2 class="heading-6 mb-0">{{ problem }}</h2>{% if problem.pk != team.problem_id and problem.left == 0 %}<span class="tag tag-amber">Full</span>{% endif %}</div>
+        {% if problem.details %}<p>{{ problem.details|linebreaksbr }}</p>{% endif %}
+        {% if problem.pk == team.problem_id %}<p class="job-note"><strong>This is yours now.</strong></p>
+        {% elif problem.left != 0 %}
+          {% if problem.left %}<p class="job-note">{{ problem.left }} more {{ problem.left|pluralize:"team,teams" }} can pick it.</p>{% endif %}
+          <button class="btn btn-quiet" type="submit" name="problem" value="{{ problem.pk }}" aria-label="Pick {{ problem.title }}">Pick this one</button>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </form>
+</div>
+{% endblock %}
+{% block extra_body %}<script src="{% static 'js/find_in_list.js' %}" defer></script>{% endblock %}

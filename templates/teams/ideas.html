@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% comment %}What the teams have sent in, for the organisers. sent, missing: the teams with an idea, and those without; teams: how many there
+are; until: the last moment for it.{% endcomment %}
+{% block title %}{% if event.is_hackathon %}Projects{% else %}Ideas{% endif %} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">{% if event.is_hackathon %}Projects{% else %}Ideas{% endif %}</h1>
+    <p>{% if event.is_hackathon and not rules.ideas_until %}Teams can't send in anything yet. Choose a last moment for it, and they can.{% elif event.is_over %}What the teams sent in.{% else %}Everyone in a team can send its {% if event.is_hackathon %}project{% else %}idea{% endif %} in, and change it until {{ until|date:"D j M, g:i A" }}{% if not rules.ideas_until %}, when the event is over{% endif %}.{% endif %}</p>
+  </div>
+  <div class="tool-actions">
+    {% if can.download and sent %}<a class="btn btn-quiet" href="{% url 'event_export' event.slug 'teams' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
+    {% if can.edit_teams and not event.is_over %}<a class="btn btn-quiet" href="{% url 'team_rules' event.slug %}?next={{ request.path }}">{% if rules.ideas_until %}Change the last moment{% else %}Choose a last moment{% endif %}</a>{% endif %}
+  </div>
+</header>
+
+{% if teams %}{% include "ui/progress.html" with done=sent|length total=teams counted="teams have sent theirs in" %}{% endif %}
+{% for team in sent %}
+<section class="panel mb-3" data-testid="idea">
+  <h2 class="heading-6 mb-1">{{ team.name }}</h2>
+  <p class="caption-2 text-secondary mb-3">{% for member in team.members.all %}{{ member.registration.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if team.idea_by %} · last changed by {{ team.idea_by.display_name }}, {{ team.idea_at|date:"D j M, g:i A" }}{% endif %}</p>
+  <dl class="detail-list mb-0">{% include "teams/_idea.html" %}</dl>
+</section>
+{% endfor %}
+{% if missing %}
+<h2 class="heading-6 mt-4 mb-3">{% if sent %}Still missing{% else %}No team has sent in anything yet{% endif %}</h2>
+<ul class="names mb-5">
+  {% for team in missing %}
+  <li class="place" data-testid="no-idea"><div class="place-who"><span class="tick-name">{{ team.name }}<small>{% for member in team.members.all %}{{ member.registration.person.display_name }}{% if not forloop.last %}, {% endif %}{% empty %}Nobody is in it{% endfor %}</small></span></div></li>
+  {% endfor %}
+</ul>
+{% elif not sent %}
+<div class="empty-state mb-4">
+  <div class="empty-icon">{% include "ui/icon.html" with name="note" %}</div>
+  <h2>No teams yet</h2>
+  <p>As soon as there are teams, they can send in their {% if event.is_hackathon %}project{% else %}idea{% endif %} here.</p>
+</div>
+{% endif %}
+</div>
+{% endblock %}

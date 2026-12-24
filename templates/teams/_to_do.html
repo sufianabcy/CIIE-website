@@ -1,0 +1,17 @@
+{% comment %}What a team still has to do about its problem and its idea, on its own page. team, event; work: teams.selectors.work_of.{% endcomment %}
+{% if work.problems_from and not team.problem %}
+<section class="next-step is-quiet mb-4" data-testid="problems-come">
+  <div><h2 class="heading-5">The problems come on {{ work.problems_from|date:"D j M, g:i A" }}</h2><p>Then your team picks one here.</p></div>
+</section>
+{% elif work.can_pick and not team.problem %}
+<section class="next-step mb-4" data-testid="pick-a-problem">
+  <div><h2 class="heading-5">Pick a problem</h2><p>Your team solves one from the list. You can change it until {{ work.until|date:"D j M, g:i A" }}.</p></div>
+  <a class="btn btn-primary" href="{% url 'own_problem' event.slug %}">See the problems</a>
+</section>
+{% endif %}
+{% if work.can_send and not team.has_idea %}
+<section class="next-step{% if work.can_pick and not team.problem %} is-quiet{% endif %} mb-4" data-testid="send-an-idea">
+  <div><h2 class="heading-5">Send in your {% if event.is_hackathon %}project{% else %}idea{% endif %}</h2><p>A name, a few words and a link to your slides. You can change it until {{ work.until|date:"D j M, g:i A" }}.</p></div>
+  <a class="btn {% if work.can_pick and not team.problem %}btn-quiet{% else %}btn-primary{% endif %}" href="{% url 'own_idea' event.slug %}">Write it down</a>
+</section>
+{% endif %}

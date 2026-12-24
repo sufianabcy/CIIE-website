@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load ui %}{% comment %}Someone's own team at an event, or the boxes to start one. too_few: how many people it still needs; leads: whether
 they lead it and it can still change; may_add: people can still sign up; start, mate: the forms for a new team and for one more
-teammate.{% endcomment %}
+teammate; work: what the team can still do about its problem and its idea.{% endcomment %}
 {% block title %}My team · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -23,6 +23,8 @@ teammate.{% endcomment %}
   {% endif %}
 
   {% if team %}
+  {% include "teams/_to_do.html" %}
+  {% include "teams/_work.html" %}
   <section class="panel mb-4" aria-labelledby="people">
     <h2 class="panel-title" id="people">{% include "ui/icon.html" with name="users" %}{{ people|length }} {{ people|length|pluralize:"person,people" }}</h2>
     {% if too_few %}<div class="alert alert-warning" data-testid="too-few">Your team needs {{ too_few }} more {{ too_few|pluralize:"person,people" }}.{% if locked %} Tell the organisers.{% elif not leads %} Your leader can add them.{% endif %}</div>{% endif %}
@@ -58,15 +60,12 @@ teammate.{% endcomment %}
     <form class="mt-4" method="post" action="{% url 'own_team_change' event.slug %}">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit" name="action" value="leave" onclick="return confirm('Leave {{ team.name|escapejs }}? You keep your place at the event.');">Leave this team</button></form>
     {% endif %}
   </section>
-  {% if team.number or team.room or team.project_title or team.project_description or team.category %}
+  {% if team.number or team.room %}
   <section class="panel mb-4" aria-labelledby="about">
     <h2 class="panel-title" id="about">{% include "ui/icon.html" with name="info" %}About your team</h2>
     <dl class="detail-list mb-0">
       {% if team.number %}<div><dt>Team number</dt><dd>{{ team.number }}</dd></div>{% endif %}
       {% if team.room %}<div><dt>Room</dt><dd>{{ team.room.name }}</dd></div>{% endif %}
-      {% if team.project_title %}<div><dt>Idea</dt><dd>{{ team.project_title }}</dd></div>{% endif %}
-      {% if team.category %}<div><dt>Category</dt><dd>{{ team.category }}</dd></div>{% endif %}
-      {% if team.project_description %}<div><dt>Description</dt><dd>{{ team.project_description|linebreaksbr }}</dd></div>{% endif %}
     </dl>
   </section>
   {% endif %}

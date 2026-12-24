@@ -40,6 +40,15 @@
       <div class="event-description">{{ event.description|linebreaks }}</div>
     {% endif %}
 
+    {% if problems %}
+      <h2 class="heading-6 mt-5 mb-3">Problems to pick from</h2>
+      <ol class="names" data-testid="problems">
+        {% for problem in problems %}
+        <li>{% if problem.details %}<details><summary class="place-who"><span class="place-text"><span class="tick-name">{{ problem }}</span></span>{% include "ui/icon.html" with name="caret-down" %}</summary><p>{{ problem.details|linebreaksbr }}</p></details>{% else %}<div class="place-who"><span class="tick-name">{{ problem }}</span></div>{% endif %}</li>
+        {% endfor %}
+      </ol>
+    {% endif %}
+
     {% if prizes %}
       <h2 class="heading-6 mt-5 mb-3">Winners</h2>
       {% include "results/_podium.html" %}

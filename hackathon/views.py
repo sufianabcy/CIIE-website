@@ -26,7 +26,7 @@ from spreadsheets.reading import NotExcel, column_letter, sheet_names
 from spreadsheets.writing import download
 from teams import services as team_tools
 from teams.models import Room, Team, TeamMember
-from teams.selectors import locked_reason, own_place, size_limits
+from teams.selectors import locked_reason, own_place, size_limits, work_of
 from teams.signup import bring_teammate, create_team
 
 from . import imports, judging_views, rubric, services
@@ -563,6 +563,7 @@ def my_hackathon(request, slug):
     return render(
         request, "hackathon/my_hackathon.html",
         {"event": event, "registration": registration, "person": request.user, "team": team, "members": members, "rounds": rounds_for_students(event, team),
+         "work": work_of(event),
          "extra_details": extra_details, "show_mentor": SHOW_MENTOR_TO_STUDENTS,
          "locked_reason": locked_reason(event), "is_leader": bool(membership and membership.is_leader),
          "team_members": team_members, "low": low, "high": high, "mate_slots": range(1, high),

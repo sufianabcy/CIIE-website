@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% comment %}One problem to add or to change. form: teams.forms.ProblemForm; picked: how many teams have picked it.{% endcomment %}
+{% block title %}{% if problem.pk %}Change a problem{% else %}Add a problem{% endif %} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'event_problems' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Problems</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">{% if problem.pk %}Change a problem{% else %}Add a problem{% endif %}</h1>
+      {% if picked %}<p>{{ picked }} {{ picked|pluralize:"team has,teams have" }} picked this one.</p>{% endif %}
+    </div>
+  </header>
+  <form class="form-card" method="post" novalidate data-validate>{% csrf_token %}
+    {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+    {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
+  </form>
+  {% if problem.pk %}
+  <form class="mt-3" method="post" action="{% url 'event_problem_delete' event.slug problem.pk %}" onsubmit="return confirm('Delete this problem?{% if picked %} {{ picked }} {{ picked|pluralize:"team has,teams have" }} picked it, and need another one then.{% endif %}');">{% csrf_token %}<button class="btn btn-quiet w-100" type="submit">Delete this problem</button></form>
+  {% endif %}
+</div>
+{% endblock %}

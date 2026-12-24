@@ -90,7 +90,10 @@ class TeamRules(models.Model):
 
 @pghistory.track()
 class Problem(models.Model):
-    """Something to solve. The organisers of an event make the list, and each team picks one from it."""
+    """Something to solve. The organisers of an event make the list, and each team picks one from it.
+
+    selectors.problems_of fetches how many teams have picked each one, as .picked.
+    """
 
     event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="problems")
     position = models.PositiveSmallIntegerField("number", default=0)
@@ -103,6 +106,11 @@ class Problem(models.Model):
 
     def __str__(self):
         return f"{self.position}. {self.title}"
+
+    @property
+    def left(self) -> int | None:
+        """How many more teams can pick it, or None where as many as like can."""
+        return None if self.most_teams is None else max(self.most_teams - self.picked, 0)
 
 
 @pghistory.track(meta={"db_table": "hackathon_roomevent"})
@@ -137,6 +145,11 @@ class Room(models.Model):
         super().save(*args, **kwargs)
 
 
+class TeamQuerySet(models.QuerySet):
+    def with_an_idea(self):
+        return self.exclude(project_title="", link="")
+
+
 @pghistory.track(meta={"db_table": "hackathon_teamevent"})
 class Team(models.Model):
     event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="teams")
@@ -166,6 +179,8 @@ class Team(models.Model):
     )
     extra = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = TeamQuerySet.as_manager()
 
     class Meta:
         db_table = "hackathon_team"

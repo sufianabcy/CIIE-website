@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% comment %}A whole list of problems at once. form: teams.forms.ProblemsForm.{% endcomment %}
+{% block title %}Add several problems · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-narrow">
+  <a class="back-link" href="{% url 'event_problems' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Problems</a>
+  <header class="tool-head tool-head-tight">
+    <div>
+      <span class="eyebrow">{{ event.title }}</span>
+      <h1 class="heading-3">Add several problems</h1>
+      <p>They go to the end of the list. What is on it already stays as it is.</p>
+    </div>
+  </header>
+  <form class="form-card" method="post" novalidate data-validate>{% csrf_token %}
+    {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+    <button class="btn btn-primary btn-lg w-100" type="submit">Add them</button>
+  </form>
+</div>
+{% endblock %}

@@ -12,6 +12,7 @@
     </div>
   </header>
 
+  {% if team and work.is_asked %}{% include "teams/_to_do.html" %}{% endif %}
   <div class="row g-4">
     <div class="col-lg-6">
       <section class="panel h-100">
@@ -19,9 +20,11 @@
         {% if team %}
         <dl class="detail-list mb-0">
           {% if team.number %}<div><dt>Team number</dt><dd>{{ team.number }}</dd></div>{% endif %}
+          {% if not work.is_asked %}
           {% if team.project_title %}<div><dt>Project</dt><dd>{{ team.project_title }}</dd></div>{% endif %}
           {% if team.project_description %}<div><dt>Description</dt><dd style="white-space:pre-wrap">{{ team.project_description }}</dd></div>{% endif %}
           {% if team.category %}<div><dt>Category</dt><dd>{{ team.category }}</dd></div>{% endif %}
+          {% endif %}
           {% if "rooms" in event.blocks %}<div><dt>Room</dt><dd>{% if team.room %}{{ team.room.name }}{% else %}Not allocated yet{% endif %}</dd></div>{% endif %}
           {% if show_mentor and team.mentor_display %}<div><dt>Mentor</dt><dd>{{ team.mentor_display }}</dd></div>{% endif %}
           <div><dt>Members</dt><dd>{% for m in team_members %}{% if m.is_leader %}★ {% endif %}{{ m.registration.person.display_name }}{% if m.registration.person.pk == person.pk %} (you){% endif %}{% if is_leader and not locked_reason and m.registration.person.pk != person.pk %}
@@ -74,6 +77,7 @@
       </section>
     </div>
   </div>
+  {% if team and work.is_asked %}<div class="mt-4">{% include "teams/_work.html" %}</div>{% endif %}
 
   {% if "judges" in event.blocks %}
   <h2 class="heading-5 mt-5 mb-3">Rounds</h2>

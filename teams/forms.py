@@ -1,11 +1,15 @@
 """The boxes about teams: where somebody starts one and names the people in it, and where the organisers say how teams work."""
 
+import csv
+import re
+
 from django import forms
 from django.utils.html import format_html
 
+from events.fields import MomentInput
 from people.finder import id_or_email
 
-from .models import TeamRules
+from .models import Problem, Team, TeamRules
 from .selectors import rules_of, teams_in_order
 
 LARGEST_TEAM = 20
@@ -131,6 +135,34 @@ class WhichTeamForm(forms.Form):
         self.add_error("new_name" if problem.box == "name" else None, str(problem))
 
 
+class IdeaForm(forms.ModelForm):
+    """What a team wants to do, as somebody in it writes it down."""
+
+    project_description = forms.CharField(
+        label="What is it about?", max_length=5000, required=False, widget=forms.Textarea(attrs={"rows": 6}),
+        help_text="A few sentences are enough: what the problem is, and how you solve it.")
+
+    class Meta:
+        model = Team
+        fields = ["project_title", "project_description", "link"]
+        labels = {"link": "Link to your slides"}
+        help_texts = {
+            "link": "Put them on Google Drive or another website. Share them with “Anyone with the link”, or the judges can't open them.",
+        }
+        widgets = {"link": forms.URLInput(attrs={"placeholder": "https://"})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        title = self.fields["project_title"]
+        title.label, title.required = "Name of your project" if self.instance.event.is_hackathon else "Name of your idea", True
+
+    @property
+    def idea(self) -> dict:
+        """The answers, as teams.ideas takes them."""
+        given = self.cleaned_data
+        return {"title": given["project_title"], "words": given["project_description"], "link": given["link"]}
+
+
 # --- For the organisers -------------------------------------------------------------------------
 
 
@@ -149,3 +181,80 @@ class TeamSizeForm(forms.ModelForm):
         if smallest and largest and largest < smallest:
             self.add_error("largest", "The largest team can't be smaller than the smallest.")
         return self.cleaned_data
+
+
+class TeamRulesForm(TeamSizeForm):
+    """Everything about how teams work at an event. What doesn't mean anything there isn't asked."""
+
+    class Meta(TeamSizeForm.Meta):
+        fields = ["smallest", "largest", "people_make_teams", "problems_from", "ideas_until"]
+        labels = {"people_make_teams": "People make their own teams", "problems_from": "Teams see the problems from"}
+        help_texts = {
+            "people_make_teams": "Off: only the organisers put people in teams. Teams also lock by themselves once the judges have theirs.",
+            "problems_from": "Empty: right away. Until then only the organisers see them.",
+        }
+        widgets = {"problems_from": MomentInput, "ideas_until": MomentInput}
+
+    def __init__(self, *args, may_lock: bool, **kwargs):
+        super().__init__(*args, **kwargs)
+        event = self.instance.event
+        if not may_lock:
+            del self.fields["people_make_teams"]
+        if not event.has("problems"):
+            del self.fields["problems_from"]
+        does = [words for block, words in {"problems": "pick a problem", "ideas": "send in their idea"}.items() if event.has(block)]
+        if does:
+            self.fields["ideas_until"].label = f"Teams can {' and '.join(does)} until"
+            self.fields["ideas_until"].help_text = "Empty: until the event is over. After that only the organisers can change it."
+        else:
+            del self.fields["ideas_until"]
+
+    def clean(self):
+        starts, ends = self.cleaned_data.get("problems_from"), self.cleaned_data.get("ideas_until")
+        if starts and starts >= (ends or self.instance.event.ends_at):
+            self.add_error("problems_from", "Teams need some time to pick one before the last moment.")
+        return super().clean()
+
+
+class ProblemForm(forms.ModelForm):
+    class Meta:
+        model = Problem
+        fields = ["title", "details", "most_teams"]
+        labels = {"title": "The problem", "details": "More about it", "most_teams": "How many teams can pick it?"}
+        help_texts = {"title": "In one line.", "details": "What teams need to know to start.", "most_teams": "Empty: as many as like."}
+        widgets = {"details": forms.Textarea(attrs={"rows": 6})}
+
+    def clean_most_teams(self):
+        most = self.cleaned_data["most_teams"]
+        if most == 0:
+            raise forms.ValidationError("At least 1, or leave it empty.")
+        return most
+
+
+IN_FRONT = re.compile(r"^(?:\d{1,3}[.)]|[-•*])\s+")  # the number or the dot that a line of a list starts with
+
+
+class ProblemsForm(forms.Form):
+    """A whole list of problems at once."""
+
+    lines = forms.CharField(label="The problems", widget=forms.Textarea(attrs={"rows": 10}),
+                            help_text="One on each line. You can also copy two columns from Excel: the problem, and more about it.")
+
+    def clean_lines(self) -> list[tuple[str, str]]:
+        """[(title, more words)], as teams.ideas takes them."""
+        text = self.cleaned_data["lines"]
+        # Excel copies cells with a tab between them, and puts quotes around one that has lines of its own.
+        rows = csv.reader(text.splitlines(keepends=True), delimiter="\t") if "\t" in text else ([line] for line in text.splitlines())
+        problems = [self._problem([cell.strip() for cell in row]) for row in rows]
+        return [problem for problem in problems if problem[0]]
+
+    @staticmethod
+    def _problem(cells) -> tuple[str, str]:
+        if len(cells) > 1 and cells[0].strip(".)").isdigit():
+            cells = cells[1:]  # a column that only counts
+        title, *more = [*filter(None, cells)] or [""]
+        title = " ".join(IN_FRONT.sub("", title).split())
+        most = Problem._meta.get_field("title").max_length
+        if len(title) > most:  # the whole of it goes below a shorter title
+            return f"{title[:most - 1].rsplit(' ', 1)[0]}…", "\n".join([title, *more])
+        return title, "\n".join(more)

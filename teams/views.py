@@ -1,9 +1,12 @@
-"""What somebody who takes part does with their own team. A hackathon has a page of its own for that, My hackathon."""
+"""What somebody who takes part does with their own team: who is in it, the problem it picks and the idea it sends in.
+
+A hackathon has a page of its own for the team, My hackathon (hackathon/views.py). Picking and sending in are the same there.
+"""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -11,9 +14,9 @@ from hackathon.selectors import rounds_for_students
 from registrations.answers import unanswered
 from registrations.selectors import signup_state, why_they_stay
 
-from . import services
-from .forms import NewTeamForm, TeammateForm
-from .selectors import locked_reason, membership_of, own_place, size_limits
+from . import ideas, services
+from .forms import IdeaForm, NewTeamForm, TeammateForm
+from .selectors import locked_reason, membership_of, own_place, problems_of, size_limits, work_of
 from .services import TeamError
 from .signup import bring_teammate, create_team
 
@@ -39,7 +42,7 @@ def _team_page(request, place, *, start=None, mate=None):
         "may_add": signup_state(event)[0],
         "start": None if team or locked else start or NewTeamForm(event=event),
         "mate": mate or TeammateForm(prefix="mate", event=event) if leads and len(people) < high else None,
-        "rounds": rounds_for_students(event, team), "questions": questions, "unanswered": unanswered(place, questions),
+        "work": work_of(event), "rounds": rounds_for_students(event, team), "questions": questions, "unanswered": unanswered(place, questions),
         "can_cancel": not why_they_stay(place),
     })
 
@@ -108,3 +111,58 @@ def change_own_team(request, slug):
     else:
         messages.success(request, done)
     return redirect("own_team", slug)
+
+
+# --- What the team works on ---------------------------------------------------------------------
+
+
+def _with_a_team(request, slug, block):
+    """(their place at an event with this block, their team), or None and a word about it when they are in no team."""
+    place = own_place(request.user, slug)
+    if not place.event.has(block):
+        raise Http404
+    member = membership_of(place)
+    if member is None:
+        messages.info(request, "You need a team first.")
+    return place, member.team if member else None
+
+
+@never_cache
+@login_required
+def own_problem(request, slug):
+    """The list of problems, for somebody who picks one for their team."""
+    place, team = _with_a_team(request, slug, "problems")
+    work = work_of(place.event)
+    if team is None or not work.can_pick:
+        return redirect(place.get_home_url())
+    if request.method == "POST":
+        problem = get_object_or_404(place.event.problems, pk=request.POST.get("problem"))
+        try:
+            ideas.pick(place, problem)
+        except TeamError as exc:
+            messages.error(request, str(exc))
+            return redirect("own_problem", slug)
+        messages.success(request, f"Your problem is “{problem.title}”.")
+        return redirect(place.get_home_url())
+    return render(request, "teams/own_problem.html", {
+        "event": place.event, "place": place, "team": team, "work": work, "problems": problems_of(place.event)})
+
+
+@never_cache
+@login_required
+def own_idea(request, slug):
+    """Somebody writes down what their team wants to do, or changes it."""
+    place, team = _with_a_team(request, slug, "ideas")
+    work = work_of(place.event)
+    if team is None or not work.can_send:
+        return redirect(place.get_home_url())
+    form = IdeaForm(request.POST or None, instance=team)
+    if request.method == "POST" and form.is_valid():
+        try:
+            ideas.send_idea(place, **form.idea)
+        except TeamError as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(request, f"Saved. Everyone in {team.name} can change it until the last moment.")
+            return redirect(place.get_home_url())
+    return render(request, "teams/own_idea.html", {"event": place.event, "place": place, "team": team, "work": work, "form": form})
