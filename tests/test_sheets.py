@@ -21,7 +21,7 @@ def run(client, make_event, admin_user):
 
     def make(kind, **details):
         client.force_login(admin_user)
-        return make_event(kind=kind, title=f"{kind.title()} one", team_size_min=2, team_size_max=4, **details)
+        return make_event(kind=kind, title=f"{kind.title()} one", teams=(2, 4), **details)
 
     return make
 

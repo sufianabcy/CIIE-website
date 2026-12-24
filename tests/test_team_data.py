@@ -19,7 +19,8 @@ from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
 from teams.models import Room, Team, TeamMember
-from teams.services import TeamError, locked_reason, not_in_a_team
+from teams.selectors import locked_reason, not_in_a_team, rules_of
+from teams.services import TeamError
 from teams.signup import register_team
 from tests.excel import xlsx
 from tests.old_portal import old_names
@@ -28,7 +29,7 @@ from tests.signing_up import new_team
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="Team Data Hack", kind="hackathon", team_size_min=2, team_size_max=3)
+    return make_event(title="Team Data Hack", kind="hackathon", teams=(2, 3))
 
 
 def student(event, n, name=None, team=None, leader=False):
@@ -146,7 +147,7 @@ def test_no_path_makes_a_team_named_after_a_person(client, hack, admin_user, mak
                                                ["", "Lead Example", "2300000802", "Mate Example", "2300000803"]]))
     assert report.problems == ["Row 2: no team name."]
     # Registration: entering alone (where teams of 1 are allowed) registers without a team.
-    open_hack = make_event(title="Open Hack", kind="hackathon", team_size_min=1, team_size_max=3)
+    open_hack = make_event(title="Open Hack", kind="hackathon", teams=(1, 3))
     solo = make_person(email="solo@example.com", full_name="Solo Example")
     client.force_login(solo)
     client.post(reverse("register", args=[open_hack.slug]), {"team-lead": "no"})
@@ -303,10 +304,10 @@ def test_the_leader_adds_and_removes_teammates_until_teams_lock(client, hack, ad
 
     # An admin locks teams: no more changes, and the page says so.
     client.force_login(admin_user)
-    assert hack.students_form_teams  # on by default
+    assert rules_of(hack).people_make_teams  # on by default
     client.post(reverse("hackathon_teams_lock", args=[hack.slug]), {"open": "0"})
     hack.refresh_from_db()
-    assert not hack.students_form_teams
+    assert not rules_of(hack).people_make_teams
     client.force_login(lead.person)
     locked = client.post(url, {"action": "add", "student_id": "2300000003"}, follow=True).content.decode()
     assert "The organisers have locked teams." in locked and team.members.count() == 2

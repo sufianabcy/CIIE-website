@@ -33,7 +33,7 @@ def talk(make_event):
 @pytest.fixture
 def hack(make_event, make_person):
     """Two rooms (L502, L503), one open round, a judge per room, a team per room; L502's marks are in (8.25)."""
-    event = make_event(title="People Hack", kind="hackathon", team_size_min=1, team_size_max=3)
+    event = make_event(title="People Hack", kind="hackathon", teams=(1, 3))
     now = timezone.now()
     round1 = Round.objects.create(event=event, name="Round 1", opens_at=now - timedelta(hours=1), closes_at=now + timedelta(hours=3))
     criterion = Criterion.objects.create(round=round1, label="Idea", max_marks=10)

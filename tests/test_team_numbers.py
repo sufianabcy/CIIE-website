@@ -20,7 +20,8 @@ from hackathon import services
 from hackathon.models import Round
 from people.models import Person
 from teams.models import Room, Team, TeamMember
-from teams.services import TeamError, name_team, not_in_a_team
+from teams.selectors import not_in_a_team
+from teams.services import TeamError, name_team, set_rules
 from tests.excel import rows_of
 
 HEADERS = ["Sno", "Id", "Name", "Branch", "Team No", "Name of the Team", "Title of the Project", "Category", "Problem Statement"]
@@ -69,7 +70,7 @@ def sheet_file(rows=None, merge_numbers=True, blank_rows=1000):
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="Number Hack", kind="hackathon", team_size_min=1, team_size_max=4)
+    return make_event(title="Number Hack", kind="hackathon", teams=(1, 4))
 
 
 def start(client, event, file):
@@ -212,8 +213,7 @@ def test_the_leader_renames_a_numbered_team_until_teams_lock(client, hack, admin
     team1 = Team.objects.get(event=hack, number="1")
     team1.name = "Team 1"
     team1.save()
-    hack.students_form_teams = False
-    hack.save()
+    set_rules(hack, people_make_teams=False)
     lead1 = TeamMember.objects.get(team=team1, is_leader=True).registration.person
     client.force_login(lead1)
     assert 'data-testid="rename-team"' not in client.get(url).content.decode()

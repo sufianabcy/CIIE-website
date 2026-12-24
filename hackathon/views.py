@@ -26,7 +26,7 @@ from spreadsheets.reading import NotExcel, column_letter, sheet_names
 from spreadsheets.writing import download
 from teams import services as team_tools
 from teams.models import Room, Team, TeamMember
-from teams.selectors import own_place
+from teams.selectors import locked_reason, own_place, size_limits
 from teams.signup import bring_teammate, create_team
 
 from . import imports, judging_views, rubric, services
@@ -153,7 +153,7 @@ def import_start(request, slug):
         return upload(request, slug, request.POST.get("kind", ""))
     return render(request, "hackathon/import_start.html", {
         "event": event, "kinds": imports.kinds_for(event, admin=is_admin(request.user)).items(), "chosen": request.GET.get("kind", "students"),
-        "upload_form": UploadForm(),
+        "upload_form": UploadForm(), "largest_team": size_limits(event)[1],
     })
 
 
@@ -558,13 +558,13 @@ def my_hackathon(request, slug):
 
     values = custom_values(event, request.user)
     extra_details = [(d.label, display(d, values.get(d.key))) for d in ensure_fields(event, "student") if not d.builtin and values.get(d.key) not in (None, "")]
-    low, high = team_tools.size_limits(event)
+    low, high = size_limits(event)
     team_members = list(team.members.select_related("registration__person").order_by("registration__person__full_name")) if team else []
     return render(
         request, "hackathon/my_hackathon.html",
         {"event": event, "registration": registration, "person": request.user, "team": team, "members": members, "rounds": rounds_for_students(event, team),
          "extra_details": extra_details, "show_mentor": SHOW_MENTOR_TO_STUDENTS,
-         "locked_reason": team_tools.locked_reason(event), "is_leader": bool(membership and membership.is_leader),
+         "locked_reason": locked_reason(event), "is_leader": bool(membership and membership.is_leader),
          "team_members": team_members, "low": low, "high": high, "mate_slots": range(1, high),
          "form_name": request.session.pop("team_form_name", ""), "form_ids": request.session.pop("team_form_ids", [])},
     )
@@ -579,7 +579,7 @@ def my_team(request, slug):
     action = request.POST.get("action")
     try:
         if action == "create":
-            ids = [request.POST.get(f"mate_{n}", "") for n in range(1, (event.team_size_max or 6))]
+            ids = [request.POST.get(f"mate_{n}", "") for n in range(1, size_limits(event)[1])]
             try:
                 mates = [{"student_id": student_id} for student_id in map(clean_id, ids) if student_id]
                 team = create_team(registration, request.POST.get("name", ""), mates)

@@ -12,6 +12,7 @@ from access.services import give_job
 from events.models import Event
 from mailer.models import OutboxEmail
 from people.models import Person
+from teams.services import set_rules
 
 
 @pytest.fixture
@@ -54,9 +55,10 @@ def organiser(make_person):
 
 @pytest.fixture
 def make_event(db):
-    """An event with a pass for everyone. kind="hackathon" (or "session", "ideathon", "pitching") makes one of another kind."""
+    """An event with a pass for everyone. kind="hackathon" (or "session", "ideathon", "pitching") makes one of another kind, and
+    teams=(2, 4) says how big its teams are."""
 
-    def make(*, kind="normal", **kwargs):
+    def make(*, kind="normal", teams=None, **kwargs):
         now = timezone.now()
         defaults = {
             "kind_id": kind,
@@ -67,7 +69,10 @@ def make_event(db):
             "status": Event.Status.PUBLISHED,
         }
         defaults.update(kwargs)
-        return Event.objects.create(**defaults)
+        event = Event.objects.create(**defaults)
+        if teams:
+            set_rules(event, smallest=teams[0], largest=teams[1])
+        return event
 
     return make
 

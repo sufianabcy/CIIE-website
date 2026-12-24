@@ -38,7 +38,7 @@ def run_import(client, event, kind, file, **extra):
 
 @pytest.fixture
 def event(make_event):
-    return make_event(title="Flow Hack", kind="hackathon", team_size_min=1, team_size_max=4)
+    return make_event(title="Flow Hack", kind="hackathon", teams=(1, 4))
 
 
 def emailed_passwords(capture, client, url, data):

@@ -89,7 +89,8 @@ class Command(BaseCommand):
         """A hackathon with 3 rooms, 9 teams, 2 rounds with rubrics, 4 faculty, 2 organisers, a volunteer and allocations."""
         from hackathon import services
         from hackathon.models import Criterion, Round
-        from teams.services import join, membership_of
+        from teams.selectors import membership_of
+        from teams.services import join
         from people.services import issue_temp_password
 
         event, created = Event.objects.get_or_create(

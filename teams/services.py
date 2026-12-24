@@ -8,10 +8,11 @@ the Excel sheets, signing up as a team, and what students do with their own team
 """
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count
 
 from registrations.models import Registration
-from teams.models import Team, TeamMember, clean_team_name
+
+from .models import Team, TeamMember, TeamRules, clean_team_name
+from .selectors import find_team, is_used, locked_reason, made_up_teams, membership_of, size_limits
 
 
 class TeamError(Exception):
@@ -23,47 +24,15 @@ class TeamError(Exception):
         self.box, self.lines = box, lines or {}
 
 
-# --- Looking things up --------------------------------------------------------------------------
-
-
-def size_limits(event) -> tuple[int, int]:
-    return event.team_size_min or 1, event.team_size_max or 6
-
-
-def find_team(event, name) -> Team | None:
-    """The team with this name at this event, ignoring case and extra spaces, as the database compares them."""
-    name = clean_team_name(name)
-    return Team.objects.filter(event=event, name__iexact=name).first() if name else None
-
-
-def membership_of(registration) -> TeamMember | None:
-    return TeamMember.objects.filter(registration=registration).select_related("team").first()
-
-
-def not_in_a_team(event):
-    """The people who have a place at this event and are in no team."""
-    return event.registrations.with_a_place().filter(team_membership=None).select_related("person").order_by("person__full_name")
-
-
-def is_used(team) -> bool:
-    """Judges, marks, attendance or a decision of a round are recorded for it: it is never deleted by itself."""
-    return team.assignments.exists() or team.presences.exists() or team.attendance.exists() or team.outcomes.exists()
-
-
-def named_after(team, person) -> bool:
-    """The team's name is only this person's name, email or KL ID: a team that was made up for one person."""
-    return clean_team_name(team.name).lower() in {clean_team_name(v).lower() for v in (person.full_name, person.email, person.student_id) if v}
-
-
-def locked_reason(event) -> str:
-    """Why students can't make teams or change their own right now, or "" when they can."""
-    if not event.students_form_teams:
-        return "The organisers have locked teams."
-    if event.teams.filter(assignments__isnull=False).exists():
-        if not event.is_hackathon:
-            return "Teams can't change any more, because the judges know which ones they mark."
-        return "Teams are locked: faculty have been allocated to judge them."
-    return ""
+@transaction.atomic
+def set_rules(event, **values) -> TeamRules:
+    """Change how teams work at this event: any of the values of TeamRules."""
+    rules, _ = TeamRules.objects.select_for_update().get_or_create(event=event)
+    for name, value in values.items():
+        setattr(rules, name, value)
+    rules.save()
+    event.team_rules = rules
+    return rules
 
 
 # --- Going in and out ---------------------------------------------------------------------------
@@ -184,25 +153,6 @@ def add_to_team(event, registrations, team=None, new_name="") -> Team:
     if team is None and clean_team_name(new_name) and registrations and not low <= len(registrations) <= high:
         raise TeamError(f"A new team needs {low} to {high} members; you chose {len(registrations)}.")
     return put_in_team(event, registrations, team, new_name)[0]
-
-
-def made_up_teams(event) -> tuple[list[Team], list[tuple[Team, str]]]:
-    """The teams of one that are named after their only member, as older sheets made them: the ones to dissolve, and the ones
-    to keep, each with what is recorded for it."""
-    dissolve, keep = [], []
-    teams = Team.objects.filter(event=event).annotate(size=Count("members")).filter(size=1).order_by("name")
-    for team in teams.prefetch_related("members__registration__person"):
-        if not named_after(team, team.members.all()[0].registration.person):
-            continue
-        reasons = [label for label, used in (("allocations", team.assignments.exists()),
-                                             ("marks", team.assignments.filter(scores__isnull=False).exists()),
-                                             ("attendance", team.presences.exists() or team.attendance.exists()),
-                                             ("a round decision", team.outcomes.exists())) if used]
-        if reasons:
-            keep.append((team, "has " + ", ".join(reasons)))
-        else:
-            dissolve.append(team)
-    return dissolve, keep
 
 
 @transaction.atomic

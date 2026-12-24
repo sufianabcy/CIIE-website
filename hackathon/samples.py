@@ -12,6 +12,7 @@ from access.models import EventJob
 from access.parts import jobs_at
 from people.finder import kl_email_for
 from spreadsheets.writing import Book
+from teams.selectors import size_limits
 
 from . import services
 from .imports import auto_match, sheet_words, targets
@@ -39,7 +40,8 @@ def _example_rows(event, kind) -> list[dict]:
         no_team = {**(_student(3) if event.needs_kl_ids else FROM_ELSEWHERE), "branch": "ECE", "year": "2"}
         return [{**_student(1), **team, **PROJECT}, {**_student(2), **team}, no_team]
     if kind == "teams":
-        size = max(event.team_size_min or 1, min(2, event.team_size_max or 2))
+        smallest, largest = size_limits(event)
+        size = max(smallest, min(2, largest))
         members = {f"m{n}_{part}": _student(10 + n)[part] for n in range(1, size + 1) for part in services.MEMBER_PARTS}
         return [{"team": "Green Loop", **PROJECT, **members}]
     if kind == "faculty":

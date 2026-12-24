@@ -14,7 +14,9 @@ from events.forms import WhatForm, WhenForm, WhoForm
 from events.models import Event, EventKind
 from mailer.models import OutboxEmail
 from registrations.services import register
+from teams.forms import TeamSizeForm
 from teams.models import Team
+from teams.selectors import rules_of
 
 pytestmark = pytest.mark.django_db
 Stage, Status = Event.Stage, Event.Status
@@ -177,17 +179,34 @@ def test_the_end_fills_in_only_for_a_kind_that_always_takes_the_same_time(client
 
 def test_sign_up_and_team_sizes_make_sense(draft):
     event = draft("ideathon")
-    right = {"registration_enabled": "yes", "registration_opens_at": "", "registration_closes_at": "", "team_size_min": 2, "team_size_max": 5}
+    right = {"registration_enabled": "yes", "registration_opens_at": "", "registration_closes_at": ""}
     form = WhoForm(right, instance=event)
     assert form.is_valid() and form.cleaned_data["registration_enabled"] is True
     for wrong, box in (({"registration_opens_at": at(event.ends_at)}, "registration_opens_at"),
                        ({"registration_opens_at": "2026-12-02T10:00", "registration_closes_at": "2026-12-01T10:00"}, "registration_closes_at"),
-                       ({"team_size_min": 6}, "team_size_max"), ({"team_size_max": 99}, "team_size_max"), ({"team_size_min": 0}, "team_size_min"),
                        ({"registration_enabled": ""}, "registration_enabled")):
         assert set(WhoForm({**right, **wrong}, instance=event).errors) == {box}, wrong
+    assert TeamSizeForm({"smallest": 2, "largest": 5}).is_valid() and TeamSizeForm({"smallest": 3, "largest": 3}).is_valid()
+    for smallest, largest, box in ((6, 5, "largest"), (2, 99, "largest"), (0, 5, "smallest"), ("", 5, "smallest")):
+        assert set(TeamSizeForm({"smallest": smallest, "largest": largest}).errors) == {box}
     assert set(WhoForm(instance=draft("session")).fields) == {"registration_enabled", "registration_opens_at", "registration_closes_at"}
     event.blocks = ["excel"]
     assert not WhoForm(instance=event).fields
+
+
+def test_who_can_come_asks_how_big_a_team_is_where_people_come_in_teams(client, starter, draft):
+    event = draft("ideathon")
+    client.force_login(starter)
+    page = reverse("event_who", args=[event.slug])
+    assert "Smallest team" in to(client, "event_who", event) and "Smallest team" not in to(client, "event_who", draft("session"))
+    wrong = client.post(page, {"registration_enabled": "no", "smallest": 4, "largest": 2}).content.decode()
+    assert "The largest team can&#x27;t be smaller than the smallest." in wrong
+    event.refresh_from_db()
+    assert event.registration_enabled and rules_of(event).size == "1 to 6"  # nothing is saved while something is wrong
+    client.post(page, {"registration_enabled": "no", "smallest": 2, "largest": 4})
+    event.refresh_from_db()
+    assert not event.registration_enabled and rules_of(event).size == "2 to 4"
+    assert "In teams of 2 to 4" in to(client, "event_check", event)
 
 
 def test_another_kind_brings_its_own_blocks_while_the_event_is_a_draft(client, starter, draft):

@@ -20,7 +20,7 @@ SITE = "http://localhost:8000"
 
 @pytest.fixture
 def ideathon(make_event):
-    return make_event(kind="ideathon", title="Idea Sprint", slug="idea-sprint", kl_only=False, venue="Main hall", team_size_min=1, team_size_max=4)
+    return make_event(kind="ideathon", title="Idea Sprint", slug="idea-sprint", kl_only=False, venue="Main hall", teams=(1, 4))
 
 
 def letter_to(email) -> OutboxEmail:
@@ -116,7 +116,7 @@ def test_a_leader_cant_fill_the_event_with_names(ideathon, make_person):
     asha, here_already = make_person(full_name="Asha Rao"), make_person(email="ravi@example.com")
     register(event=ideathon, person=here_already)
     leader = register_team(ideathon, asha, "Rockets", [])
-    most = TEAMS_WORTH * ideathon.team_size_max
+    most = TEAMS_WORTH * ideathon.team_rules.largest
     for n in range(most):
         place = bring_teammate(leader, {"name": f"New {n}", "email": f"new{n}@example.com"}, may_add=True)
         place.team_membership.delete()  # they left again, and keep their place

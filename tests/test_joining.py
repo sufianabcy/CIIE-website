@@ -18,7 +18,8 @@ from registrations.selectors import signup_state
 from registrations.services import RegistrationError, add_person, cancel, cancel_all, register
 from results.models import Result
 from teams.models import Team
-from teams.services import TeamError, join, membership_of, new_team
+from teams.selectors import membership_of
+from teams.services import TeamError, join, new_team, set_rules
 from teams.signup import register_team
 from tests.excel import xlsx
 from tests.old_portal import old_names
@@ -31,12 +32,12 @@ Source = Registration.Source
 
 @pytest.fixture
 def ideathon(make_event):
-    return make_event(kind="ideathon", title="Idea Sprint", kl_only=False, team_size_min=1, team_size_max=4)
+    return make_event(kind="ideathon", title="Idea Sprint", kl_only=False, teams=(1, 4))
 
 
 @pytest.fixture
 def pitching(make_event):
-    return make_event(kind="pitching", title="Pitch Night", kl_only=True, team_size_min=1, team_size_max=4)
+    return make_event(kind="pitching", title="Pitch Night", kl_only=True, teams=(1, 4))
 
 
 @pytest.fixture
@@ -157,7 +158,7 @@ def test_signing_up_without_a_team(client, ideathon, make_person):
 
 def test_where_everybody_comes_alone_each_one_names_their_team(client, make_event, make_person):
     """The judges mark teams, so somebody who pitches alone is a team of one."""
-    event = make_event(kind="ideathon", kl_only=False, team_size_min=1, team_size_max=1)
+    event = make_event(kind="ideathon", kl_only=False, teams=(1, 1))
     client.force_login(make_person(full_name="Asha Rao"))
     url = reverse("register", args=[event.slug])
     page = client.get(url).content.decode()
@@ -171,7 +172,8 @@ def test_where_everybody_comes_alone_each_one_names_their_team(client, make_even
     ("hackathon", "Your team shows on My events once they put you in one."),
 ])
 def test_once_teams_are_locked_people_sign_up_on_their_own(client, make_event, make_person, kind, what_next):
-    event = make_event(kind=kind, kl_only=False, students_form_teams=False)
+    event = make_event(kind=kind, kl_only=False)
+    set_rules(event, people_make_teams=False)
     client.force_login(make_person())
     url = reverse("register", args=[event.slug])
     page = main_words(client.get(url))
@@ -254,7 +256,7 @@ def by_a_sheet(client, event, place, team):
 
 @pytest.mark.parametrize(("kind", "move"), [("ideathon", on_the_people_page), ("ideathon", by_a_sheet), ("hackathon", by_their_page), ("hackathon", by_ticking)])
 def test_when_a_leader_moves_the_lead_stays_behind(client, make_event, admin_user, team_at, kind, move):
-    event = make_event(kind=kind, team_size_min=1, team_size_max=4)
+    event = make_event(kind=kind, teams=(1, 4))
     old, rockets = team_at(event, "Rockets", "Asha Rao", "Ravi Kumar", "Meera Iyer")
     _, comets = team_at(event, "Comets", "Kiran Das")
     client.force_login(admin_user)
@@ -280,7 +282,7 @@ def by_ticking_them(client, event, place):
 
 @pytest.mark.parametrize(("kind", "remove"), [("ideathon", from_the_people_page), ("hackathon", by_the_remove_button), ("hackathon", by_ticking_them)])
 def test_whoever_was_here_keeps_their_place_and_their_team(client, make_event, admin_user, team_at, kind, remove):
-    event = make_event(kind=kind, team_size_min=1, team_size_max=4)
+    event = make_event(kind=kind, teams=(1, 4))
     places, team = team_at(event, "Rockets", "Asha Rao", "Ravi Kumar")
     tick_here(places["Ravi Kumar"], by=admin_user)
     client.force_login(admin_user)
@@ -309,11 +311,9 @@ def test_when_somebody_can_give_their_place_back(client, ideathon, admin_user, t
     asha = places["Asha Rao"]
     client.force_login(asha.person)
     give_back = lambda: messages_after(client.post(reverse("cancel_registration", args=[asha.pass_code]), follow=True))  # noqa: E731
-    ideathon.students_form_teams = False
-    ideathon.save()
+    set_rules(ideathon, people_make_teams=False)
     assert give_back() == ["The organisers have locked teams. Tell the organisers if you can't come."]
-    ideathon.students_form_teams = True
-    ideathon.save()
+    set_rules(ideathon, people_make_teams=True)
     tick_here(asha, by=admin_user)
     assert give_back() == ["You were already marked as here, so you keep your place."]
     ideathon.starts_at = timezone.now() - timedelta(minutes=1)

@@ -7,7 +7,8 @@ from people.finder import find
 from registrations.models import Registration
 from registrations.services import RegistrationError, add_person, register
 
-from .services import TeamError, add_teammate, membership_of, must_be_open, size_limits, start_team, team_they_lead
+from .selectors import membership_of, size_limits
+from .services import TeamError, add_teammate, must_be_open, start_team, team_they_lead
 
 TEAMS_WORTH = 3  # one leader can give a place to as many people as this many full teams have: each of them gets an email
 

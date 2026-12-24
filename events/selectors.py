@@ -12,6 +12,7 @@ from attendance.models import Presence
 from attendance.selectors import came_when, first_presences
 from registrations.models import Registration
 from results.models import Result
+from teams.selectors import rules_of
 
 from .models import ADDED_BY_ORGANISERS
 
@@ -61,8 +62,7 @@ def _who_can_come(event) -> list[str]:
         closes = _day_and_time(event.registration_closes_at) if event.registration_closes_at else "when the event is over"
         lines = [event.who_signs_up, f"Sign-up opens: {opens}", f"Sign-up closes: {closes}"]
     if event.has("teams"):
-        smallest, largest = event.team_size_min, event.team_size_max
-        lines.append(f"In teams of {smallest}" if smallest == largest else f"In teams of {smallest} to {largest}")
+        lines.append(f"In teams of {rules_of(event).size}")
     return lines
 
 

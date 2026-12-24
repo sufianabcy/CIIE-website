@@ -29,7 +29,8 @@ from registrations.models import Registration
 from registrations.services import RegistrationError, add_person
 from spreadsheets.reading import Table, match_columns, plain, read_table
 from teams.models import Room, Team, TeamMember, clean_room_code, clean_team_name, clean_team_number, parse_room_code
-from teams.services import TeamError, drop_if_empty, find_team, join, leave, membership_of, named_after, new_team
+from teams.selectors import find_team, membership_of, named_after, size_limits
+from teams.services import TeamError, drop_if_empty, join, leave, new_team
 
 from .models import STAR_SCALE, Assignment, Round, Score, member_conflict, room_conflict
 
@@ -1072,7 +1073,7 @@ def import_teams(event, upload, by=None, columns=None, only_rows=None) -> Import
     email, then KL ID, or created as students, registered and put in the team."""
     report = ImportReport()
     headers, rows, _ = _table(upload)
-    max_size = event.team_size_max or 6
+    _, max_size = size_limits(event)
     if columns is None:
         spec = dict(TEAM_COLUMNS)
         for n in range(1, max_size + 1):
@@ -1136,7 +1137,7 @@ def _team_with_members(event, name, slots, data, extra, by) -> list[int]:
 
 def team_row_problem(event, line, name, slots, seen_teams, seen_people) -> str:
     """Why this team row can't be imported, or "". Tracks teams and people seen earlier in the file."""
-    low, high = event.team_size_min or 1, event.team_size_max or 6
+    low, high = size_limits(event)
     name = clean_team_name(name)
     if name.lower() in seen_teams:
         return f"Row {line}: the team name \"{name}\" is also in row {seen_teams[name.lower()]}."

@@ -1,12 +1,14 @@
-"""The boxes where somebody starts a team and names the people in it."""
+"""The boxes about teams: where somebody starts one and names the people in it, and where the organisers say how teams work."""
 
 from django import forms
 from django.utils.html import format_html
 
 from people.finder import id_or_email
 
-from .selectors import teams_in_order
-from .services import size_limits
+from .models import TeamRules
+from .selectors import rules_of, teams_in_order
+
+LARGEST_TEAM = 20
 
 
 class TeammateForm(forms.Form):
@@ -44,15 +46,15 @@ class NewTeamForm(forms.Form):
 
     def __init__(self, data=None, *, event, **kwargs):
         super().__init__(data, prefix="team", **kwargs)
-        self.low, self.high = size_limits(event)
-        self.most = self.high - 1  # the leader is in the team too
+        rules = rules_of(event)
+        self.low, self.size = rules.smallest, rules.size
+        self.most = rules.largest - 1  # the leader is in the team too
         lines = forms.formset_factory(TeammateForm, extra=min(max(self.low - 1, 1), self.most), max_num=self.most, absolute_max=self.most)
         self.lines = lines(data, prefix="mates", form_kwargs={"event": event})
 
     @property
     def how_many(self) -> str:
-        size = f"{self.low}" if self.low == self.high else f"{self.low} to {self.high}"
-        return f"A team has {size} people, with you."
+        return f"A team has {self.size} people, with you."
 
     def is_valid(self):
         return all([super().is_valid(), self.lines.is_valid()])
@@ -127,3 +129,23 @@ class WhichTeamForm(forms.Form):
     def show(self, problem) -> None:
         """Show what a TeamError says, next to the box it is about."""
         self.add_error("new_name" if problem.box == "name" else None, str(problem))
+
+
+# --- For the organisers -------------------------------------------------------------------------
+
+
+class TeamSizeForm(forms.ModelForm):
+    """How big a team is. It is a part of the page Who can come."""
+
+    smallest = forms.IntegerField(label="Smallest team", min_value=1, max_value=LARGEST_TEAM, help_text="1 if someone may come alone.")
+    largest = forms.IntegerField(label="Largest team", min_value=1, max_value=LARGEST_TEAM, help_text="Everyone in the team, with its leader.")
+
+    class Meta:
+        model = TeamRules
+        fields = ["smallest", "largest"]
+
+    def clean(self):
+        smallest, largest = self.cleaned_data.get("smallest"), self.cleaned_data.get("largest")
+        if smallest and largest and largest < smallest:
+            self.add_error("largest", "The largest team can't be smaller than the smallest.")
+        return self.cleaned_data

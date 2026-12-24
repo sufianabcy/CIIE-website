@@ -16,7 +16,8 @@ from people.finder import find
 from registrations.models import Registration
 from registrations.services import cancel
 from teams.models import Room, Team
-from teams.services import drop_if_empty, is_used
+from teams.selectors import is_used
+from teams.services import drop_if_empty
 
 from .models import Assignment, Attendance, PersonDetails, RoundOutcome
 

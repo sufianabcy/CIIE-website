@@ -12,7 +12,8 @@ from attendance.selectors import noted_about
 from events.models import Event
 from people.decorators import profile_required
 from teams.forms import SignUpTeamForm
-from teams.services import TeamError, drop_if_empty, locked_reason
+from teams.selectors import locked_reason
+from teams.services import TeamError, drop_if_empty
 from teams.signup import register_team
 
 from .answers import answers_of, unanswered

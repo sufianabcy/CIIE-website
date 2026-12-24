@@ -7,7 +7,7 @@ from django.utils.formats import date_format
 from events.models import Event
 from results.models import Result
 from results.selectors import prizes
-from teams.services import locked_reason
+from teams.selectors import locked_reason
 
 from .answers import unanswered
 from .models import Registration

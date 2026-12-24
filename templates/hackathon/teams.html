@@ -25,7 +25,7 @@
     </div>
     {% if is_admin %}
     <div class="d-flex flex-wrap gap-2">
-      <form method="post" action="{% url 'hackathon_teams_lock' event.slug %}">{% csrf_token %}<input type="hidden" name="open" value="{{ event.students_form_teams|yesno:'0,1' }}"><button class="btn btn-quiet btn-sm" type="submit">{{ event.students_form_teams|yesno:"Lock teams,Let students form teams" }}</button></form>
+      <form method="post" action="{% url 'hackathon_teams_lock' event.slug %}">{% csrf_token %}<input type="hidden" name="open" value="{{ rules.people_make_teams|yesno:'0,1' }}"><button class="btn btn-quiet btn-sm" type="submit">{{ rules.people_make_teams|yesno:"Lock teams,Let students form teams" }}</button></form>
       <a class="btn btn-quiet btn-sm" href="{% url 'hackathon_one_person_teams' event.slug %}">Move one-person teams named after their member to Not in a team</a>
     </div>
     {% endif %}

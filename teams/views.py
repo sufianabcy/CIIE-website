@@ -13,7 +13,7 @@ from registrations.selectors import signup_state, why_they_stay
 
 from . import services
 from .forms import NewTeamForm, TeammateForm
-from .selectors import own_place
+from .selectors import locked_reason, membership_of, own_place, size_limits
 from .services import TeamError
 from .signup import bring_teammate, create_team
 
@@ -28,10 +28,10 @@ def _own_place(request, slug):
 def _team_page(request, place, *, start=None, mate=None):
     """Someone's own team, or the boxes to start one. start and mate: what was typed for a new team, or for one more teammate,
     with what is wrong with it."""
-    event, member = place.event, services.membership_of(place)
-    team, locked = member.team if member else None, services.locked_reason(event)
+    event, member = place.event, membership_of(place)
+    team, locked = member.team if member else None, locked_reason(event)
     people = list(team.members.select_related("registration__person").order_by("-is_leader", "pk")) if team else []
-    low, high = services.size_limits(event)
+    low, high = size_limits(event)
     leads = bool(member and member.is_leader and not locked)
     questions = list(event.questions_asked())
     return render(request, "teams/own_team.html", {

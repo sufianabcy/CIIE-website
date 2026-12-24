@@ -1,9 +1,10 @@
-"""Teams, the people in them, and the rooms they sit in.
+"""Teams, the people in them, what they work on, and the rooms they sit in.
 
 Someone who takes part is in one team of an event at most. Whoever isn't in one yet is "not in a team": nobody ever gets a
 made-up team of their own.
 
-The tables were made when these were still part of the hackathon app, and they keep the names they got there.
+The tables of the rooms, the teams and their members were made when these were still part of the hackathon app, and they keep
+the names they got there.
 """
 
 import re
@@ -56,6 +57,54 @@ def parse_room_code(code: str):
     return (match.group(1), str(int(match.group(2))), match.group(3)) if match else None
 
 
+@pghistory.track()
+class TeamRules(models.Model):
+    """How teams work at one event. An event without rules of its own goes by the defaults (selectors.rules_of)."""
+
+    event = models.OneToOneField("events.Event", on_delete=models.CASCADE, related_name="team_rules")
+    smallest = models.PositiveSmallIntegerField("smallest team", default=1, help_text="1 if someone may come alone.")
+    largest = models.PositiveSmallIntegerField("largest team", default=6, help_text="Everyone in the team, with its leader.")
+    people_make_teams = models.BooleanField(
+        "people make their own teams", default=True,
+        help_text="Off: only the organisers put people in teams. Teams also lock by themselves once the judges have theirs.",
+    )
+    problems_from = models.DateTimeField("teams see the problems from", null=True, blank=True, help_text="Empty: right away.")
+    ideas_until = models.DateTimeField(
+        "teams can pick a problem and send in their idea until", null=True, blank=True, help_text="Empty: until the event is over."
+    )
+
+    class Meta:
+        verbose_name = verbose_name_plural = "team rules"
+        constraints = [
+            models.CheckConstraint(condition=Q(smallest__gte=1, largest__gte=F("smallest")), name="team_sizes_make_sense"),
+        ]
+
+    def __str__(self):
+        return f"Teams of {self.size}"
+
+    @property
+    def size(self) -> str:
+        """"2 to 4", or "3" where every team is as big."""
+        return f"{self.smallest}" if self.smallest == self.largest else f"{self.smallest} to {self.largest}"
+
+
+@pghistory.track()
+class Problem(models.Model):
+    """Something to solve. The organisers of an event make the list, and each team picks one from it."""
+
+    event = models.ForeignKey("events.Event", on_delete=models.CASCADE, related_name="problems")
+    position = models.PositiveSmallIntegerField("number", default=0)
+    title = models.CharField(max_length=200)
+    details = models.TextField(blank=True)
+    most_teams = models.PositiveSmallIntegerField("how many teams can pick it", null=True, blank=True, help_text="Empty: as many as like.")
+
+    class Meta:
+        ordering = ["event", "position", "id"]
+
+    def __str__(self):
+        return f"{self.position}. {self.title}"
+
+
 @pghistory.track(meta={"db_table": "hackathon_roomevent"})
 class Room(models.Model):
     event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="rooms")
@@ -92,8 +141,18 @@ class Room(models.Model):
 class Team(models.Model):
     event = models.ForeignKey("events.Event", on_delete=models.PROTECT, related_name="teams")
     name = models.CharField(max_length=150)
+    problem = models.ForeignKey(
+        Problem, null=True, blank=True, on_delete=models.SET_NULL, related_name="teams", help_text="The one it picked from the list."
+    )
+    # Its idea, or its project at a hackathon.
     project_title = models.CharField(max_length=200, blank=True)
     project_description = models.TextField("project description / problem statement", blank=True)
+    link = models.URLField("link to its slides", max_length=500, blank=True, db_default="")
+    idea_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="+",
+        help_text="Who in the team sent the idea in, or changed it last.",
+    )
+    idea_at = models.DateTimeField(null=True, blank=True, editable=False)
     number = models.CharField("team number", max_length=30, blank=True,
                               help_text="From the Team No column of the students Excel. Unique in this hackathon.")
     category = models.CharField(max_length=150, blank=True)
@@ -136,6 +195,10 @@ class Team(models.Model):
     def clean(self):
         if self.room_id and self.event_id and self.room.event_id != self.event_id:
             raise ValidationError({"room": "That room belongs to another event."})
+
+    @property
+    def has_idea(self) -> bool:
+        return bool(self.project_title or self.link)
 
     @property
     def mentor_display(self) -> str:

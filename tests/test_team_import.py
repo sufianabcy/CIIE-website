@@ -16,7 +16,7 @@ from tests.signing_up import new_team
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="Team Hack", kind="hackathon", team_size_min=2, team_size_max=3)
+    return make_event(title="Team Hack", kind="hackathon", teams=(2, 3))
 
 
 def upload(client, event, kind, file):

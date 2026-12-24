@@ -25,7 +25,7 @@ Job = EventJob.Job
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="Mentor Hack", kind="hackathon", team_size_min=1, team_size_max=3)
+    return make_event(title="Mentor Hack", kind="hackathon", teams=(1, 3))
 
 
 @pytest.fixture

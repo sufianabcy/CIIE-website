@@ -29,7 +29,7 @@
     <div class="facts">
       <div class="fact wide">{% include "ui/icon.html" with name="clock" %}<div><div class="k">When</div><div class="v">{{ event.when }}</div></div></div>
       {% if event.venue %}<div class="fact">{% include "ui/icon.html" with name="pin" %}<div><div class="k">Where</div><div class="v">{{ event.venue }}</div></div></div>{% endif %}
-      {% if "teams" in event.blocks and not event.seats %}<div class="fact">{% include "ui/icon.html" with name="users" %}<div><div class="k">Teams of</div><div class="v">{{ event.team_size_min }}{% if event.team_size_max != event.team_size_min %} to {{ event.team_size_max }}{% endif %} {{ event.team_size_max|pluralize:"person,people" }}</div></div></div>
+      {% if team_rules and not event.seats %}<div class="fact">{% include "ui/icon.html" with name="users" %}<div><div class="k">Teams of</div><div class="v">{{ team_rules.size }} {{ team_rules.largest|pluralize:"person,people" }}</div></div></div>
       {% else %}<div class="fact">{% include "ui/icon.html" with name="users" %}<div><div class="k">Seats</div><div class="v">{% if event.seats %}{{ event.seats_left }} of {{ event.seats }} left{% else %}No limit{% endif %}</div></div></div>{% endif %}
       <div class="fact">{% include "ui/icon.html" with name="student" %}<div><div class="k">Who can join</div><div class="v">{% if event.kl_only %}KL students only{% else %}Everyone{% endif %}</div></div></div>
       {% if event.earns_points %}<div class="fact">{% include "ui/icon.html" with name="seal-check" %}<div><div class="k">Points</div><div class="v">Earns SIL points{% if event.points_note %}: {{ event.points_note }}{% endif %}</div></div></div>{% endif %}

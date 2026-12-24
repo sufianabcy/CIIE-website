@@ -17,6 +17,7 @@ from people.models import normalise_email
 from spreadsheets.reading import Table, column_letter, column_name, plain, read_table
 from spreadsheets.writing import Book
 from teams.models import Team, TeamMember
+from teams.selectors import size_limits
 
 from . import services
 from .fields import clean_value, ensure_fields
@@ -115,7 +116,7 @@ def _all_targets(event, kind) -> list[Target]:
         for key, label in (("team", "Team name"), ("project_title", "Problem statement / project title"),
                            ("project_description", "Project description"), ("room", "Room"), ("mentor", "Mentor (faculty email)")):
             out.append(Target(key, label, key == "team", services.TEAM_COLUMNS[key]))
-        for n in range(1, (event.team_size_max or 6) + 1):
+        for n in range(1, size_limits(event)[1] + 1):
             lead = " (leader)" if n == 1 else ""
             for part, label, kind_ in (("name", "name", K.TEXT), ("email", "email", K.EMAIL), ("student_id", "KL ID", K.TEXT), ("phone", "phone", K.PHONE)):
                 check = FieldDefinition(kind=kind_, label=f"Member {n} {label}", required=False)  # type checks only

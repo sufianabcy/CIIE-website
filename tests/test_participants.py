@@ -21,7 +21,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def ideathon(make_event, organiser):
-    event = make_event(kind="ideathon", title="Idea Sprint", kl_only=False, team_size_min=1, team_size_max=3)
+    event = make_event(kind="ideathon", title="Idea Sprint", kl_only=False, teams=(1, 3))
     give_job(event, organiser, "organiser")
     return event
 

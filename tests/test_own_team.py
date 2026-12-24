@@ -9,7 +9,8 @@ from people.models import Person
 from registrations.models import Registration
 from registrations.services import add_person
 from teams.models import Room, Team
-from teams.services import join, membership_of, new_team
+from teams.selectors import membership_of
+from teams.services import join, new_team, set_rules
 from tests.signing_up import new_team as boxes
 
 Source = Registration.Source
@@ -17,7 +18,7 @@ Source = Registration.Source
 
 @pytest.fixture
 def ideathon(make_event):
-    return make_event(kind="ideathon", title="Idea Sprint", kl_only=False, team_size_min=2, team_size_max=3)
+    return make_event(kind="ideathon", title="Idea Sprint", kl_only=False, teams=(2, 3))
 
 
 @pytest.fixture
@@ -127,8 +128,7 @@ def test_a_team_with_only_a_number_gets_a_name(rockets, page_of):
 def test_locked_teams_can_only_be_looked_at(ideathon, rockets, place_of, page_of):
     team, asha, ravi = rockets
     alone = place_of("Meera Iyer")
-    ideathon.students_form_teams = False
-    ideathon.save()
+    set_rules(ideathon, people_make_teams=False)
     page = page_of(asha)
     assert "The organisers have locked teams." in page and "Take out" not in page and "Leave this team" not in page and "cancel my place" not in page
     for form, data in (("add", {"mate-who": "meera@example.com"}), ("change", {"action": "leave"}),

@@ -11,6 +11,7 @@ from events.exports import PERSON_HEADERS, about_this_file, only_if_filled, pers
 from registrations.answers import answers_of
 from spreadsheets.writing import Book
 from teams.models import Team, TeamMember, team_number_order
+from teams.selectors import size_limits
 
 from .models import Assignment, Round
 from .services import mentor_conflicts, room_rule_warnings
@@ -61,7 +62,7 @@ def teams_workbook(event, book):
     )
     teams = sorted(Team.objects.filter(event=event).select_related("room", "mentor").prefetch_related("members__registration__person"),
                    key=team_number_order)
-    slots = max([event.team_size_max or 1] + [t.members.count() for t in teams])
+    slots = max([size_limits(event)[1]] + [t.members.count() for t in teams])
     headers = ["Team no", "Team", "Project title", "Project description", "Category", "Room", "Mentor", "Size"]
     for n in range(1, slots + 1):
         headers += [f"Member {n} name" + (" (leader)" if n == 1 else ""), f"Member {n} email", f"Member {n} KL ID"]

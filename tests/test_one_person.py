@@ -25,7 +25,7 @@ FACULTY = {"full_name": "Dr. Kavya", "kind": "faculty", "email": "kavya@gmail.co
 
 @pytest.fixture
 def hack(make_event):
-    return make_event(title="One Hack", kind="hackathon", team_size_min=1, team_size_max=3)
+    return make_event(title="One Hack", kind="hackathon", teams=(1, 3))
 
 
 # --- The ways a student is added: with a KL ID, an email or both ---------------------------------

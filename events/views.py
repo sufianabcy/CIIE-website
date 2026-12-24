@@ -15,6 +15,7 @@ from registrations.answers import unanswered
 from registrations.models import Registration
 from registrations.selectors import coming_up, signup_state, why_they_stay
 from results.selectors import prizes
+from teams.selectors import rules_of
 
 from .models import Event
 from .selectors import missing_in_report, report_numbers, with_counts
@@ -79,6 +80,7 @@ def event_detail(request, slug):
             "closed_reason": closed_reason,
             "can": can,
             "prizes": prizes(event, only_shown=True),
+            "team_rules": rules_of(event) if event.has("teams") else None,
         },
     )
 

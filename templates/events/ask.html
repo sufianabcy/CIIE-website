@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% comment %}One question about an event, on a page of its own. step: which of the four pages of a new event this is, or 0 when it is only
-changed. next_url: where the answers go in the address (page 1); the other pages send them to themselves.{% endcomment %}
+{% comment %}One question about an event, on a page of its own. form: its boxes; more: the boxes of another module on the same page. step: which
+of the four pages of a new event this is, or 0 when it is only changed. next_url: where the answers go in the address (page 1); the other pages
+send them to themselves.{% endcomment %}
 {% block title %}{{ heading }}{% if title %} · {{ title }}{% endif %}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -17,6 +18,7 @@ changed. next_url: where the answers go in the address (page 1); the other pages
     {% if next_url %}<input type="hidden" name="key" value="{{ key }}">{% else %}{% csrf_token %}{% endif %}
     {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
     {% for field in form %}{% include "ui/field.html" %}{% empty %}<p>Nobody signs up for this event on the website. The organisers add everyone who comes.</p>{% endfor %}
+    {% for field in more %}{% include "ui/field.html" %}{% endfor %}
     {% if have_a_place %}<p class="form-text">{{ have_a_place }} {{ have_a_place|pluralize:"person has,people have" }} a place already. They don't get an email about a change here, so tell them yourself.</p>{% endif %}
     <button class="btn btn-primary btn-lg w-100" type="submit">{{ button }}</button>
   </form>

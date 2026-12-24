@@ -19,6 +19,9 @@ from django.views.decorators.http import require_POST
 from access.decorators import admins_only
 from access.rules import is_admin, may_start_events
 from access.selectors import event_for
+from teams.forms import TeamSizeForm
+from teams.selectors import rules_of
+from teams.services import set_rules
 
 from . import services
 from .blocks import BLOCKS
@@ -95,14 +98,17 @@ def _question(request, slug, page):
     event = event_for(request.user, slug, "edit_event")
     form_class, heading, step, before = QUESTIONS[page]
     form = form_class(request.POST or None, instance=copy(event))
-    if request.method == "POST" and form.is_valid():
+    sizes = TeamSizeForm(request.POST or None, instance=rules_of(event)) if page == "who" and event.has("teams") else None
+    if request.method == "POST" and all([form.is_valid(), sizes is None or sizes.is_valid()]):
         event = services.change(event, **form.cleaned_data)
+        if sizes:
+            set_rules(event, **sizes.cleaned_data)
         if event.is_draft:
             return redirect("event_check", event.slug)
         messages.success(request, "Saved.")
         return redirect("event_home", event.slug)
     return render(request, "events/ask.html", {
-        "form": form, "heading": heading, "title": event.title, "step": step if event.is_draft else 0,
+        "form": form, "more": sizes, "heading": heading, "title": event.title, "step": step if event.is_draft else 0,
         "back_url": reverse(before if event.is_draft else "event_home", args=[slug]), "back_name": "Back",
         "button": "Next" if event.is_draft else "Save",
         "have_a_place": places(event).count() if page == "when" else 0,

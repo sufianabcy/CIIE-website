@@ -34,7 +34,7 @@ from registrations.selectors import everyone_at
 from registrations.services import RegistrationError, add_person, cancel, cancel_all
 from teams import services as team_tools
 from teams.models import Room, Team, clean_room_code, clean_team_number, parse_room_code, team_number_order
-from teams.selectors import teams_in_order
+from teams.selectors import locked_reason, made_up_teams, not_in_a_team, rules_of, size_limits, teams_in_order
 
 from . import fields as detail_fields
 from . import judging_views, services
@@ -334,7 +334,7 @@ class TeamForm(forms.ModelForm):
 def teams(request, slug):
     event = event_for(request.user, slug, block="teams")
     can_edit = can(request.user, "edit_teams", event)
-    low, high = team_tools.size_limits(event)
+    low, high = size_limits(event)
     rows = []
     team_list = sorted(Team.objects.filter(event=event).select_related("room", "mentor").prefetch_related("members__registration__person"),
                        key=team_number_order)
@@ -344,8 +344,8 @@ def teams(request, slug):
                      "edit": _url(event, "team_edit", t.pk) if can_edit else None})
     return render(request, "hackathon/teams.html", _ctx(
         request, event, "teams", title="Teams", rows=rows, can_edit=can_edit, low=low, high=high,
-        free=list(team_tools.not_in_a_team(event)), teams_for_choice=[(r["team"], r["size"]) for r in rows],
-        locked_reason=team_tools.locked_reason(event),
+        free=list(not_in_a_team(event)), teams_for_choice=[(r["team"], r["size"]) for r in rows],
+        locked_reason=locked_reason(event), rules=rules_of(event),
         bulk={"url": _url(event, "teams_bulk"), "teams": None, "rooms": list(Room.objects.filter(event=event)) if event.has("rooms") else None,
               "actions": ([("room", "Move to a room", "")] if event.has("rooms") else [])
                          + [("delete", "Delete", "Delete the N ticked teams? Their members go to Not in a team.")]} if can_edit else None,
@@ -362,7 +362,7 @@ def add_to_team(request, slug):
     event = event_for(request.user, slug, "edit_teams", "teams")
     source = request.POST if request.method == "POST" else request.GET
     chosen = {int(x) for x in source.getlist("r") if str(x).isdigit()}
-    regs = [r for r in team_tools.not_in_a_team(event) if r.pk in chosen]
+    regs = [r for r in not_in_a_team(event) if r.pk in chosen]
     back = request.POST.get("back") or ""
     if request.method == "POST":
         team = Team.objects.filter(event=event, pk=request.POST.get("team")).first() if request.POST.get("team") else None
@@ -379,7 +379,7 @@ def add_to_team(request, slug):
     if not regs:
         messages.info(request, "Those students are already in teams.")
         return redirect("hackathon_manage_teams", slug)
-    low, high = team_tools.size_limits(event)
+    low, high = size_limits(event)
     teams_ = Team.objects.filter(event=event).annotate(size=Count("members"))
     return render(request, "hackathon/add_to_team.html", _ctx(
         request, event, "teams", regs=regs, teams_for_choice=[(t, t.size) for t in teams_], low=low, high=high,
@@ -394,9 +394,8 @@ def teams_lock(request, slug):
     event = event_for(request.user, slug, block="teams")
     if not is_admin(request.user):
         raise PermissionDenied
-    event.students_form_teams = request.POST.get("open") == "1"
-    event.save(update_fields=["students_form_teams"])
-    messages.success(request, "Students can form their own teams again." if event.students_form_teams
+    rules = team_tools.set_rules(event, people_make_teams=request.POST.get("open") == "1")
+    messages.success(request, "Students can form their own teams again." if rules.people_make_teams
                      else "Teams are locked: students can no longer create teams or change their members.")
     return redirect("hackathon_manage_teams", slug)
 
@@ -417,7 +416,7 @@ def one_person_teams(request, slug):
         messages.success(request, f"{moved} student{'s' if moved != 1 else ''} moved to Not in a team; their made-up teams were deleted."
                          + (f" {len(kept)} team{'s' if len(kept) != 1 else ''} kept (allocations, marks or attendance)." if kept else ""))
         return redirect(reverse("hackathon_manage_teams", args=[slug]) + "#not-in-a-team")
-    move, kept = team_tools.made_up_teams(event)
+    move, kept = made_up_teams(event)
     return render(request, "hackathon/one_person_teams.html", _ctx(request, event, "teams", move=move, kept=kept))
 
 

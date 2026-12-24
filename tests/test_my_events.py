@@ -22,7 +22,7 @@ from tests.ticking import tick_here
 
 def test_closed_registration_refuses_students_but_not_organisers(client, make_event, make_person, admin_user):
     talk = make_event(title="Closed Talk", registration_enabled=False)
-    hack = make_event(title="Closed Hack", kind="hackathon", registration_enabled=False, team_size_max=3)
+    hack = make_event(title="Closed Hack", kind="hackathon", registration_enabled=False, teams=(1, 3))
     student = make_person()
     client.force_login(student)
     for event in (talk, hack):

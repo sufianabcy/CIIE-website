@@ -11,11 +11,12 @@ class OldPortal:
     """The tables as they were, with short ways to fill them."""
 
     def __init__(self, before: dict):
-        """`before`: the last migration of every module that changed since, or None for one that wasn't there yet."""
+        """`before`: the last migration of every module that changed since, or None for one that wasn't there yet. What needs a
+        later one goes back with them."""
         executor = MigrationExecutor(connection)
         executor.migrate(list(before.items()))
-        others = [node for node in executor.loader.graph.leaf_nodes() if node[0] not in before]
-        self.apps = executor.loader.project_state([*others, *(node for node in before.items() if node[1])]).apps
+        executor.loader.build_graph()
+        self.apps = executor.loader.project_state([node for node in executor.loader.applied_migrations if node in executor.loader.graph.nodes]).apps
         self.people = 0
 
     def table(self, name):
@@ -46,11 +47,12 @@ def bring_forward():
 
 
 @contextmanager
-def old_portal(portal: type[OldPortal], before: dict, left_behind: list[str]):
+def old_portal(portal: type[OldPortal], before: dict, left_behind: list[str] | None = None):
     """`left_behind`: the old tables, which the portal of today doesn't know any more, so they are emptied here."""
     try:
         yield portal(before)
     finally:
         bring_forward()
-        with connection.cursor() as cursor:
-            cursor.execute(f"TRUNCATE {', '.join(left_behind)}")
+        if left_behind:
+            with connection.cursor() as cursor:
+                cursor.execute(f"TRUNCATE {', '.join(left_behind)}")

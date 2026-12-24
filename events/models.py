@@ -135,19 +135,8 @@ class Event(models.Model):
         "open for registration", default=True,
         help_text="Off: nobody can register on the site; organisers add participants (Excel, Add person, the hackathon page).",
     )
-    team_size_min = models.PositiveSmallIntegerField(
-        "smallest team", default=1, help_text="Hackathons: fewest members a team may register with (1 allows solo entries)."
-    )
-    team_size_max = models.PositiveSmallIntegerField(
-        "largest team", default=6, help_text="Hackathons: most members in a team, including the leader."
-    )
     show_jury_to_students = models.BooleanField(
         default=False, help_text="Hackathons: let each team see which faculty are judging them."
-    )
-    students_form_teams = models.BooleanField(
-        "students can form their own teams", default=True,
-        help_text="Hackathons: a student not in a team can create one on their hackathon page and add teammates by KL ID. "
-        "Teams lock by themselves once faculty are allocated; turn this off to lock them earlier.",
     )
     door_token = models.CharField(max_length=40, default=new_door_token, editable=False)
     form_version = models.PositiveIntegerField(default=1, editable=False)
