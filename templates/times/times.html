@@ -91,7 +91,10 @@ yet; several_days: they aren't all on the same day.{% endcomment %}
 </section>
 {% endwith %}{% endfor %}
 
-{% if can.edit_teams %}<div class="link-row mb-5"><a href="{% url 'event_times_give' event.slug %}{{ this_round }}">Give every team a new time</a></div>{% endif %}
+<div class="link-row mb-5">
+  {% if can.edit_teams %}<a href="{% url 'event_times_give' event.slug %}{{ this_round }}">Give every team a new time</a>{% endif %}
+  {% if can.download %}<a href="{% url 'event_export' event.slug 'times' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
+</div>
 {% endif %}
 </div>
 {% endblock %}

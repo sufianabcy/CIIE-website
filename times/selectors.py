@@ -97,10 +97,10 @@ def queues(event, round_, rooms=None) -> list[Queue]:
 
 def clashes(event, round_, queues) -> list[str]:
     """What an organiser should look at: a time outside the round or the event, two teams in one place, and a judge who would
-    have to be with two teams at once."""
+    have to be with two teams at once. Teams that stay in their room are not in each other's way there."""
     found, by_judge = _outside(event, round_, queues) if queues else [], defaultdict(list)
     for queue in queues:
-        found += _two_at_once(queue.place or "The same room", [turn.time for turn in queue.turns])
+        found += _two_at_once(queue.place, [turn.time for turn in queue.turns if turn.time.place])
         for turn in queue.turns:
             for judge in turn.judges:
                 by_judge[judge].append(turn.time)
@@ -128,11 +128,11 @@ def _outside(event, round_, queues) -> list[str]:
 
 def _two_at_once(who, times) -> list[str]:
     """One line about it, or none. times: in order."""
-    pairs, last = [], times[0]
-    for time in times[1:]:
-        if time.starts_at < last.ends_at:
+    pairs, last = [], None
+    for time in times:
+        if last and time.starts_at < last.ends_at:
             pairs.append((last, time))
-        last = max(last, time, key=lambda one: one.ends_at)
+        last = max(last or time, time, key=lambda one: one.ends_at)
     if not pairs:
         return []
     more = f", and {len(pairs) - 1} more times" if len(pairs) > 2 else ", and one more time" if len(pairs) == 2 else ""

@@ -162,8 +162,10 @@
   // On a laptop, the first box of a short form is ready to type in. On a phone, the keys would cover half of the page.
   var shortForm = finePointer && document.querySelector("[data-short-form]");
   if (shortForm) {
-    var boxes = Array.prototype.filter.call(shortForm.querySelectorAll("input:not([type=hidden]):not([type=radio]):not([hidden])"), function (box) { return !box.value; });
-    var first = shortForm.querySelector("[aria-invalid=true]") || boxes[0];
+    var boxes = Array.prototype.slice.call(shortForm.querySelectorAll("input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([hidden])"));
+    var isEmpty = function (box) { return !box.value; };
+    var first = shortForm.querySelector("[aria-invalid=true]") ||
+      boxes.filter(function (box) { return box.required && isEmpty(box); })[0] || (boxes.every(isEmpty) && boxes[0]);
     if (first) first.focus({ preventScroll: true });
   }
 

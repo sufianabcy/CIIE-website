@@ -124,6 +124,24 @@ def judge_of(make_person):
     return make
 
 
+@pytest.fixture
+def rooms(first_round, teams):
+    """Apple and Cherry sit in the first of them, and Banana in the other."""
+    event = first_round.event
+    event.blocks = [*event.blocks, "rooms"]
+    event.save()
+    rooms = [Room.objects.create(event=event, name=name) for name in ("L501", "L502")]
+    for team, room in zip(teams, (rooms[0], rooms[1], rooms[0])):
+        team.room = room
+        team.save()
+    return rooms
+
+
+def at(event, hour) -> str:
+    """This hour on the first day of the event, as a box for a day and a time takes it."""
+    return f"{timezone.localtime(event.starts_at):%Y-%m-%d}T{hour}"
+
+
 def give(round_, *, after=0, minutes=10, places=(STAGE,), **how) -> list[TeamTime]:
     """Times from so many minutes after the event starts."""
     return services.give_times(round_.event, round_, start=round_.event.starts_at + timedelta(minutes=after), minutes=minutes, places=places, **how)
@@ -219,7 +237,7 @@ def test_an_event_without_judges_has_one_set_of_times(make_event, organiser, tea
     event.blocks = [block for block in event.blocks if block not in ("judges", "rounds")] + ["times"]
     event.save()
     place = team_of(event, "Asha Rao", "Apple")[1]
-    page = page_of(organiser, "event_times_give", event.slug, send={"start": "2027-01-10T18:00", "minutes": "8", "places": HALL})
+    page = page_of(organiser, "event_times_give", event.slug, send={"start": at(event, "18:00"), "minutes": "8", "places": HALL})
     assert "1 team, from 6:00 PM to 6:08 PM." in page and "the judges see" not in page
     assert next_time_of(place).round is None
     assert "Your team is on at <strong>6:00 PM</strong>, Seminar Hall 2" in page_of(place.person, "my_events")
@@ -246,6 +264,16 @@ def test_two_teams_at_once(first_round, teams, judge_of):
     TeamTime.objects.filter(pk=cherry.pk).update(starts_at=cherry.starts_at - timedelta(minutes=12))
     assert what_is_wrong(first_round) == [
         f"{STAGE} has two teams at once: Apple and Cherry, at 10:08 AM.", "Meera Iyer has two teams at once: Apple and Banana, at 10:05 AM."]
+
+
+def test_teams_in_their_own_room_are_not_in_each_others_way(first_round, teams, rooms, judge_of):
+    judge_of(first_round, teams[0])
+    judge_of(first_round, teams[2], name="Kavya Iyer")
+    give(first_round, places=[])
+    assert the_times(first_round) == ["10:00 Apple, L501", "10:00 Banana, L502", "10:00 Cherry, L501"]
+    assert what_is_wrong(first_round) == []
+    TeamTime.objects.filter(team__in=[teams[0], teams[2]]).update(place=HALL)
+    assert what_is_wrong(first_round) == [f"{HALL} has two teams at once: Apple and Cherry, at 10:00 AM."]
 
 
 def test_the_round_has_to_be_open(first_round, teams):
@@ -300,13 +328,14 @@ def test_giving_the_times_and_seeing_them(first_round, teams, judge_of, organise
     ({"pause_from": "11:00", "pause_until": "10:30"}, "The break has to end after it starts."),
 ])
 def test_what_is_missing_is_said_next_to_its_box(first_round, teams, organiser, page_of, answers, why):
-    page = page_of(organiser, "event_times_give", first_round.event.slug, send={"start": "2027-01-10T10:00", "minutes": "10", "places": STAGE, **answers})
+    event = first_round.event
+    page = page_of(organiser, "event_times_give", event.slug, send={"start": at(event, "10:00"), "minutes": "10", "places": STAGE, **answers})
     assert why in page and not TeamTime.objects.exists()
 
 
 def test_judges_who_are_shared_leave_places_empty(first_round, teams, judge_of, organiser, page_of):
     judge_of(first_round, *teams)
-    answers = {"start": "2027-01-10T10:00", "minutes": "10", "places": f"{STAGE}\n{HALL}"}
+    answers = {"start": at(first_round.event, "10:00"), "minutes": "10", "places": f"{STAGE}\n{HALL}"}
     page = page_of(organiser, "event_times_give", first_round.event.slug, send=answers)
     assert "Some places are empty for a while" in page and "3 teams, from 10:00 AM to 10:30 AM." in page
 
@@ -324,7 +353,7 @@ def test_moving_everyone_from_the_page(first_round, teams, organiser, page_of):
 def test_one_team_by_hand(first_round, teams, team_of, organiser, page_of):
     event, (apple, *_) = first_round.event, teams
     give(first_round)
-    page = page_of(organiser, "event_team_time", event.slug, apple.pk, send={"starts_at": "2027-01-10T17:30", "minutes": "5", "place": HALL})
+    page = page_of(organiser, "event_team_time", event.slug, apple.pk, send={"starts_at": at(event, "17:30"), "minutes": "5", "place": HALL})
     assert "Apple is on at 5:30 PM." in page and HALL in page
     page = page_of(organiser, "event_team_time", event.slug, apple.pk)
     assert "Or swap with another team" in page
@@ -337,7 +366,7 @@ def test_one_team_by_hand(first_round, teams, team_of, organiser, page_of):
     assert "1 team has no time yet" in words(page) and "Put it after the last one" in page
     assert "swap" not in page_of(organiser, "event_team_time", event.slug, late.pk)
     assert "Damson is on at 11:00 AM." in page_of(
-        organiser, "event_team_time", event.slug, late.pk, send={"starts_at": "2027-01-10T11:00", "minutes": "10", "place": STAGE})
+        organiser, "event_team_time", event.slug, late.pk, send={"starts_at": at(event, "11:00"), "minutes": "10", "place": STAGE})
 
 
 def test_the_rest_at_the_end_another_place_and_none_at_all(first_round, teams, team_of, organiser, page_of):
@@ -421,18 +450,12 @@ def test_the_printed_list_names_the_judges_only_for_organisers(first_round, team
     assert reverse("event_order", args=[event.slug]) in page_of(volunteer, "who_came", event.slug)
 
 
-def test_a_volunteer_with_rooms_sees_the_teams_there(first_round, teams, make_person, page_of):
+def test_a_volunteer_with_rooms_sees_the_teams_there(first_round, teams, rooms, make_person, page_of):
     event = first_round.event
-    event.blocks = [*event.blocks, "rooms"]
-    event.save()
-    left, right = Room.objects.create(event=event, name="L501"), Room.objects.create(event=event, name="L502")
-    for team, room in zip(teams, (left, right, left)):
-        team.room = room
-        team.save()
     give(first_round, places=[])
     assert the_times(first_round) == ["10:00 Apple, L501", "10:00 Banana, L502", "10:10 Cherry, L501"]
     volunteer = make_person(full_name="Vikram Volunteer")
-    give_job(event, volunteer, Job.VOLUNTEER)[0].rooms.add(left)
+    give_job(event, volunteer, Job.VOLUNTEER)[0].rooms.add(rooms[0])
     page = page_of(volunteer, "event_order", event.slug)
     assert "Apple" in page and "Cherry" in page and "Banana" not in page and "L502" not in page
 
@@ -448,6 +471,15 @@ def test_a_team_sees_its_own_time(first_round, teams, page_of):
     assert f"Your team is on at 10:20 AM , {STAGE}" in words(page_of(person, "my_events")).replace("10:20 AM,", "10:20 AM ,")
     first = words(page_of(teams[0].members.get().registration.person, "own_team", event.slug))
     assert "Nobody goes before you." in first
+
+
+def test_my_events_says_the_day_when_it_is_not_the_first_one(first_round, teams, page_of):
+    event, person = first_round.event, teams[0].members.get().registration.person
+    event.ends_at += timedelta(days=1)
+    event.save()
+    give(first_round, after=25 * 60)
+    day = timezone.localtime(event.ends_at)
+    assert f"Your team is on <strong>{day:%a} {day.day} {day:%b} at 11:00 AM</strong>, {STAGE}" in page_of(person, "my_events")
 
 
 def test_on_the_day_it_says_now_and_then_nothing(first_round, teams, page_of):
