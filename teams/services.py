@@ -42,13 +42,12 @@ def membership_of(registration) -> TeamMember | None:
 
 def not_in_a_team(event):
     """The people who have a place at this event and are in no team."""
-    return (Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED, team_membership__isnull=True)
-            .select_related("person").order_by("person__full_name"))
+    return event.registrations.with_a_place().filter(team_membership=None).select_related("person").order_by("person__full_name")
 
 
 def is_used(team) -> bool:
     """Judges, marks, attendance or a decision of a round are recorded for it: it is never deleted by itself."""
-    return team.assignments.exists() or team.attendance.exists() or team.outcomes.exists()
+    return team.assignments.exists() or team.presences.exists() or team.attendance.exists() or team.outcomes.exists()
 
 
 def named_after(team, person) -> bool:
@@ -197,7 +196,7 @@ def made_up_teams(event) -> tuple[list[Team], list[tuple[Team, str]]]:
             continue
         reasons = [label for label, used in (("allocations", team.assignments.exists()),
                                              ("marks", Score.objects.filter(assignment__team=team).exists()),
-                                             ("attendance", team.attendance.exists()),
+                                             ("attendance", team.presences.exists() or team.attendance.exists()),
                                              ("a round decision", team.outcomes.exists())) if used]
         if reasons:
             keep.append((team, "has " + ", ".join(reasons)))

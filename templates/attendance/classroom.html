@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load hackathon_nav %}
+{% comment %}The list of one classroom, for admins. on: the list. groups: who is on it, team by team. came_later: who is in the classroom now
+and wasn't when the list was taken. link: the one for its attendance-takers.{% endcomment %}
+{% block title %}{{ on.name }} · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'classroom_lists' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Attendance</a>
+<header class="tool-head">
+  <div><span class="eyebrow">{{ event.title }} · {{ on.room.name }}</span><h1 class="heading-3">{{ on.name }}</h1>
+    <p>{{ on.opens_at|date:"j M, g:i A" }} to {{ on.closes_at|date:"j M, g:i A" }} · {% include "attendance/_state.html" %}</p></div>
+  {% if not on.is_final %}<form method="post" onsubmit="return confirm('End this link now? The attendance becomes final.');">{% csrf_token %}<button class="btn btn-quiet" name="action" value="end" type="submit">End the link now</button></form>{% endif %}
+</header>
+{% hackathon_nav "attendance" %}
+<div class="panel mb-4"><label class="form-label" for="session-link">Link for this classroom's attendance-takers</label>
+  <input id="session-link" class="form-control" value="{{ link }}" readonly onclick="this.select()"></div>
+<section class="panel mb-4">
+  <h2 class="panel-title">Students</h2>
+  <p class="caption-2 text-secondary">You can mark anyone at any time. After the link has expired, marking someone present records them as a latecomer.</p>
+  {% for group in groups %}
+  <h3 class="heading-6 mt-3">{% if group.team.number %}{{ group.team.number }}. {% endif %}{{ group.team.name|default:"Not in a team any more" }}</h3>
+  {% for person in group.people %}{% include "attendance/_marked.html" %}{% endfor %}
+  {% empty %}<p class="text-secondary mb-0">No teams in {{ on.room.name }}.</p>{% endfor %}
+</section>
+{% if came_later %}
+<section class="panel mb-4" data-testid="came-later">
+  <h2 class="panel-title">In {{ on.room.name }} now, but not when this list was taken</h2>
+  <p class="caption-2 text-secondary">Their team moved here later. If one of them was here after all, mark them.</p>
+  {% for person in came_later %}{% include "attendance/_marked.html" %}{% endfor %}
+</section>
+{% endif %}
+{% if requests %}
+<section class="panel">
+  <h2 class="panel-title">Requests for this session</h2>
+  {% for r in requests %}<div class="border-top py-2"><strong>{{ r.registration.person.display_name }}</strong> · {{ r.get_kind_display }} · asks for {{ r.want_here|yesno:"Present,Absent" }}{% if r.note %} · "{{ r.note }}"{% endif %} · <span class="tag">{{ r.get_status_display }}</span>
+    {% if r.status == "pending" %}<form method="post" action="{% url 'classroom_request' event.slug r.pk %}" class="d-inline-flex gap-1 ms-2">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-primary btn-sm" name="decision" value="approve" type="submit">Approve</button><button class="btn btn-quiet btn-sm" name="decision" value="reject" type="submit">Reject</button></form>{% endif %}
+  </div>{% endfor %}
+</section>
+{% endif %}
+{% endblock %}

@@ -22,7 +22,7 @@ register = template.Library()
 ICONS = {
     "registrations.Registration": "ticket",
     "results.Result": "trophy",
-    "checkin.CheckIn": "door",
+    "attendance.Presence": "check-circle",
     "checkin.ScanLog": "scan",
     "people.Person": "users",
     "mailer.OutboxEmail": "mail",

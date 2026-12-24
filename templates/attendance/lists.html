@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% comment %}The lists of who came, for the organisers. rows: [(a list, how many are ticked on it)]. days and rounds: the ones that have
+no list yet. form: ListForm, for one more.{% endcomment %}
+{% block title %}Lists of who came · {{ event.title }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="page-mid">
+{% include "home/_back.html" %}
+<header class="tool-head">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Lists of who came</h1>
+    <p>Most events need only one list. With more, you know who came on each day, to each round, or again after lunch. Someone came to the event when they have a tick on any of them.</p>
+  </div>
+  <div class="tool-actions"><a class="btn btn-primary" href="{% url 'who_came' event.slug %}">Tick names</a></div>
+</header>
+
+<ul class="reg-list mb-4">
+  {% for one, here in rows %}
+  <li class="reg-row" data-testid="name-list">
+    <div>
+      <a class="r-title" href="{{ one.get_absolute_url }}">{{ one.label }}</a>
+      <div class="caption-2 text-secondary">{% if one.starts_at %}{{ one.starts_at|date:"D j M, g:i A" }} · {% endif %}{% if here %}{{ here }} ticked{% else %}Nobody is ticked{% endif %}{% if one.round_id %} · only the teams that go on to it{% endif %}</div>
+    </div>
+    {% if one.name %}
+    <div class="person-actions">
+      {% if not one.round_id %}
+      <details class="rename"><summary class="btn btn-quiet btn-sm">Rename</summary>
+        <form method="post" action="{% url 'name_list_rename' event.slug one.pk %}" class="box-and-button mt-2">{% csrf_token %}
+          <input class="form-control" name="name" value="{{ one.name }}" maxlength="100" required aria-label="A new name for {{ one.label }}">
+          <button class="btn btn-primary" type="submit">Save</button>
+        </form>
+      </details>
+      {% endif %}
+      {% if not here %}<form method="post" action="{% url 'name_list_remove' event.slug one.pk %}">{% csrf_token %}<button class="btn btn-quiet btn-sm" type="submit" aria-label="Remove the list {{ one.label }}">Remove</button></form>{% endif %}
+    </div>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+
+{% if days or rounds %}
+<section class="next-step mb-4" aria-label="More lists in one tap">
+  <div>
+    <h2 class="heading-5">{% if days %}This event has several days{% else %}This event has several rounds{% endif %}</h2>
+    <p>{% if days %}Give each day a list of its own, so you know who came on which day.{% else %}Give each round a list of its own. From the second round on it has only the teams that go on.{% endif %}</p>
+  </div>
+  <form method="post" action="{% url 'name_lists_for_all' event.slug %}">{% csrf_token %}{% if days %}<button class="btn btn-primary" type="submit" name="of" value="days">One for each day</button>{% endif %}
+    {% if rounds %}<button class="btn {% if days %}btn-quiet{% else %}btn-primary{% endif %}" type="submit" name="of" value="rounds">One for each round</button>{% endif %}</form>
+</section>
+{% endif %}
+
+<section class="form-card mb-5" aria-labelledby="one-more">
+  <h2 class="heading-5" id="one-more">Another list</h2>
+  <form method="post" novalidate data-validate>{% csrf_token %}
+    {% for field in form %}{% include "ui/field.html" %}{% endfor %}
+    <button class="btn btn-quiet" type="submit">Add the list</button>
+  </form>
+</section>
+</div>
+{% endblock %}

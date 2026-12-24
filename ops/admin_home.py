@@ -16,7 +16,7 @@ from django.utils import timezone
 
 # Task groups: title, one-line description, tables ("app_label.ModelName") in order.
 GROUPS = [
-    ("Events", "Events, their registrations and results.", ["registrations.Registration", "results.Result", "checkin.CheckIn", "checkin.ScanLog"]),
+    ("Events", "Events, their registrations and results.", ["registrations.Registration", "results.Result", "attendance.Presence", "checkin.ScanLog"]),
     ("People", "Everyone's account: students, faculty and admins.", ["people.Person"]),
     ("Email", "The email queue: sent, waiting and failed.", ["mailer.OutboxEmail"]),
     ("Settings", "Portal switches and backups.", ["ops.SiteSettings", "ops.BackupRun"]),
@@ -25,6 +25,7 @@ GROUPS = [
 # Shown to superusers only (and only under Advanced on the home page).
 TECHNICAL = {"pghistory.Events", "account.EmailAddress", "socialaccount.SocialApp", "socialaccount.SocialAccount", "socialaccount.SocialToken"}
 FRIENDLY = {
+    "attendance.Presence": "Who came",
     "pghistory.Events": "Change history",
     "socialaccount.SocialApp": "Google / Microsoft sign-in keys",
     "socialaccount.SocialAccount": "Linked Google / Microsoft accounts",

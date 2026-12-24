@@ -12,6 +12,8 @@ from django.utils.text import capfirst, get_text_list
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from attendance.selectors import where_to_tick
+from events.models import Event
 from hackathon.selectors import judged_teams, mentored_teams, teams_to_mentor
 from hackathon.services import RoomsRefused, claim_teams, set_volunteer_rooms
 from people.finder import find_or_create, search
@@ -63,8 +65,8 @@ def people(request, slug):
              for job in _jobs_listed(event)]
     return render(request, "access/people.html", {
         "event": event, "can": rights, "lists": lists, "gives": gives, "query": query, "found": found,
-        "join_url": request.build_absolute_uri(reverse("door_join", args=[slug, event.door_token]))
-        if Job.VOLUNTEER in gives and event.has_one_list and not event.is_over else "",
+        "join_url": request.build_absolute_uri(reverse("volunteer_join", args=[slug, event.door_token]))
+        if Job.VOLUNTEER in gives and event.has_name_lists and not event.is_over else "",
     })
 
 
@@ -203,6 +205,26 @@ def remove(request, slug, pk):
         remove_job(row)
         messages.success(request, f"{row.person.display_name} is no longer {_the_job(row)} here.")
     return redirect("event_people", slug)
+
+
+@never_cache
+@login_required
+def volunteer_join(request, slug, token):
+    """The link that organisers share: whoever opens it can become a volunteer at the event."""
+    event = get_object_or_404(Event, slug=slug, door_token=token)
+    if not event.has_name_lists:
+        raise Http404
+    if event.is_over:
+        messages.error(request, "This event is over, so its link for volunteers no longer works.")
+        return redirect("event_list")
+    if event.jobs.volunteers().filter(person=request.user, is_active=False).exists():
+        messages.error(request, "An organiser has switched you off as a volunteer for this event. Ask them first.")
+        return redirect("event_list")
+    if request.method == "POST":
+        give_job(event, request.user, Job.VOLUNTEER, by=request.user)
+        messages.success(request, f"You're a volunteer for {event.title}. Your name is kept with everyone you tick.")
+        return redirect(where_to_tick(event))
+    return render(request, "access/join.html", {"event": event})
 
 
 @never_cache

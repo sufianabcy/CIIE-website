@@ -25,6 +25,7 @@ from access.parts import RUN_EVENT
 from access.rules import Rights, can, is_admin, must
 from access.selectors import event_for, own_password_only
 from access.services import change_job, give_job, remove_job
+from attendance.services import AttendanceError, clear_room
 from events.fields import MomentInput
 from people.logins import TEMP_PASSWORD_DAYS, login_states, send_login_details
 from people.models import Person
@@ -559,7 +560,13 @@ def room_delete(request, slug, pk):
     if Assignment.objects.filter(team__room=room).exists():
         messages.error(request, f"Faculty are allocated to teams in {room.name}. Move the teams or remove the allocations first.")
         return redirect("hackathon_manage_room_edit", slug, pk)
-    room.delete()
+    try:
+        with transaction.atomic():
+            clear_room(room)
+            room.delete()
+    except AttendanceError as why:
+        messages.error(request, str(why))
+        return redirect("hackathon_manage_room_edit", slug, pk)
     messages.success(request, "Room deleted. Its teams now have no room.")
     return redirect("hackathon_manage_rooms", slug)
 

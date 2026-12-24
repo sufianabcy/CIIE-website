@@ -16,6 +16,7 @@ from django.views.decorators.http import require_POST
 
 from access.rules import Rights, is_admin
 from access.selectors import event_for
+from attendance.selectors import noted_about
 from hackathon.fields import CLASH, DetailsForm, details_of
 from people.finder import search
 from people.models import Person
@@ -144,12 +145,12 @@ def participant_new(request, slug):
 @never_cache
 @login_required
 def participant(request, slug, pk):
-    """Someone who has a place: their details, their team, what they answered, and how they came to be here."""
+    """Someone who has a place: how they got it, whether they came, their details, their team and what they answered."""
     place = _place(request, slug, pk)
     event, member = place.event, getattr(place, "team_membership", None)
     questions = list(event.questions_asked()) if _reads_answers(Rights(request.user, event)) else []
     return render(request, "registrations/person.html", {
-        "event": event, "place": place, "person": place.person, "came": how_they_came(place), "here": place.active_checkin(),
+        "event": event, "place": place, "person": place.person, "source": how_they_came(place), "noted": noted_about(place),
         "details": [(label, value) for label, value in details_of(event, place.person) if value], "member": member,
         "teammates": get_text_list([mate.registration.person.display_name for mate in member.team.members.exclude(pk=member.pk)
                                     .select_related("registration__person")], "and") if member else "",

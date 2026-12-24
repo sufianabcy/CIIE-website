@@ -1,7 +1,7 @@
-"""Allocation tools (random, automatic rooms, group moves), the By floor page and attendance.
+"""Allocation tools (random, automatic rooms, group moves), the By floor page and whether the faculty are here.
 
-Volunteers use the By floor page and attendance; they never see marks. The floor views here carry
-only "submitted or not" per faculty and team, for everyone.
+Volunteers use the By floor page; they never see marks. The floor views here carry only "submitted or not" per faculty and
+team, for everyone. The students' attendance is in the module attendance.
 """
 
 from django import forms
@@ -9,7 +9,6 @@ from django.db import transaction
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -19,12 +18,13 @@ from access.models import EventJob
 from access.parts import RUN_EVENT
 from access.rules import Rights, can, must
 from access.selectors import event_for
+from attendance.selectors import open_links
 from events.models import Event
 from spreadsheets.writing import Book, download
 
 from . import rooms as room_tools
-from .models import Assignment, Attendance, Room, Round, Team
-from .selectors import open_sessions, volunteer_rooms
+from .models import Assignment, Attendance, Room, Round
+from .selectors import volunteer_rooms
 
 
 def _round(request, event):
@@ -133,15 +133,10 @@ def rooms_plan(request, slug):
 # --- By floor --------------------------------------------------------------------------------------
 
 
-def _may_mark(user, event, round_, team=None, faculty=None) -> bool:
-    """Volunteers mark only their rooms: their teams, and faculty judging there. Never a team they judge."""
+def _may_mark(user, event, round_, faculty) -> bool:
+    """Volunteers mark only the faculty who judge in their rooms."""
     rooms = volunteer_rooms(Rights(user, event))
-    if rooms is None:
-        return True
-    if team is not None:
-        judges_it = Assignment.objects.filter(team=team, faculty__person=user).exists()
-        return team.room_id in rooms and not judges_it
-    return Assignment.objects.filter(round=round_, faculty=faculty, team__room_id__in=rooms).exists()
+    return rooms is None or Assignment.objects.filter(round=round_, faculty=faculty, team__room_id__in=rooms).exists()
 
 
 def _floor_context(request, event):
@@ -158,8 +153,7 @@ def _floor_context(request, event):
         "event": event, "round": round_, "rounds": Round.objects.filter(event=event), "floors": data, "unroomed": unroomed,
         "block": block, "floor": floor,
         "blocks": sorted({r.block for r in all_rooms if r.block}), "floor_choices": sorted({r.floor for r in all_rooms if r.floor}),
-        "can_team_att": False,  # student attendance is taken with attendance sessions (hackathon.attendance)
-        "open_sessions": open_sessions(request.user, event),
+        "open_links": open_links(request.user, event),
         "can_faculty_att": rights.can("judge_attendance"),
         "can_progress": rights.can("see_progress"),
         "is_organiser": rights.can(RUN_EVENT),
@@ -190,17 +184,17 @@ def by_floor_export(request, slug):
                 if t is None:
                     rows.append(row + ["", "", "", "", "", "", ""])
                     continue
-                att = t["attendance"]
+                came = t["came"]
                 progress = ", ".join(f"{f}: {'done' if s else 'pending'}" for f, s in t["progress"]) if ctx["can_progress"] else ""
                 rows.append(row + [t["team"].number, t["team"].name, ", ".join(t["members"]), t["team"].project_title, t["team"].category,
-                                   ("Present" if att.present else "Absent") if att else "Not marked", progress])
+                                   f"{came['name']}: {came['here']} of {came['total']}" if came else "Not taken", progress])
     book.add("By floor", ["Block", "Floor", "Room", "Max teams", "Faculty", "Team no", "Team", "Members", "Project", "Category",
-                          f"Attendance ({ctx['round'] or 'no round'})", "Marking (done or pending, never marks)"], rows,
+                          "Attendance (last taken)", "Marking (done or pending, never marks)"], rows,
              text_columns=["Team no"])
     return download(f"{event.slug}-by-floor.xlsx", book.content())
 
 
-# --- Attendance -----------------------------------------------------------------------------------
+# --- Whether the faculty are here -----------------------------------------------------------------
 
 
 @login_required
@@ -209,11 +203,9 @@ def attendance_mark(request, slug):
     event = get_object_or_404(Event.objects.with_block("rooms"), slug=slug)
     round_ = get_object_or_404(Round, pk=request.POST.get("round"), event=event)
     present = request.POST.get("present") == "1"
-    if request.POST.get("team"):
-        raise Http404("Student attendance is taken with attendance links now.")
     must(request.user, "judge_attendance", event)
     faculty = get_object_or_404(event.jobs.judges(), pk=request.POST.get("faculty"))
-    if not _may_mark(request.user, event, round_, faculty=faculty):
+    if not _may_mark(request.user, event, round_, faculty):
         raise PermissionDenied  # not judging in one of their rooms
     room_tools.mark_attendance(round_, request.user, present, faculty=faculty)
     messages.success(request, f"{faculty}: {'present' if present else 'absent'}.")
@@ -224,9 +216,9 @@ def attendance_mark(request, slug):
 @require_POST
 def attendance_undo(request, slug, pk):
     event = get_object_or_404(Event.objects.with_block("rooms"), slug=slug)
-    mark = get_object_or_404(Attendance, pk=pk, round__event=event)
-    must(request.user, "take_attendance" if mark.team_id else "judge_attendance", event)
-    if not _may_mark(request.user, event, mark.round, team=mark.team, faculty=mark.faculty):
+    mark = get_object_or_404(Attendance, pk=pk, round__event=event, team=None)
+    must(request.user, "judge_attendance", event)
+    if not _may_mark(request.user, event, mark.round, mark.faculty):
         raise PermissionDenied
     try:
         room_tools.undo_attendance(mark, request.user, request.POST.get("reason", ""))
@@ -244,30 +236,22 @@ def attendance_export(request, slug):
     if not (rights.can("take_attendance") or rights.can("judge_attendance") or rights.can("download")):
         raise PermissionDenied
     book = Book()
-    marks = Attendance.objects.filter(round__event=event).select_related(
-        "round", "team__room", "faculty__person", "marked_by", "undone_by").order_by("round__position", "marked_at")
+    marks = Attendance.objects.filter(round__event=event, team=None).select_related(
+        "round", "faculty__person", "marked_by", "undone_by").order_by("round__position", "marked_at")
     mine = volunteer_rooms(rights)
-    if mine is not None:  # a volunteer: only their rooms' teams, and faculty judging there
+    if mine is not None:  # a volunteer: only the faculty who judge in their rooms
         judging_here = set(Assignment.objects.filter(round__event=event, team__room_id__in=mine).values_list("round_id", "faculty_id"))
-        marks = [a for a in marks if (a.team_id and a.team.room_id in mine) or (a.faculty_id and (a.round_id, a.faculty_id) in judging_here)]
-    regs = {}
-    for t in Team.objects.filter(event=event, **({} if mine is None else {"room_id__in": mine})).prefetch_related("members__registration__person"):
-        for m in t.members.all():
-            regs[m.registration_id] = m.registration.person.display_name
+        marks = [a for a in marks if (a.round_id, a.faculty_id) in judging_here]
 
     def row(a):
-        who = a.team.name if a.team_id else str(a.faculty)
-        room = a.team.room.name if a.team_id and a.team.room else ""
-        members = ", ".join(regs.get(i, "?") for i in a.members_present)
-        return [a.round.name, "Team" if a.team_id else "Faculty", a.team.number if a.team_id else "", who,
-                a.team.category if a.team_id else "", room, "Present" if a.present else "Absent", members,
-                a.marked_by.display_name, a.marked_at,
-                a.undone_by.display_name if a.undone_by else "", a.undone_at, a.undo_reason]
+        return [a.round.name, str(a.faculty), a.faculty.person.employee_id, "Present" if a.present else "Absent", a.marked_by.display_name, a.marked_at]
 
-    headers = ["Round", "Who", "Team no", "Name", "Category", "Room", "Mark", "Members ticked present", "Marked by", "Marked at", "Undone by", "Undone at", "Why undone"]
-    book.add("Attendance", headers, [row(a) for a in marks if not a.undone_at])
-    book.add("Undone and replaced", headers, [row(a) for a in marks if a.undone_at])
-    return download(f"{event.slug}-attendance.xlsx", book.content())
+    headers = ["Round", "Faculty", "Employee ID", "Mark", "Marked by", "Marked at"]
+    book.add("Faculty attendance", headers, [row(a) for a in marks if not a.undone_at], text_columns=["Employee ID"])
+    book.add("Undone and replaced", [*headers, "Undone by", "Undone at", "Why undone"],
+             [[*row(a), a.undone_by.display_name if a.undone_by else "", a.undone_at, a.undo_reason] for a in marks if a.undone_at],
+             text_columns=["Employee ID"])
+    return download(f"{event.slug}-faculty-attendance.xlsx", book.content())
 
 
 # --- Volunteers' home ------------------------------------------------------------------------------

@@ -34,7 +34,7 @@
         <span class="d-flex flex-wrap gap-1"><span class="tag">{{ event.kind.name }}</span>{% include "events/_stage.html" with stage=event.stage %}{% if event.is_practice %}<span class="tag tag-blue">Practice</span>{% endif %}</span>
         <span class="meta">
           <span><span class="visually-hidden">{{ event.starts_at|date:"D j M" }}, </span>{% include "ui/icon.html" with name="clock" %}{% if event.is_over %}{{ event.starts_at|date:"j M Y" }}{% else %}{{ event.starts_at|date:"g:i A" }}{% endif %}</span>
-          <span>{% include "ui/icon.html" with name="users" %}{{ event.registered }} signed up{% if event.checked_in %}, {{ event.checked_in }} came{% endif %}</span>
+          <span>{% include "ui/icon.html" with name="users" %}{{ event.registered }} signed up{% if event.came %}, {{ event.came }} came{% endif %}</span>
         </span>
       </span>
       {% if event in waiting %}<span class="btn btn-primary btn-sm">Yes or no?</span>{% else %}{% include "ui/icon.html" with name="arrow-right" %}{% endif %}

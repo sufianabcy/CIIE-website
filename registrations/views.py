@@ -8,6 +8,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from access.rules import can
+from attendance.selectors import noted_about
 from events.models import Event
 from people.decorators import profile_required
 from teams.forms import SignUpTeamForm
@@ -119,7 +120,7 @@ def pass_view(request, code):
     return render(
         request,
         "registrations/pass.html",
-        {"registration": registration, "event": registration.event, "qr_svg": qr_svg, "can_cancel": can_cancel},
+        {"registration": registration, "event": registration.event, "qr_svg": qr_svg, "can_cancel": can_cancel, "noted": noted_about(registration)},
     )
 
 

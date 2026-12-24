@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% comment %}Someone who has a place, for the organisers. place, person; came: how they got the place; here: their tick on the day;
-details: [(label, value)]; member: their team, if they are in one; teammates: who else is in it; answers: the ones this organiser may
-read; missing: the questions they still have to answer.{% endcomment %}
+{% comment %}Someone who has a place, for the organisers. place, person; source: how they got the place; noted: what the lists of who came
+say about them; details: [(label, value)]; member: their team, if they are in one; teammates: who else is in it; answers: the ones this
+organiser may read; missing: the questions they still have to answer.{% endcomment %}
 {% block title %}{{ person.display_name }} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -11,7 +11,8 @@ read; missing: the questions they still have to answer.{% endcomment %}
     <div>
       <span class="eyebrow">{{ event.title }}</span>
       <h1 class="heading-3">{{ person.display_name }}</h1>
-      <p>{{ came }}{% if here %} <span class="tag tag-green">Here since {{ here.checked_in_at|date:"g:i A" }}</span>{% endif %}</p>
+      <p>{{ source }}</p>
+      {% if noted %}<p class="d-flex flex-wrap gap-2">{% for presence in noted %}<span class="tag {% if presence.is_here %}tag-green{% else %}tag-red{% endif %}">{% if presence.list.name %}{{ presence.list.label }}: {{ presence.is_here|yesno:"here since,absent" }}{% else %}Here since{% endif %}{% if presence.is_here %} {{ presence.at|date:"g:i A" }}{% endif %}</span>{% endfor %}</p>{% endif %}
     </div>
   </header>
 

@@ -4,16 +4,21 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import PermissionDenied
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
-from checkin.models import CheckIn, ScanLog
+from attendance.models import Presence
+from checkin.models import ScanLog
 from mailer.models import OutboxEmail
 from mailer.services import STUCK_AFTER, current_budget, send_pending
 
 from .models import BackupRun
+
+
+def healthz(request):
+    return HttpResponse("ok", content_type="text/plain")
 
 
 @staff_member_required
@@ -33,7 +38,7 @@ def status(request):
         "failed": outbox.filter(status=OutboxEmail.Status.FAILED).count(),
         "stuck": outbox.filter(status=OutboxEmail.Status.SENDING, claimed_at__lt=now - STUCK_AFTER).count(),
         "codes_last_hour": outbox.filter(kind=OutboxEmail.Kind.CODE, created_at__gte=hour_ago).count(),
-        "checkins_last_hour": CheckIn.objects.filter(recorded_at__gte=hour_ago).count(),
+        "noted_last_hour": Presence.objects.filter(is_here=True, at__gte=hour_ago).count(),
         "scans_last_hour": ScanLog.objects.filter(created_at__gte=hour_ago).count(),
         "last_good_backup": last_good,
         "backup_overdue": not last_good or last_good.started_at < now - timedelta(hours=26),

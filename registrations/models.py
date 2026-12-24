@@ -27,6 +27,15 @@ def format_pass_code(code: str) -> str:
     return f"{code[:4]}-{code[4:]}"
 
 
+class RegistrationQuerySet(models.QuerySet):
+    def with_a_place(self):
+        return self.filter(status=Registration.Status.CONFIRMED)
+
+    def who_came(self):
+        """The people somebody noted as here, on any list of the event (attendance/)."""
+        return self.filter(pk__in=Registration.objects.filter(presences__is_here=True).values("pk"))
+
+
 @pghistory.track()
 class Registration(models.Model):
     class Status(models.TextChoices):
@@ -62,6 +71,8 @@ class Registration(models.Model):
     cancelled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+
+    objects = RegistrationQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at"]
@@ -102,9 +113,16 @@ class Registration(models.Model):
     def get_home_url(self):
         return self.home["url"]
 
-    def active_checkin(self):
-        return self.checkins.filter(undone_at__isnull=True).first()
+    @property
+    def came(self) -> bool:
+        """Whether somebody noted them as here, on any list of the event. Fetch presences first to ask it of many people."""
+        return any(presence.is_here for presence in self.presences.all())
 
     @property
     def is_in_a_team(self) -> bool:
         return hasattr(self, "team_membership")
+
+    @property
+    def team(self):
+        """Their team, or None."""
+        return self.team_membership.team if self.is_in_a_team else None

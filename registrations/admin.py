@@ -8,7 +8,7 @@ from .services import cancel_all
 
 @admin.register(Registration)
 class RegistrationAdmin(admin.ModelAdmin):
-    list_display = ["person", "event", "status", "source", "pass_code_display", "created_at", "checked_in"]
+    list_display = ["person", "event", "status", "source", "pass_code_display", "created_at", "came"]
     list_filter = [("event", admin.RelatedOnlyFieldListFilter), "status", "source"]
     search_fields = ["person__full_name", "person__email", "person__student_id", "person__phone", "pass_code"]
     list_select_related = ["person", "event"]
@@ -19,17 +19,17 @@ class RegistrationAdmin(admin.ModelAdmin):
     actions = ["cancel_selected"]
 
     def get_queryset(self, request):
-        return super().get_queryset(request).prefetch_related("checkins").filter(event__in=events_where(request.user, "edit_event"))
+        return super().get_queryset(request).prefetch_related("presences").filter(event__in=events_where(request.user, "edit_event"))
 
     def has_add_permission(self, request):
-        return False  # registrations come from the event page or the walk-in desk
+        return False  # registrations come from the event's own pages
 
     def has_delete_permission(self, request, obj=None):
         return False
 
-    @admin.display(boolean=True, description="Checked in")
-    def checked_in(self, obj):
-        return any(c.undone_at is None for c in obj.checkins.all())
+    @admin.display(boolean=True)
+    def came(self, obj):
+        return obj.came
 
     @admin.display(description="Pass code")
     def pass_code_display(self, obj):

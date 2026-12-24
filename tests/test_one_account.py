@@ -9,8 +9,7 @@ from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
 
-from checkin.models import CheckIn
-from checkin.services import walk_in
+from attendance.services import add_someone, list_to_tick
 from people.finder import find_or_create
 from people.models import Person
 from people.services import issue_temp_password
@@ -38,18 +37,18 @@ def from_a_sheet_with_a_temporary_password(event):
     return person
 
 
-def from_the_walk_in_desk(event):
-    return walk_in(event, name="Asha Rao", email="", kl_id=ID, phone="", kind=CheckIn.Method.WALK_IN, by=event.jobs.organisers().get().person).registration.person
+def from_the_door(event):
+    return add_someone(list_to_tick(event), name="Asha Rao", kl_id=ID, by=event.jobs.organisers().get().person)[0].registration.person
 
 
-def from_an_older_walk_in_desk(event):
-    """Made before students signed in with their KL email: the Gmail typed at the desk is on the account."""
+def from_the_door_long_ago(event):
+    """Made before students signed in with their KL email: the Gmail typed at the door is on the account."""
     person = Person.objects.create_user(email=GMAIL, full_name="Asha Rao", student_id=ID, source=Person.Source.WALK_IN)
     EmailAddress.objects.create(user=person, email=GMAIL, primary=True)
     return person
 
 
-ADDED = [from_a_sheet, from_a_sheet_with_a_temporary_password, from_the_walk_in_desk, from_an_older_walk_in_desk]
+ADDED = [from_a_sheet, from_a_sheet_with_a_temporary_password, from_the_door, from_the_door_long_ago]
 
 
 @pytest.mark.parametrize("added", ADDED, ids=lambda f: f.__name__)
@@ -66,7 +65,7 @@ def test_someone_added_by_the_organisers_opens_that_account_with_one_code(visito
 
 def test_the_first_address_they_prove_replaces_the_one_an_organiser_typed(client, visitor, event):
     """What was typed at the desk may be somebody else's address, so it can't open the account any more."""
-    person = from_an_older_walk_in_desk(event)
+    person = from_the_door_long_ago(event)
     visitor.come_in_with_a_code(KL_EMAIL)
     client.logout()
     person.refresh_from_db()

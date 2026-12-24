@@ -1,5 +1,6 @@
 """Looking things up about events."""
 
+from collections import Counter
 from dataclasses import dataclass
 
 from django.db.models import Count, OuterRef, Subquery
@@ -7,7 +8,8 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from checkin.models import CheckIn
+from attendance.models import Presence
+from attendance.selectors import came_when, first_presences
 from registrations.models import Registration
 from results.models import Result
 
@@ -21,16 +23,14 @@ def _how_many(rows) -> Coalesce:
 
 
 def with_counts(events):
-    """These events, each with .registered (who has a place) and .checked_in (who was marked as here)."""
-    return events.annotate(
-        registered=_how_many(Registration.objects.filter(status=Registration.Status.CONFIRMED)),
-        checked_in=_how_many(CheckIn.objects.filter(undone_at__isnull=True)),
-    )
+    """These events, each with .registered (how many people have a place) and .came (how many of them were there)."""
+    have_a_place = Registration.objects.with_a_place()
+    return events.annotate(registered=_how_many(have_a_place), came=_how_many(have_a_place.who_came()))
 
 
 def places(event):
     """Everyone who has a place at the event."""
-    return event.registrations.filter(status=Registration.Status.CONFIRMED)
+    return event.registrations.with_a_place()
 
 
 @dataclass
@@ -74,18 +74,15 @@ def _day_and_time(moment) -> str:
 
 
 def report_numbers(event) -> dict:
-    here = event.checkins.filter(undone_at__isnull=True)
-    by_method = dict(here.values_list("method").annotate(n=Count("id")).values_list("method", "n"))
+    """What the report counts. Whoever came counts once, on however many lists they were ticked."""
+    came = first_presences(event)
+    how = Counter(presence.how for presence in came)
     return {
         "registered_online": places(event).filter(source__in=Registration.SEAT_SOURCES).count(),
-        "walk_ins": by_method.get(CheckIn.Method.WALK_IN, 0),
-        "manual_adds": by_method.get(CheckIn.Method.MANUAL_ADD, 0),
-        "scanned": by_method.get(CheckIn.Method.SCAN, 0),
-        "found_by_search": by_method.get(CheckIn.Method.SEARCH, 0),
-        "ticked": by_method.get(CheckIn.Method.LIST, 0),
-        "backfilled": by_method.get(CheckIn.Method.BACKFILL, 0),
-        "attended": here.count(),
-        "kl_attended": here.filter(registration__person__kl_verified_at__isnull=False).count(),
+        "attended": len(came),
+        "kl_attended": sum(presence.registration.person.kl_verified_at is not None for presence in came),
+        "each_time": came_when(event),
+        "how": [(label, how[key]) for key, label in Presence.How.choices if how[key]],  # as they were noted first
         "winners_waiting": event.results.exclude(status=Result.Status.PUBLISHED).count(),
     }
 
@@ -100,7 +97,7 @@ def missing_in_report(event, numbers) -> list[str]:
     }
     missing = [name for name, value in boxes.items() if not value]
     if event.is_over and numbers["attended"] == 0:
-        missing.append("Attendance (nobody is checked in)")
+        missing.append("Attendance (nobody was marked as here)")
     if numbers["winners_waiting"]:
         missing.append("The winners (someone still has to look at them once more)")
     return missing

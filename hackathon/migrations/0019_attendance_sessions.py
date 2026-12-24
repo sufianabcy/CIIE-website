@@ -1,10 +1,15 @@
+import secrets
+
 import django.db.models.deletion
 import django.utils.timezone
-import hackathon.models
 import pgtrigger.compiler
 import pgtrigger.migrations
 from django.conf import settings
 from django.db import migrations, models
+
+
+def _session_token():
+    return secrets.token_urlsafe(16)
 
 
 class Migration(migrations.Migration):
@@ -119,7 +124,7 @@ class Migration(migrations.Migration):
                 (
                     "token",
                     models.CharField(
-                        default=hackathon.models._session_token,
+                        default=_session_token,
                         editable=False,
                         max_length=40,
                         unique=True,
@@ -292,7 +297,7 @@ class Migration(migrations.Migration):
                 (
                     "token",
                     models.CharField(
-                        default=hackathon.models._session_token,
+                        default=_session_token,
                         editable=False,
                         max_length=40,
                     ),

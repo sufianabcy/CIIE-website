@@ -1,0 +1,23 @@
+from django.urls import path
+
+from . import room_views, views
+
+urlpatterns = [
+    path("e/<slug:slug>/who-came/", views.who_came, name="who_came"),
+    path("e/<slug:slug>/who-came/print/", views.to_print, name="who_came_print"),
+    path("e/<slug:slug>/who-came/<int:pk>/", views.who_came, name="who_came_on"),
+    path("e/<slug:slug>/who-came/<int:pk>/names/<int:registration_id>/", views.tick, name="tick_name"),
+    path("e/<slug:slug>/who-came/<int:pk>/teams/<int:team_id>/", views.tick_team, name="tick_team"),
+    path("e/<slug:slug>/who-came/<int:pk>/add/", views.add, name="who_came_add"),
+    path("e/<slug:slug>/who-came/<int:pk>/print/", views.to_print, name="who_came_print"),
+    path("manage/<slug:slug>/who-came/", views.lists, name="name_lists"),
+    path("manage/<slug:slug>/who-came/all/", views.lists_for_all, name="name_lists_for_all"),
+    path("manage/<slug:slug>/who-came/<int:pk>/rename/", views.list_rename, name="name_list_rename"),
+    path("manage/<slug:slug>/who-came/<int:pk>/remove/", views.list_remove, name="name_list_remove"),
+    # Room by room
+    path("manage/<slug:slug>/hackathon/attendance/", room_views.classroom_lists, name="classroom_lists"),
+    path("manage/<slug:slug>/hackathon/attendance/<int:pk>/", room_views.classroom_list, name="classroom_list"),
+    path("manage/<slug:slug>/hackathon/attendance/requests/<int:pk>/", room_views.request_decide, name="classroom_request"),
+    path("manage/<slug:slug>/hackathon/attendance/takers/", room_views.takers, name="attendance_takers"),
+    path("attendance/<str:token>/", room_views.take, name="attendance_take"),
+]

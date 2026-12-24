@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% comment %}The list of names on paper, in the same order as on the page: checkin/names.html{% endcomment %}
+{% comment %}A list of names on paper, in the same order as on the page: attendance/who_came.html. several: whether the event has more lists.{% endcomment %}
 {% block title %}List of names · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block navbar %}{% endblock %}
@@ -9,14 +9,14 @@
   {% include "home/_back.html" %}
   <button class="btn btn-primary" onclick="window.print()">{% include "ui/icon.html" with name="printer" %}Print</button>
 </div>
-<span class="eyebrow d-block mb-1">List of names</span>
+<span class="eyebrow d-block mb-1">List of names{% if several %} · {{ on.label }}{% endif %}</span>
 <h1 class="heading-4 mb-1">{{ event.title }}</h1>
 <p class="caption-2 text-secondary">{{ total }} {{ total|pluralize:"person,people" }} · printed {{ printed_at|date:"j M Y, g:i A" }} · {% if "pass" in event.blocks %}keep this sheet after an outage: ticks are entered afterwards with their real times.{% else %}if the internet fails, tick here and copy the ticks to the website afterwards.{% endif %}</p>
 <table class="table table-sm table-bordered door-list">
   <thead><tr><th style="width:2rem">In</th>{% if "teams" in event.blocks %}<th>Team</th>{% endif %}<th>Name</th><th>KL ID</th><th>Institution</th>{% if "pass" in event.blocks %}<th>Pass code</th>{% endif %}<th>Time</th></tr></thead>
   <tbody>
   {% for group in groups %}{% for place in group.people %}{% with who=place.person %}
-    <tr><td>{% if place.tick %}✓{% endif %}</td>{% if "teams" in event.blocks %}<td>{{ group.team.name }}</td>{% endif %}<td>{{ who.display_name }}</td><td>{{ who.student_id }}</td><td>{{ who.institution }}</td>{% if "pass" in event.blocks %}<td class="font-monospace">{{ place.pass_code_display }}</td>{% endif %}<td>{{ place.tick.checked_in_at|time:"g:i A" }}</td></tr>
+    <tr><td>{% if place.is_here %}✓{% endif %}</td>{% if "teams" in event.blocks %}<td>{{ group.team.name }}</td>{% endif %}<td>{{ who.display_name }}</td><td>{{ who.student_id }}</td><td>{{ who.institution }}</td>{% if "pass" in event.blocks %}<td class="font-monospace">{{ place.pass_code_display }}</td>{% endif %}<td>{% if place.is_here %}{{ place.presence.at|time:"g:i A" }}{% endif %}</td></tr>
   {% endwith %}{% endfor %}{% endfor %}
   </tbody>
 </table>

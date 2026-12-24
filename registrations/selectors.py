@@ -17,8 +17,7 @@ Status, Source = Event.Status, Registration.Source
 
 def everyone_at(event):
     """Everyone who has a place at this event, by name, each with their team."""
-    return (Registration.objects.filter(event=event, status=Registration.Status.CONFIRMED)
-            .select_related("person", "team_membership__team").order_by(Lower("person__full_name"), "pk"))
+    return event.registrations.with_a_place().select_related("person", "team_membership__team").order_by(Lower("person__full_name"), "pk")
 
 
 def how_they_came(place) -> str:
@@ -44,7 +43,7 @@ def why_they_stay(registration) -> str:
     event = registration.event
     if event.starts_at <= timezone.now():
         return "The event has started, so you can't cancel your place any more."
-    if registration.active_checkin():
+    if registration.came:
         return "You were already marked as here, so you keep your place."
     if event.has("teams") and registration.is_in_a_team and (reason := locked_reason(event)):
         return f"{reason} Tell the organisers if you can't come."
@@ -55,12 +54,12 @@ def _places_of(person):
     """Someone's places at events, whether they signed up themselves or the organisers added them. A draft is still hidden from
     everyone who only takes part in it."""
     return (Registration.objects.filter(person=person).exclude(event__status=Status.DRAFT)
-            .select_related("event__kind").prefetch_related("checkins").order_by("event__starts_at"))
+            .select_related("event__kind").prefetch_related("presences").order_by("event__starts_at"))
 
 
 def coming_up(person):
     """Their places at events that are still to come, the next one first."""
-    return (_places_of(person).filter(status=Registration.Status.CONFIRMED, event__ends_at__gte=timezone.now())
+    return (_places_of(person).with_a_place().filter(event__ends_at__gte=timezone.now())
             .exclude(event__status=Status.CANCELLED))
 
 

@@ -7,7 +7,7 @@ from .selectors import events_where
 # The admin's pages about an event: who registered, who came, and its results.
 # Each of those pages lists only the events that this person may edit.
 EVENT_PAGES = frozenset({
-    "registrations.view_registration", "checkin.view_checkin", "checkin.view_scanlog",
+    "registrations.view_registration", "attendance.view_presence", "checkin.view_scanlog",
     "results.view_result", "results.add_result", "results.change_result",
 })
 

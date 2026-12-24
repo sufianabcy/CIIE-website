@@ -192,7 +192,7 @@ def test_an_organiser_opens_the_admin_pages_of_their_events_only(client, make_pe
     assert "Someone else" not in listed  # not even the name of the event, in the filter
     assert client.get(reverse(page, args=[mine.pk])).status_code == 200
     assert client.get(reverse(page, args=[theirs.pk]))["Location"] == reverse("admin:index")  # as if it didn't exist
-    for name in ("checkin_checkin", "checkin_scanlog", "results_result"):
+    for name in ("attendance_presence", "checkin_scanlog", "results_result"):
         assert client.get(reverse(f"admin:{name}_changelist")).status_code == 200, name
     for name in ("people_person", "mailer_outboxemail", "ops_backuprun"):
         assert client.get(reverse(f"admin:{name}_changelist")).status_code == 403, name
@@ -301,7 +301,7 @@ def test_a_job_has_the_parts_that_mean_something_at_the_event(hack, make_event):
 
 def test_access_depends_on_no_feature():
     """Every feature asks this app, so it must not need any of them. Only its pages do: they show a volunteer's rooms."""
-    features = ("hackathon", "registrations", "checkin", "results")
+    features = ("hackathon", "registrations", "teams", "attendance", "checkin", "results")
     for file in (Path(settings.BASE_DIR) / "access").glob("*.py"):
         if file.name != "views.py":
             assert not re.search(rf"^\s*(from|import) ({'|'.join(features)})\b", file.read_text(), re.M), file.name

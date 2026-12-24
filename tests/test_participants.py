@@ -6,7 +6,6 @@ from django.urls import reverse
 from django.utils import timezone
 
 from access.services import change_job, give_job
-from checkin.services import check_in
 from events.models import Question
 from hackathon.models import Team
 from mailer.models import OutboxEmail
@@ -15,6 +14,7 @@ from registrations.models import Registration
 from registrations.services import add_person, register
 from teams.services import join, new_team
 from tests.reading import main_words
+from tests.ticking import tick_here
 
 pytestmark = pytest.mark.django_db
 
@@ -188,7 +188,7 @@ def test_what_a_persons_page_says(ask, ideathon, organiser, place, make_person):
     today = timezone.localdate().strftime("%-d %b %Y")
     assert f"Added by Organiser One on {today}." in page and "Rockets Leader With Ravi Kumar" in page and "Phone 9876543210" in page
     assert "Here since" not in page
-    check_in(asha, by=organiser, method="manual")
+    tick_here(asha, by=organiser)
     assert "Here since" in main_words(ask("participant", ideathon, asha.pk))
     meera = register(event=ideathon, person=make_person(full_name="Meera Iyer"))[0]
     assert f"Signed up on {today}." in main_words(ask("participant", ideathon, meera.pk))
@@ -266,15 +266,15 @@ def test_from_someones_page_and_back(ask, ideathon, place):
 
 def test_removing_people(ask, ideathon, organiser, place):
     asha, ravi, meera = place(ideathon, "Asha Rao", "Rockets"), place(ideathon, "Ravi Kumar", "Rockets"), place(ideathon, "Meera Iyer")
-    check_in(meera, by=organiser, method="manual")
+    tick_here(meera, by=organiser)
     page = ask("participants_ticked", ideathon, data={"ids": [asha.pk, ravi.pk, meera.pk], "do": "remove"})
     assert "Remove 3 people?" in main_words(page) and "They lose their place and leave their team." in main_words(page)
     assert ideathon.registrations.filter(status="confirmed").count() == 3
     page = ask("participants_ticked", ideathon, data={"ids": [asha.pk, ravi.pk, meera.pk], "do": "remove", "sure": 1})
-    assert said(page) == ["2 of 3 people left the event.", "Meera Iyer was already marked as here, so they keep their place.",
-                          "Nobody is in Rockets any more. You can delete it on the Teams page."]
+    stays = "Meera Iyer was marked as here, so they keep their place. If that was a mistake, change their attendance first."
+    assert said(page) == ["2 of 3 people left the event.", stays, "Nobody is in Rockets any more. You can delete it on the Teams page."]
     assert [left.person.full_name for left in ideathon.registrations.filter(status="confirmed")] == ["Meera Iyer"]
-    assert said(ask("participants_ticked", ideathon, data={"ids": meera.pk, "do": "remove", "sure": 1})) == ["Meera Iyer was already marked as here, so they keep their place."]
+    assert said(ask("participants_ticked", ideathon, data={"ids": meera.pk, "do": "remove", "sure": 1})) == [stays]
 
 
 def test_many_ticked_people_are_not_all_named(ask, ideathon, place):

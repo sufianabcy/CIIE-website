@@ -10,10 +10,12 @@ import pytest
 from django.apps import apps as django_apps
 from django.db import IntegrityError, connection, transaction
 from django.urls import NoReverseMatch, reverse
+from django.utils import timezone
 
 from access.services import give_job
+from attendance.services import make_links, note
 from hackathon import services
-from hackathon.models import Assignment, Attendance, Round, Team, TeamMember
+from hackathon.models import Assignment, Attendance, Room, Round, Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
@@ -340,8 +342,8 @@ def test_one_person_teams_named_after_their_member_are_moved_after_a_preview(cli
     student(hack, 4, "Meena Example", team=allocated)
     allocate(hack, allocated)
     present = Team.objects.create(event=hack, name="Sai Example")
-    student(hack, 5, "Sai Example", team=present)
-    Attendance.objects.create(round=Round.objects.get(event=hack), team=present, present=True, marked_by=admin_user)
+    [on] = make_links(hack, [Room.objects.create(event=hack, name="L502")], "Morning check", timezone.now(), 60, by=admin_user)
+    note(on, student(hack, 5, "Sai Example", team=present), True, by=admin_user)
 
     url = reverse("hackathon_one_person_teams", args=[hack.slug])
     give_job(hack, organiser, "organiser", switches={"edit_teams": True})

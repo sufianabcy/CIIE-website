@@ -5,7 +5,7 @@ from django.contrib.messages import get_messages
 from django.urls import reverse
 
 from access.services import give_job
-from events.exports import build_export
+from home.exports import build_export
 from tests.marking import typed_marks
 from hackathon import rubric, services
 from hackathon.forms import MarksForm

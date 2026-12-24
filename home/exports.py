@@ -1,0 +1,69 @@
+"""The Excel files that an event can have, each made by the module it is about, and the page that downloads one."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from django.contrib.auth.decorators import login_required
+from django.http import Http404
+from django.urls import reverse
+from django.utils import timezone
+
+from access.rules import must
+from access.selectors import event_for
+from attendance.exports import attendance_workbook, handoff_workbook
+from events.exports import about_this_file
+from hackathon.exports import allocations_workbook, marks_workbook, teams_workbook
+from registrations.exports import registrations_workbook
+from results.exports import results_workbook
+from spreadsheets.writing import Book, download
+
+
+@dataclass(frozen=True)
+class File:
+    label: str
+    fill: Callable  # fill(event, book) puts the sheets in the book
+    needs: str = ""  # the block that it is about
+
+
+FILES = {
+    "registrations": File("Registrations", registrations_workbook),
+    "teams": File("Teams, rooms and mentors", teams_workbook, "teams"),
+    "allocations": File("Who marks which team", allocations_workbook, "judges"),
+    "marks": File("Marks by round", marks_workbook, "judges"),
+    "attendance": File("Attendance", attendance_workbook, "names"),
+    "results": File("Results", results_workbook, "winners"),
+    "attendance-handoff": File("Attendance hand-off", handoff_workbook, "names"),
+}
+
+
+def files_of(event) -> list[str]:
+    """The names of the Excel files that this event can have. The hand-off for points is for events where names are ticked."""
+    return [name for name, file in FILES.items()
+            if (not file.needs or event.has(file.needs)) and (name != "attendance-handoff" or event.has_name_lists)]
+
+
+def files_for(event, rights) -> list[tuple[str, str]]:
+    """[(name, address)]: the Excel files of this event that someone may download."""
+    if not rights.can("download"):
+        return []
+    return [("Teams" if name == "teams" and not event.has("rooms") else FILES[name].label, reverse("event_export", args=[event.slug, name]))
+            for name in files_of(event) if name != "marks" or rights.can("see_marks")]
+
+
+def build_export(event, name: str, user) -> tuple[str, bytes]:
+    """(what the file is called, what is in it)"""
+    book = Book()
+    FILES[name].fill(event, book)
+    about_this_file(book, event, FILES[name].label, user)
+    practice = "-PRACTICE" if event.is_practice else ""
+    return f"{event.slug}{practice}-{name}-{timezone.localtime():%Y-%m-%d-%H%M}.xlsx", book.content()
+
+
+@login_required
+def export(request, slug, kind):
+    event = event_for(request.user, slug, "download")
+    if kind == "marks":
+        must(request.user, "see_marks", event)
+    if kind not in files_of(event):
+        raise Http404
+    return download(*build_export(event, kind, request.user))

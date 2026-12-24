@@ -8,12 +8,16 @@ from django.db.models import ProtectedError
 
 from access.models import EventJob
 from access.services import change_job, remove_job
+from attendance.models import Presence
+from attendance.selectors import noted_about
+from attendance.services import forget as forget_attendance
+from checkin.services import forget as forget_scans
 from people.finder import find
 from registrations.models import Registration
 from registrations.services import cancel
 from teams.services import drop_if_empty, is_used
 
-from .models import Assignment, Attendance, AttendanceRequest, PersonDetails, Room, RoundOutcome, SessionMark, Team
+from .models import Assignment, Attendance, PersonDetails, Room, RoundOutcome, Team
 
 REPLACE_KINDS = ("students", "teams", "faculty")
 
@@ -68,13 +72,10 @@ def replace_plan(event, kind, keys) -> ReplacePlan:
         for reg in regs:
             if reg.person_id in in_sheet:
                 continue
-            team = reg.team_membership.team if hasattr(reg, "team_membership") else None
-            if team is not None and is_used(team):
-                plan.keep.append((reg, f"their team {team.name} has allocations, marks or attendance"))
-            elif reg.session_marks.exists() or reg.attendance_requests.exists():
+            if reg.team is not None and is_used(reg.team):
+                plan.keep.append((reg, f"their team {reg.team.name} has allocations, marks or attendance"))
+            elif noted_about(reg) or reg.change_requests.exists():
                 plan.keep.append((reg, "they have attendance"))
-            elif reg.checkins.filter(undone_at__isnull=True).exists():
-                plan.keep.append((reg, "they were checked in"))
             else:
                 plan.remove.append(reg)
     elif kind == "faculty":
@@ -180,7 +181,6 @@ def _takes_part(event):
 
 def clear_counts(event) -> dict:
     """What "Remove all students and teams" would delete, for the confirmation page."""
-    from checkin.models import CheckIn
     from results.models import Result
     from .models import Score
 
@@ -191,17 +191,16 @@ def clear_counts(event) -> dict:
         "teams": Team.objects.filter(event=event).count(),
         "marks": Score.objects.filter(assignment__in=assignments).count(),
         "allocations": assignments.count(),
-        "check_ins": CheckIn.objects.filter(registration__in=regs).count(),
+        "attendance": Presence.objects.filter(registration__in=regs).count(),
         "results": Result.objects.filter(registration__in=regs).count(),
     }
 
 
 @transaction.atomic
 def clear_students_and_teams(event) -> dict:
-    """Delete every team and everyone who takes part in this event, with their marks, judging allocations, attendance,
-    check-ins and results. Everyone with a job here, the rooms, the rounds and the rubric stay. A student's account is
-    deleted only when nothing else uses it (no other event, no job anywhere, not an admin)."""
-    from checkin.models import CheckIn, ScanLog
+    """Delete every team and everyone who takes part in this event, with their marks, judging allocations, attendance and
+    results. Everyone with a job here, the rooms, the rounds and the rubric stay. A student's account is deleted only when
+    nothing else uses it (no other event, no job anywhere, not an admin)."""
     from django.contrib.auth import get_user_model
     from registrations.models import Registration as Reg
     from results.models import Result
@@ -212,10 +211,8 @@ def clear_students_and_teams(event) -> dict:
     Assignment.objects.filter(team__event=event).delete()  # marks and the mark log go with them
     Attendance.objects.filter(team__event=event).delete()
     RoundOutcome.objects.filter(team__event=event).delete()
-    SessionMark.objects.filter(registration__in=regs).delete()
-    AttendanceRequest.objects.filter(registration__in=regs).delete()
-    ScanLog.objects.filter(registration__in=regs).delete()
-    CheckIn.objects.filter(registration__in=regs).delete()
+    forget_attendance(regs)
+    forget_scans(regs)
     Result.objects.filter(registration__in=regs).delete()
     PersonDetails.objects.filter(event=event, person_id__in=person_ids).delete()
     Team.objects.filter(event=event).delete()  # members go with them

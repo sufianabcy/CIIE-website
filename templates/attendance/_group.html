@@ -1,0 +1,5 @@
+{% comment %}The people of one team on a list of names, or everyone where there are no teams. group: see attendance/selectors.py.{% endcomment %}
+<section class="name-group" id="team-{{ group.team.pk|default:'none' }}" data-group="{{ group.team.name }}">
+  {% if "teams" in event.blocks %}{% include "attendance/_group_head.html" %}{% endif %}
+  <ul class="names">{% for person in group.people %}{% include "attendance/_name.html" %}{% endfor %}</ul>
+</section>

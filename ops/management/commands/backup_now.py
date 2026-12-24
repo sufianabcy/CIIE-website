@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from ops.models import BackupRun
 
-COUNTED = ["people.Person", "events.Event", "registrations.Registration", "checkin.CheckIn", "results.Result"]
+COUNTED = ["people.Person", "events.Event", "registrations.Registration", "attendance.Presence", "results.Result"]
 
 
 def pg_env() -> dict:

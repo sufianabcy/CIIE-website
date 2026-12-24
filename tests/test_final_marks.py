@@ -12,7 +12,7 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from access.services import change_job, give_job
-from events.exports import build_export
+from home.exports import build_export
 from tests.marking import typed_marks
 from hackathon import rubric_file, services
 from hackathon.models import Room, Round, RoundOutcome, Team, TeamMember

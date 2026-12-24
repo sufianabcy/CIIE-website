@@ -148,10 +148,11 @@ def cancel(registration: Registration, *, by):
     marked as here keeps both."""
     registration = Registration.objects.select_for_update().get(pk=registration.pk)
     if registration.is_confirmed:
-        if registration.active_checkin():
+        if registration.came:
             if by == registration.person:
                 raise RegistrationError("You were already marked as here, so you keep your place.")
-            raise RegistrationError(f"{registration.person.display_name} was already marked as here, so they keep their place.")
+            raise RegistrationError(f"{registration.person.display_name} was marked as here, so they keep their place. "
+                                    "If that was a mistake, change their attendance first.")
         registration.status = Registration.Status.CANCELLED
         registration.cancelled_at = timezone.now()
         registration.cancelled_by = by

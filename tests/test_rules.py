@@ -1,11 +1,11 @@
-"""The database rules that broke in Excel: duplicates, overbooking, double check-ins."""
+"""The database rules that broke in Excel: duplicates and overbooking."""
 
 import threading
 
 import pytest
 from django.db import IntegrityError, connection, transaction
 
-from checkin.models import CheckIn, ScanLog
+from checkin.models import ScanLog
 from events.models import Event
 from registrations.models import Registration
 from registrations.services import EventFull, cancel, register
@@ -90,22 +90,6 @@ def test_last_seat_race_has_one_winner(make_event, make_person):
     assert outcomes.count("ok") == 1
     assert event.seats_taken == 1
     assert Registration.objects.filter(event=event).count() == 1
-
-
-def test_one_active_checkin_per_registration(event, make_person, organiser):
-    registration, _ = register(event=event, person=make_person())
-    CheckIn.objects.create(registration=registration, event=event, method="scan", checked_in_by=organiser)
-    with pytest.raises(IntegrityError), transaction.atomic():
-        CheckIn.objects.create(registration=registration, event=event, method="search", checked_in_by=organiser)
-
-
-def test_checkin_rows_are_never_edited_or_deleted(event, make_person, organiser):
-    registration, _ = register(event=event, person=make_person())
-    checkin = CheckIn.objects.create(registration=registration, event=event, method="scan", checked_in_by=organiser)
-    with pytest.raises(Exception), transaction.atomic():
-        CheckIn.objects.filter(pk=checkin.pk).update(method="walk_in")
-    with pytest.raises(Exception), transaction.atomic():
-        CheckIn.objects.filter(pk=checkin.pk).delete()
 
 
 def test_scan_log_is_append_only(event, organiser):

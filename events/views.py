@@ -11,7 +11,6 @@ from django.views.decorators.http import require_POST
 from access.parts import RUN_EVENT
 from access.rules import Rights, is_admin, may_start_events
 from access.selectors import event_for, events_where
-from checkin.models import CheckIn
 from registrations.answers import unanswered
 from registrations.models import Registration
 from registrations.selectors import coming_up, signup_state, why_they_stay
@@ -30,9 +29,7 @@ def home(request):
     events_url = request.build_absolute_uri(reverse("event_list"))
     # A real, scannable QR on the hero pass: it opens the event list.
     hero_qr = segno.make_qr(events_url, error="m").svg_inline(scale=4, border=0, omitsize=True)
-    registered = Registration.objects.filter(
-        status=Registration.Status.CONFIRMED, event__is_practice=False
-    ).count()
+    places = Registration.objects.with_a_place().filter(event__is_practice=False)
     return render(
         request,
         "events/home.html",
@@ -41,8 +38,8 @@ def home(request):
             "next_event": upcoming[0] if upcoming else None,
             "upcoming_count": Event.objects.public().upcoming().count(),
             "events_run": Event.objects.public().completed().count(),
-            "registered_total": registered,
-            "checked_in_total": CheckIn.objects.filter(undone_at__isnull=True, event__is_practice=False).count(),
+            "registered_total": places.count(),
+            "came_total": places.who_came().count(),
             "hero_qr": hero_qr,
         },
     )

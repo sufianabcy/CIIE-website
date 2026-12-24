@@ -76,7 +76,7 @@
           {% if r.event.status == "cancelled" %}<span class="tag">Event cancelled</span>
           {% elif not r.is_confirmed %}<span class="tag">Cancelled</span>
           {% else %}{% include "registrations/_home_button.html" with registration=r look="btn-quiet btn-sm" %}
-          {% if r.active_checkin %}<span class="tag tag-blue">Attended</span>{% else %}<span class="tag">Registered</span>{% endif %}{% endif %}
+          {% if r.came %}<span class="tag tag-blue">Attended</span>{% else %}<span class="tag">Registered</span>{% endif %}{% endif %}
         </span>
       </li>
     {% endfor %}

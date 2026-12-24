@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
+{% comment %}The scanner. on: the list of names that gets the ticks.{% endcomment %}
 {% block title %}Door: {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block body_class %}door{% endblock %}
@@ -7,12 +8,13 @@
 {% block content %}
 <header class="tool-head tool-head-tight">
   <div>
-    <span class="eyebrow">Door{% if event.is_practice %} · practice event{% endif %}</span>
+    <span class="eyebrow">Door{% if on.name %} · {{ on.label }}{% endif %}{% if event.is_practice %} · practice event{% endif %}</span>
     <h1 class="heading-4">{{ event.title }}</h1>
   </div>
   <div class="tool-actions">
     <label class="gate-pill" for="gate"><span>Gate</span><input id="gate" value="{{ gate }}" placeholder="e.g. Gate 1" maxlength="30"></label>
-    <a class="btn btn-quiet btn-sm" href="{% url 'door_walk_in' event.slug %}">{% include "ui/icon.html" with name="user" %}Walk-in desk</a>
+    <a class="btn btn-quiet btn-sm" href="{% url 'who_came_add' event.slug on.pk %}">{% include "ui/icon.html" with name="user" %}Walk-in desk</a>
+    <a class="btn btn-quiet btn-sm" href="{{ on.get_absolute_url }}">{% include "ui/icon.html" with name="clipboard" %}Tick names</a>
     {% if is_organiser %}<a class="btn btn-quiet btn-sm" href="{% url 'door_counts' event.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>{% endif %}
   </div>
 </header>

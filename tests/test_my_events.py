@@ -6,9 +6,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from access.services import give_job
-from checkin.services import check_in, undo
+from attendance.services import add_list, list_to_tick, make_links, untick
 from events.models import Event
-from hackathon.models import Assignment, AttendanceSession, Criterion, Room, Round, Score, Team, TeamMember
+from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
 from home.cards import cards_for
 from people.models import Person
 from registrations.models import Registration
@@ -16,6 +16,7 @@ from registrations.services import RegistrationError, register
 from tests.signing_up import new_team
 from tests.excel import xlsx
 from tests.test_team_import import choose, upload
+from tests.ticking import tick_here
 
 
 def test_closed_registration_refuses_students_but_not_organisers(client, make_event, make_person, admin_user):
@@ -176,12 +177,15 @@ def test_a_volunteer_ticks_names_while_the_event_is_on(on, make_event, make_pers
     came, left, _ = [register(event=talk, person=make_person())[0] for _ in range(3)]
     register(event=later, person=make_person())
     for registration in (came, left):
-        check_in(registration, method="search", by=volunteer)
-    undo(left.active_checkin(), by=volunteer, reason="Wrong person")
+        tick_here(registration, by=volunteer)
+    untick(list_to_tick(talk), left, by=volunteer, why="Wrong person")
     assert said(volunteer) == [("Tick names", "Talk", True), ("Tick names", "Later", False)]
     card = cards_for(volunteer)[0]
     assert (card.done, card.total, card.note, card.url) == (1, 3, "C Block", reverse("door", args=[talk.slug]))
     assert card.state.startswith("today, ") or timezone.localtime(talk.starts_at).date() != timezone.localdate()
+    add_list(talk, "After lunch", timezone.now(), by=volunteer)  # with more lists the card is about the one for now
+    card = cards_for(volunteer)[0]
+    assert (card.done, card.total, card.note) == (0, 3, "After lunch · C Block")
     row.parts = []
     row.save()
     assert said(volunteer) == [("Tick names", "Later", False)]
@@ -196,13 +200,12 @@ def test_a_volunteer_at_a_hackathon_sees_their_rooms_and_the_attendance_that_is_
     row, _ = give_job(hack, volunteer, "volunteer")
     assert cards_for(volunteer)[0].note == "An organiser still has to give you rooms."
     row.rooms.set(rooms[:2])
-    times = {"opens_at": now - timedelta(minutes=1), "expires_at": now + timedelta(hours=1)}
-    sessions = [AttendanceSession.objects.create(event=hack, room=room, name="Morning", created_by=admin_user, **times) for room in rooms]
-    AttendanceSession.objects.create(event=hack, room=rooms[0], name="Evening", created_by=admin_user, opens_at=now + timedelta(hours=5), expires_at=now + timedelta(hours=6))
+    lists = make_links(hack, rooms, "Morning", now - timedelta(minutes=1), 60, by=admin_user)
+    make_links(hack, rooms[:1], "Evening", now + timedelta(hours=5), 60, by=admin_user)
     cards = cards_for(volunteer)
     assert [(card.title, card.note, card.now) for card in cards] == [
         ("Take attendance", "L500 · Morning", True), ("Take attendance", "L501 · Morning", True), ("Look after my rooms", "L500, L501", False)]
-    assert cards[0].url == reverse("attendance_take", args=[sessions[0].token])
+    assert cards[0].url == reverse("attendance_take", args=[lists[0].token])
     row.rooms.clear()  # without rooms they may use any link: one card opens the list of them
     cards = cards_for(volunteer)
     today = reverse("hackathon_volunteer_today", args=[hack.slug])

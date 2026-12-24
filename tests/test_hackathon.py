@@ -12,7 +12,7 @@ from openpyxl import load_workbook
 
 from access.parts import ORGANISER_PARTS
 from access.services import change_job, give_job
-from events.exports import build_export
+from home.exports import build_export
 from events.models import Event, EventKind, Question
 from hackathon import services
 from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
@@ -787,16 +787,16 @@ def test_hackathon_registration_goes_to_my_hackathon_not_a_pass(client, hack, ma
 def test_hackathons_have_no_door(client, hack, admin_user, make_person):
     reg, _ = register(event=hack, person=make_person())
     client.force_login(admin_user)
-    for name, args in (("door", [hack.slug]), ("door_walk_in", [hack.slug]), ("door_counts", [hack.slug]),
-                       ("door_list", [hack.slug]), ("door_join", [hack.slug, hack.door_token])):
+    for name, args in (("door", [hack.slug]), ("door_counts", [hack.slug]), ("who_came", [hack.slug]), ("who_came_print", [hack.slug]),
+                       ("name_lists", [hack.slug]), ("volunteer_join", [hack.slug, hack.door_token])):
         assert client.get(reverse(name, args=args)).status_code == 404, name
     assert client.post(reverse("door_scan", args=[hack.slug]), {"q": reg.pass_code}).status_code == 404
-    for kind in ("attendance", "attendance-handoff"):
-        assert client.get(reverse("event_export", args=[hack.slug, kind])).status_code == 404
+    assert client.get(reverse("event_export", args=[hack.slug, "attendance-handoff"])).status_code == 404
+    assert client.get(reverse("event_export", args=[hack.slug, "attendance"])).status_code == 200  # it is taken in the classrooms
     home = client.get(reverse("event_home", args=[hack.slug])).content.decode()
     assert reverse("event_people", args=[hack.slug]) in home
-    assert reverse("door", args=[hack.slug]) not in home and reverse("door_list", args=[hack.slug]) not in home
-    assert reverse("event_export", args=[hack.slug, "attendance"]) not in home
+    assert reverse("door", args=[hack.slug]) not in home and reverse("who_came", args=[hack.slug]) not in home
+    assert reverse("event_export", args=[hack.slug, "attendance"]) in home and "Attendance hand-off" not in home
     registrations = rows_of(build_export(hack, "registrations", admin_user)[1], "Registrations")
     assert registrations[0][0] == "Registration ID"
 
@@ -814,7 +814,7 @@ def test_normal_events_keep_passes_and_the_door(client, event, admin_user, make_
     assert b"Show my pass" in client.get(reverse("my_events")).content
     assert reg.pass_code_display in OutboxEmail.objects.filter(to_email="normal@example.com").latest("pk").text_body
     client.force_login(admin_user)
-    for name in ("door", "door_walk_in", "door_counts", "door_list"):
+    for name in ("door", "door_counts", "who_came", "who_came_print"):
         assert client.get(reverse(name, args=[event.slug])).status_code == 200, name
     assert client.get(reverse("event_export", args=[event.slug, "attendance"])).status_code == 200
     assert reverse("door", args=[event.slug]) in client.get(reverse("event_home", args=[event.slug])).content.decode()

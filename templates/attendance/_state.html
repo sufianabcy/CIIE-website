@@ -1,0 +1,2 @@
+{% comment %}How a classroom's list stands. on: the list.{% endcomment %}
+{% if on.state == "open" %}<span class="tag tag-green">Open</span>{% elif on.state == "upcoming" %}<span class="tag tag-blue">Upcoming</span>{% else %}<span class="tag">Final</span>{% endif %}

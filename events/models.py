@@ -284,8 +284,9 @@ class Event(models.Model):
         return block in self.blocks
 
     @property
-    def has_one_list(self) -> bool:
-        """Names are ticked on one list for the whole event. With rooms, attendance is taken room by room instead."""
+    def has_name_lists(self) -> bool:
+        """Names are ticked on a list of the whole event, or on one for each day or round. With rooms, attendance is taken
+        room by room instead."""
         return self.has("names") and not self.has("rooms")
 
     @property

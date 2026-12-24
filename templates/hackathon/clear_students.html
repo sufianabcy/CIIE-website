@@ -16,7 +16,7 @@
         <li>{{ counts.students }} {% if event.is_hackathon %}student{{ counts.students|pluralize }}{% else %}{{ counts.students|pluralize:"person,people" }}{% endif %}</li>
         {% if "teams" in event.blocks %}<li>{{ counts.teams }} team{{ counts.teams|pluralize }}</li>{% endif %}
         {% if "judges" in event.blocks %}<li>{{ counts.marks }} mark{{ counts.marks|pluralize }} and {{ counts.allocations }} judging allocation{{ counts.allocations|pluralize }}</li>{% endif %}
-        <li>{{ counts.check_ins }} check-in{{ counts.check_ins|pluralize }} and {{ counts.results }} result{{ counts.results|pluralize }}</li>
+        <li>{{ counts.attendance }} note{{ counts.attendance|pluralize }} of who came, and {{ counts.results }} result{{ counts.results|pluralize }}</li>
       </ul>
       <p>{% if "rooms" in event.blocks %}Faculty, organisers, volunteers, rooms, rounds and the rubric stay as they are.{% else %}Everything else of this event stays as it is.{% endif %} Student accounts that are also in
          other events stay too.{% if "judges" in event.blocks %} {% if event.is_hackathon %}Faculty{% else %}The judges{% endif %} will need their teams{% if "rooms" in event.blocks %} and rooms{% endif %} again once the new teams are in.{% endif %}</p>

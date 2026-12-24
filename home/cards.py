@@ -8,9 +8,10 @@ from django.utils import timezone
 from access.models import EventJob
 from access.rules import is_admin
 from access.selectors import events_where
+from attendance.selectors import as_it_stands, open_links, where_to_tick
 from events.models import Event
 from events.selectors import with_counts
-from hackathon.selectors import JudgedRound, open_sessions, rounds_to_judge, teams_to_mentor
+from hackathon.selectors import JudgedRound, rounds_to_judge, teams_to_mentor
 
 from .words import is_on, moment
 
@@ -91,23 +92,24 @@ def _look_after_rooms(job) -> list[Card]:
     rooms = ", ".join(room.name for room in job.rooms.all())
     card = Card("Look after my rooms", event, "door", today, "Open my rooms", moment(event.starts_at),
                 note=rooms or "An organiser still has to give you rooms.", over=event.is_over)
-    sessions = open_sessions(job.person, event)
-    if len(sessions) > CLASSROOMS_SHOWN:
-        return [Card("Take attendance", event, "clipboard", today, "Choose a classroom", "Open now", note=f"{len(sessions)} classrooms", now=True), card]
-    return [*(_take_attendance(session) for session in sessions), card]
+    links = open_links(job.person, event)
+    if len(links) > CLASSROOMS_SHOWN:
+        return [Card("Take attendance", event, "clipboard", today, "Choose a classroom", "Open now", note=f"{len(links)} classrooms", now=True), card]
+    return [*(_take_attendance(event, on) for on in links), card]
 
 
-def _take_attendance(session) -> Card:
-    return Card("Take attendance", session.event, "clipboard", reverse("attendance_take", args=[session.token]), "Take attendance",
-                f"Open until {moment(session.expires_at)}", note=f"{session.room.name} · {session.name}", now=True)
+def _take_attendance(event, on) -> Card:
+    return Card("Take attendance", event, "clipboard", on.get_absolute_url(), "Take attendance", f"Open until {moment(on.closes_at)}",
+                note=f"{on.room.name} · {on.name}", now=True)
 
 
 def _tick_names(job) -> list[Card]:
     if not job.allows("take_attendance"):
         return []
-    event = with_counts(Event.objects).get(pk=job.event_id)
-    return [Card("Tick names", event, "clipboard", reverse("door", args=[event.slug]), "Tick names", moment(event.starts_at), note=event.venue,
-                 now=is_on(event), done=event.checked_in, total=event.registered, counted="are here")]
+    event = job.event
+    name, here, total = as_it_stands(event)
+    return [Card("Tick names", event, "clipboard", where_to_tick(event), "Tick names", moment(event.starts_at),
+                 note=" · ".join(filter(None, [name, event.venue])), now=is_on(event), done=here, total=total, counted="are here")]
 
 
 # --- Mentors ----------------------------------------------------------------------------------------

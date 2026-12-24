@@ -19,7 +19,7 @@ from hackathon import services
 from hackathon.models import Assignment, Attendance, Criterion, Room, Round, Score, Team, TeamMember
 from people.models import Person
 from registrations.services import register
-from tests.excel import xlsx
+from tests.excel import rows_of, xlsx
 
 Job = EventJob.Job
 
@@ -343,15 +343,13 @@ def test_volunteers_see_and_mark_only_their_rooms_and_never_marks(client, hack, 
     floors = client.get(reverse("hackathon_floors", args=[event.slug])).content.decode()
     assert "Team L503" not in floors
     mark = reverse("hackathon_attendance_mark", args=[event.slug])
-    member = hack["teams"][0].members.get().registration
-    assert client.post(mark, {"round": round1.pk, "team": hack["teams"][0].pk, "present": "1", "members": [member.pk]}).status_code == 404
     client.post(mark, {"round": round1.pk, "faculty": hack["judges"][0].pk, "present": "0"})
     assert not Attendance.objects.get(faculty=hack["judges"][0]).present
     assert client.post(mark, {"round": round1.pk, "faculty": hack["judges"][1].pk, "present": "1"}).status_code == 403
     change_job(row, switches={"see_progress": False})
     assert "done" not in client.get(today).content.decode().split("Your rooms")[1]
-    export = client.get(reverse("hackathon_attendance_export", args=[event.slug]))
-    assert b"Team L503" not in export.content
+    names = [line[1] for line in rows_of(client.get(reverse("hackathon_attendance_export", args=[event.slug])).content)[1:]]
+    assert names and not any("Dr. Judge 2" in name for name in names)  # only who judges in their rooms
     # Admins and organisers see every room.
     organiser = make_person()
     give_job(event, organiser, Job.ORGANISER)
@@ -362,7 +360,7 @@ def test_volunteers_see_and_mark_only_their_rooms_and_never_marks(client, hack, 
 
 
 def test_a_volunteer_never_judges_the_teams_they_take_attendance_for(client, page, hack, admin_user):
-    event, round1, (l502, l503) = hack["event"], hack["round"], hack["rooms"]
+    event, (l502, l503) = hack["event"], hack["rooms"]
     judge = hack["judges"][0]  # judges Team L502
     row, _ = give_job(event, judge.person, Job.VOLUNTEER)
     client.force_login(admin_user)
@@ -378,13 +376,6 @@ def test_a_volunteer_never_judges_the_teams_they_take_attendance_for(client, pag
     report = services.import_allocations(event, xlsx([["Round", "Faculty", "Team"], ["Round 2", judge.person.email, "Team L503"]]))
     assert "volunteer in L503" in report.problems[0]
     assert not Assignment.objects.filter(round=round2).exists()
-    # If a team they judge is moved into their room later, they still can't mark its attendance.
-    team = hack["teams"][0]
-    team.room = l503
-    team.save()
-    client.force_login(judge.person)
-    mark = client.post(reverse("hackathon_attendance_mark", args=[event.slug]), {"round": round1.pk, "team": team.pk, "present": "1"})
-    assert mark.status_code == 404  # student attendance is taken with attendance links now
 
 
 # --- Judges, at an event that is no hackathon -------------------------------------------------------

@@ -10,7 +10,7 @@
   <table>
     <tr><th colspan="{% if can_progress %}5{% else %}4{% endif %}">{{ r.room.name }} · faculty: {% for f in r.faculty %}{{ f.faculty }}{% if f.attendance %} ({{ f.attendance.present|yesno:"present,absent" }}){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}</th></tr>
     <tr><th>Team</th><th>Members</th><th>Project</th><th>Attendance</th>{% if can_progress %}<th>Marking</th>{% endif %}</tr>
-    {% for t in r.teams %}<tr><td>{{ t.team.name }}</td><td>{{ t.members|join:", " }}</td><td>{{ t.team.project_title }}</td><td>{% if t.attendance %}{{ t.attendance.present|yesno:"Present,Absent" }}{% else %}☐{% endif %}</td>{% if can_progress %}<td>{% for f, done in t.progress %}{{ f }}: {{ done|yesno:"done,pending" }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>{% endif %}</tr>{% endfor %}
+    {% for t in r.teams %}<tr><td>{{ t.team.name }}</td><td>{{ t.members|join:", " }}</td><td>{{ t.team.project_title }}</td><td>{% if t.came %}{{ t.came.name }}: {{ t.came.here }} of {{ t.came.total }}{% else %}☐{% endif %}</td>{% if can_progress %}<td>{% for f, done in t.progress %}{{ f }}: {{ done|yesno:"done,pending" }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>{% endif %}</tr>{% endfor %}
   </table>
   {% endfor %}
 {% endfor %}

@@ -12,6 +12,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from attendance.selectors import last_taken
+
 from .models import Assignment, Attendance, Room, Round, Team, member_conflict, volunteer_conflict
 
 
@@ -266,25 +268,16 @@ def move_group(round_, faculty, room):
     return group
 
 
-# --- Attendance -----------------------------------------------------------------------------------
-
-
-def live_attendance(round_):
-    """({team_id: Attendance}, {faculty_id: Attendance}) for this round, not undone."""
-    teams, faculty = {}, {}
-    for a in Attendance.objects.filter(round=round_, undone_at__isnull=True).select_related("marked_by"):
-        (teams if a.team_id else faculty)[a.team_id or a.faculty_id] = a
-    return teams, faculty
+# --- Whether the faculty are here -----------------------------------------------------------------
 
 
 @transaction.atomic
-def mark_attendance(round_, by, present, team=None, faculty=None, members=None):
+def mark_attendance(round_, by, present, faculty):
     """Record present/absent; a new mark replaces the live one (which is kept as undone, with the reason)."""
-    target = {"team": team} if team is not None else {"faculty": faculty}
-    for old in Attendance.objects.select_for_update().filter(round=round_, undone_at__isnull=True, **target):
+    for old in Attendance.objects.select_for_update().filter(round=round_, undone_at__isnull=True, faculty=faculty):
         old.undone_at, old.undone_by, old.undo_reason = timezone.now(), by, "Replaced by a new mark"
         old.save(update_fields=["undone_at", "undone_by", "undo_reason"])
-    return Attendance.objects.create(round=round_, present=present, marked_by=by, members_present=list(members or []), **target)
+    return Attendance.objects.create(round=round_, present=present, marked_by=by, faculty=faculty)
 
 
 @transaction.atomic
@@ -302,11 +295,13 @@ def undo_attendance(mark, by, reason):
 
 
 def floors(event, round_, block="", floor="", room_ids=None):
-    """[(block, floor, [room view])], each room view with its faculty, teams, attendance and marking status.
+    """[(block, floor, [room view])], each room view with its faculty and teams, who was here, and marking status.
 
+    Whether the faculty are here is about this round; for the teams it is what was noted last in their classroom.
     Marking status is only "submitted or not" per faculty and team: this never carries marks.
     """
-    teams_att, faculty_att = live_attendance(round_) if round_ else ({}, {})
+    here = {a.faculty_id: a for a in Attendance.objects.filter(round=round_, undone_at=None, team=None)} if round_ else {}
+    came = last_taken(event)
     rooms = Room.objects.filter(event=event).order_by("block", "floor", "name")
     if room_ids is not None:
         rooms = rooms.filter(pk__in=room_ids)  # a volunteer: only their rooms
@@ -332,11 +327,10 @@ def floors(event, round_, block="", floor="", room_ids=None):
             marks = sorted(status.get(t.pk, []), key=lambda x: str(x[0]))
             teams.append({
                 "team": t, "members": [m.registration.person.display_name for m in t.members.all()],
-                "member_regs": [(m.registration_id, m.registration.person.display_name) for m in t.members.all()],
-                "attendance": teams_att.get(t.pk), "progress": marks,
+                "came": came.get(t.pk), "progress": marks,
                 "done": bool(marks) and all(s for _, s in marks),
             })
-        faculty = [{"faculty": f, "attendance": faculty_att.get(f.pk)} for f in sorted(room_faculty[room.pk].values(), key=str)]
+        faculty = [{"faculty": f, "attendance": here.get(f.pk)} for f in sorted(room_faculty[room.pk].values(), key=str)]
         out[(room.block or "?", room.floor or "?")].append({
             "room": room, "teams": teams, "faculty": faculty,
             "submitted": sum(1 for t in teams for _, s in t["progress"] if s), "allocations": sum(len(t["progress"]) for t in teams),

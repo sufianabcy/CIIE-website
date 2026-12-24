@@ -9,9 +9,11 @@ from django.contrib.messages import get_messages
 from django.core import mail
 from django.db.models import F
 from django.urls import reverse
+from django.utils import timezone
 
 from access.models import EventJob
 from access.services import give_job
+from attendance.services import make_links, note
 from hackathon import services
 from hackathon.models import Assignment, Room, Round, Team, TeamMember
 from people.models import Person
@@ -69,6 +71,19 @@ def test_replace_students_removes_those_not_in_the_sheet_and_keeps_judged_ones(c
     assert Team.objects.filter(pk=judged.pk).exists() and kept.team_membership.team == judged
     done = client.get(url).content.decode()
     assert 'data-testid="removed"' in done and "Gone Student" in done and "Not in the new sheet, but kept (1)" in done
+
+
+def test_replace_students_keeps_whoever_was_marked_in_a_classroom(client, hack, admin_user):
+    [on] = make_links(hack, [Room.objects.create(event=hack, name="L502")], "Morning check", timezone.now(), 60, by=admin_user)
+    here, absent, unmarked = [student(hack, f"250007002{n}", name) for n, name in enumerate(("Was Here", "Was Absent", "Not Marked"))]
+    note(on, here, True, by=admin_user)
+    note(on, absent, False, by=admin_user)
+    client.force_login(admin_user)
+    url = start(client, hack, "students", [["Name", "KL ID"], ["Fresh Student", "2500070029"]])
+    page = client.post(url, {"action": "check", "old_list": "replace"}).content.decode()
+    assert "Was Here (2500070020): they have attendance" in page and "Was Absent (2500070021): they have attendance" in page
+    client.post(url, {"action": "import", "old_list": "replace", "confirm_replace": "1"})
+    assert set(Registration.objects.filter(event=hack, status=Registration.Status.CANCELLED)) == {unmarked}
 
 
 def test_add_mode_is_the_default_and_removes_nothing(client, hack, admin_user):

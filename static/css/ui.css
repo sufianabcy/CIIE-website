@@ -137,7 +137,7 @@ body:has(.card-page) .toast-stack { top: auto; bottom: calc(24px + env(safe-area
   .stop > .btn { grid-column: 3; align-self: start; margin-top: 0; }
 }
 
-/* The list of names to tick on the day: checkin/names.html. The box to type in stays in sight. */
+/* The list of names to tick on the day: attendance/who_came.html. The box to type in stays in sight. */
 .find-name { position: sticky; z-index: 2; top: 84px; margin-bottom: var(--s-300); padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); box-shadow: var(--shadow-lift); }
 .find-says { min-height: 20px; margin: var(--s-75) 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
 .find-says.is-wrong { color: var(--red-text); font-weight: 600; }

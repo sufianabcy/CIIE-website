@@ -4,7 +4,7 @@ from django.core import mail
 from django.urls import reverse
 from openpyxl import load_workbook
 
-from events.exports import build_export
+from home.exports import build_export
 from events.models import Event, Question
 from mailer.models import OutboxEmail
 from people.models import Person
@@ -97,7 +97,7 @@ def test_what_somebody_typed_never_runs_as_a_formula(event, make_person, organis
 
 def test_organiser_pages(client, event, organiser):
     client.force_login(organiser)
-    for name in ("door_counts", "door_list", "event_report"):
+    for name in ("door_counts", "who_came", "who_came_print", "name_lists", "event_report"):
         assert client.get(reverse(name, args=[event.slug])).status_code == 200
     assert client.get(reverse("manage")).status_code == 200
     assert client.get(reverse("event_export", args=[event.slug, "attendance"])).status_code == 200

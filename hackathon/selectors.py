@@ -1,23 +1,21 @@
-"""Looking things up at an event with teams: whose rooms and classrooms, what a judge has to mark and which teams a mentor has."""
+"""Looking things up at an event with teams: whose rooms, what a judge has to mark and which teams a mentor has."""
 
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 
 from django.db.models import Count, Q, prefetch_related_objects
-from django.utils import timezone
 
 from access.models import EventJob
 from access.parts import RUN_EVENT
-from access.rules import Rights
 from access.selectors import events_where
 from events.models import Event
 
 from . import rubric
-from .models import Assignment, AttendanceSession, Round, RoundOutcome, Team, team_number_order
+from .models import Assignment, Round, RoundOutcome, Team, team_number_order
 
 
-# --- Rooms and attendance ---------------------------------------------------------------------------
+# --- Rooms ------------------------------------------------------------------------------------------
 
 
 def volunteer_rooms(rights) -> list[int] | None:
@@ -26,32 +24,6 @@ def volunteer_rooms(rights) -> list[int] | None:
         return None
     volunteer = rights.jobs.get(EventJob.Job.VOLUNTEER)
     return list(volunteer.rooms.values_list("pk", flat=True)) if volunteer else []
-
-
-def _attendance_rooms(user, event) -> list[int] | None:
-    """The rooms whose attendance this person may take, or None for any.
-
-    That is any for admins and for organisers with the attendance switch. A volunteer who has rooms takes it only in those;
-    one with no rooms yet, in any classroom whose link they are given (each link shows only its own classroom).
-    """
-    rights = Rights(user, event)
-    if rights.can_everywhere("take_attendance"):
-        return None
-    if not rights.can("take_attendance"):
-        return []
-    return volunteer_rooms(rights) or None
-
-
-def can_take(user, session) -> bool:
-    rooms = _attendance_rooms(user, session.event)
-    return rooms is None or session.room_id in rooms
-
-
-def open_sessions(user, event) -> list[AttendanceSession]:
-    """The attendance links that work now, for the classrooms where this person may take it."""
-    now, rooms = timezone.now(), _attendance_rooms(user, event)
-    sessions = event.attendance_sessions.filter(opens_at__lte=now, expires_at__gt=now).select_related("room")
-    return list(sessions if rooms is None else sessions.filter(room__in=rooms))
 
 
 # --- Judging ----------------------------------------------------------------------------------------

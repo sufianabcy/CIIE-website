@@ -1,4 +1,4 @@
 {% comment %}What changes on the page when one name is ticked: the name, its team's head, and how many are here.{% endcomment %}
-{% include "checkin/_name.html" %}
-{% if "teams" in event.blocks and group.team %}{% include "checkin/_group_head.html" with oob=True %}{% endif %}
+{% include "attendance/_name.html" %}
+{% if "teams" in event.blocks and group.team %}{% include "attendance/_group_head.html" with oob=True %}{% endif %}
 <div id="how-many" hx-swap-oob="true">{% include "ui/progress.html" with done=here total=total counted="are here" %}</div>

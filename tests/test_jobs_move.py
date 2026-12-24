@@ -6,8 +6,6 @@ from datetime import timedelta
 
 import pytest
 from django.contrib.auth.models import Group
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
 from access.models import EventJob
@@ -15,8 +13,12 @@ from access.rules import ACTIONS, Rights
 from events.models import Event
 from hackathon.models import Assignment, Attendance
 from people.models import Person
+from tests.old_portal import OldPortal, old_portal
 
-BEFORE = {"events": "0006_students_form_teams", "hackathon": "0020_star_ratings", "people": "0005_designation_and_constants"}
+BEFORE = {
+    "attendance": None, "access": None, "checkin": "0004_ticked_on_the_list", "events": "0006_students_form_teams",
+    "hackathon": "0020_star_ratings", "people": "0005_designation_and_constants",
+}
 OLD_TABLES = [
     "hackathon_eventfaculty", "hackathon_eventfacultyevent", "hackathon_supervisor", "hackathon_supervisorevent",
     "hackathon_volunteer", "hackathon_volunteerevent", "hackathon_volunteer_rooms",
@@ -28,23 +30,7 @@ SUPERVISOR = {"run_event", "see_marks", "edit_teams", "edit_allocations", "edit_
 VOLUNTEER = {"take_attendance", "judge_attendance", "see_progress", "see_floors"}
 
 
-class OldPortal:
-    """The tables as they were, with short ways to fill them."""
-
-    def __init__(self):
-        executor = MigrationExecutor(connection)
-        executor.migrate([("access", None), *BEFORE.items()])
-        others = [node for node in executor.loader.graph.leaf_nodes() if node[0] not in ("access", *BEFORE)]
-        self.apps = executor.loader.project_state([*others, *BEFORE.items()]).apps
-        self.people = 0
-
-    def table(self, name):
-        return self.apps.get_model(name).objects
-
-    def person(self, name="", **kwargs):
-        self.people += 1
-        return self.table("people.Person").create(full_name=name or f"Person {self.people}", email=f"old{self.people}@example.com", **kwargs)
-
+class WithoutJobs(OldPortal):
     def event(self, title, **kwargs):
         now = timezone.now()
         return self.table("events.Event").create(
@@ -53,21 +39,11 @@ class OldPortal:
     def hackathon(self, title="Hack"):
         return self.event(title, kind="hackathon")
 
-    def move(self):
-        """What the next deploy does."""
-        executor = MigrationExecutor(connection)
-        executor.migrate(executor.loader.graph.leaf_nodes())
-
 
 @pytest.fixture
 def old(transactional_db):
-    try:
-        portal = OldPortal()
+    with old_portal(WithoutJobs, BEFORE, OLD_TABLES) as portal:
         yield portal
-    finally:
-        OldPortal.move(None)
-        with connection.cursor() as cursor:
-            cursor.execute(f"TRUNCATE {', '.join(OLD_TABLES)}")
 
 
 def test_judges_keep_their_teams_and_attendance(old):

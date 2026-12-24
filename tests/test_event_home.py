@@ -10,7 +10,7 @@ from django.utils import timezone
 from access.models import EventJob
 from access.rules import Rights
 from access.services import change_job, give_job
-from checkin.services import check_in
+from attendance.services import add_list
 from events.models import Event
 from hackathon.models import Criterion, Room, Round, Team
 from hackathon.rubric import decide
@@ -19,6 +19,7 @@ from home.cards import cards_for
 from home.stops import coming_later, stops_of
 from home.words import moment
 from registrations.services import register
+from tests.ticking import tick_here
 
 pytestmark = pytest.mark.django_db
 Job, Status = EventJob.Job, Event.Status
@@ -216,11 +217,34 @@ def test_who_came(run, organiser, make_person):
     event = run("session")
     registration, _ = register(event=event, person=make_person())
     assert stops(event, organiser)["Who came"].says == "Nobody is ticked yet."
-    check_in(registration, method="search", by=organiser)
+    tick_here(registration, by=organiser)
     shown = stops(event, organiser)["Who came"]
-    assert (shown.says, shown.button) == ("1 of 1 are here.", "Tick names")
-    hack = run("hackathon")
-    assert not stops(hack, organiser)["Who came"].links and stops(hack, organiser)["Who came"].says == "Attendance is taken room by room."
+    assert (shown.says, shown.button, shown.url) == ("1 of 1 are here.", "Tick names", reverse("who_came", args=[event.slug]))
+    assert shown.links == [("List to print", reverse("who_came_print", args=[event.slug]))]  # one list is all that a session needs
+    add_list(event, "After the break", timezone.now(), by=organiser)
+    shown = stops(event, organiser)["Who came"]
+    assert shown.says == "After the break: nobody is ticked yet." and shown.links[-1] == ("Lists", reverse("name_lists", args=[event.slug]))
+    Event.objects.filter(pk=event.pk).update(starts_at=timezone.now() - timedelta(days=2), ends_at=timezone.now() - timedelta(days=1))
+    event.refresh_from_db()
+    assert stops(event, organiser)["Who came"].says == "1 of 1 were here."
+
+
+def test_who_came_says_which_pages_an_event_has(run, organiser, admin_user):
+    """The scanner where people have a pass, more lists where there are rounds or days, and attendance room by room."""
+    passes, hack = run("normal"), run("hackathon")
+    shown = stops(passes, organiser)["Who came"]
+    assert shown.url == reverse("door", args=[passes.slug]) and ("Counts", reverse("door_counts", args=[passes.slug])) in shown.links
+    ideathon = run("ideathon")
+    links = lambda event: [words for words, _ in stops(event, organiser)["Who came"].links]  # noqa: E731
+    assert "Lists" not in links(ideathon)
+    for n in (1, 2):
+        Round.objects.create(event=ideathon, name=f"Round {n}", position=n)
+    assert "Lists" in links(ideathon)
+    assert "Lists" in links(run("session", ends_at=timezone.now() + timedelta(days=5)))
+    room = stops(hack, organiser)["Who came"]
+    assert not room.links and room.says == "Attendance is taken room by room. 0 of 0 were here."
+    assert room.url == reverse("hackathon_floors", args=[hack.slug])
+    assert stops(hack, admin_user)["Who came"].url == reverse("classroom_lists", args=[hack.slug])
 
 
 def test_what_is_not_theirs_is_not_offered(run, client, make_person):

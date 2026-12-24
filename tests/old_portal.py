@@ -1,0 +1,45 @@
+"""The database as an earlier version of the portal had it: taken back there, filled in the old way, and brought forward again."""
+
+from contextlib import contextmanager
+
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+
+
+class OldPortal:
+    """The tables as they were, with short ways to fill them."""
+
+    def __init__(self, before: dict):
+        """`before`: the last migration of every module that changed since, or None for one that wasn't there yet."""
+        executor = MigrationExecutor(connection)
+        executor.migrate(list(before.items()))
+        others = [node for node in executor.loader.graph.leaf_nodes() if node[0] not in before]
+        self.apps = executor.loader.project_state([*others, *(node for node in before.items() if node[1])]).apps
+        self.people = 0
+
+    def table(self, name):
+        return self.apps.get_model(name).objects
+
+    def person(self, name="", **kwargs):
+        self.people += 1
+        return self.table("people.Person").create(full_name=name or f"Person {self.people}", email=f"old{self.people}@example.com", **kwargs)
+
+    def move(self):
+        """What the next deploy does."""
+        bring_forward()
+
+
+def bring_forward():
+    executor = MigrationExecutor(connection)
+    executor.migrate(executor.loader.graph.leaf_nodes())
+
+
+@contextmanager
+def old_portal(portal: type[OldPortal], before: dict, left_behind: list[str]):
+    """`left_behind`: the old tables, which the portal of today doesn't know any more, so they are emptied here."""
+    try:
+        yield portal(before)
+    finally:
+        bring_forward()
+        with connection.cursor() as cursor:
+            cursor.execute(f"TRUNCATE {', '.join(left_behind)}")

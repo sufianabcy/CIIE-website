@@ -7,13 +7,13 @@ from django.views.decorators.cache import never_cache
 
 from access.rules import Rights
 from access.selectors import event_for
-from events.exports import files_for
 from events.models import Event
 from events.selectors import places
 from events.services import needs_a_yes
 from registrations.selectors import events_of
 
 from .cards import cards_for
+from .exports import files_for
 from .stops import coming_later, stops_of
 
 

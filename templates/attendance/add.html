@@ -1,14 +1,15 @@
 {% extends "base.html" %}
-{% comment %}Someone who came and isn't on the list. form: WalkInForm. result: what became of the one before.{% endcomment %}
+{% comment %}Someone who came and isn't on the list. form: AddSomeoneForm. several: whether the event has more lists than this one.{% endcomment %}
 {% block title %}{% if "pass" in event.blocks %}Walk-in desk{% else %}Add someone who came{% endif %} · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block footer %}{% endblock %}
 {% block content %}
 <div class="page-narrow">
-  <a class="back-link" href="{% url 'door' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}{% if "pass" in event.blocks %}Door{% else %}Who came{% endif %}</a>
+  {% if "pass" in event.blocks %}<a class="back-link" href="{% url 'door' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}Door</a>
+  {% else %}<a class="back-link" href="{{ on.get_absolute_url }}">{% include "ui/icon.html" with name="arrow-left" %}Who came</a>{% endif %}
   <header class="tool-head">
     <div>
-      <span class="eyebrow">{{ event.title }}</span>
+      <span class="eyebrow">{{ event.title }}{% if several %} · {{ on.label }}{% endif %}</span>
       {% if "pass" in event.blocks %}
       <h1 class="heading-3">Walk-in desk</h1>
       <p>Every entry here is labelled and stamped with your name, so the report can tell walk-ins and manual adds apart from scans.</p>
@@ -18,13 +19,6 @@
       {% endif %}
     </div>
   </header>
-  {% if result %}{% with who=result.registration.person.display_name %}
-  <div class="alert {% if result.outcome == 'checked_in' %}alert-success{% elif result.outcome == 'already' %}alert-warning{% else %}alert-danger{% endif %}" role="status">
-    {% if result.outcome == "checked_in" %}<strong>{{ who }}</strong> is here{% if "pass" not in event.blocks %} and on the list{% endif %}.
-    {% elif result.outcome == "already" %}<strong>{{ who }}</strong> was here already.
-    {% else %}{{ result.message|default:"That didn't work." }}{% endif %}
-  </div>
-  {% endwith %}{% endif %}
   <form method="post" class="form-card" novalidate data-validate>{% csrf_token %}
     {% for field in form %}{% include "ui/field.html" %}{% endfor %}
     <button class="btn btn-primary btn-lg w-100" type="submit">{% include "ui/icon.html" with name="check-circle" %}{% if "pass" in event.blocks %}Check in{% else %}Add and tick{% endif %}</button>

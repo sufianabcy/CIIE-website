@@ -36,10 +36,10 @@ def prizes(event, only_shown=False) -> list[Prize]:
         results = results.filter(status=Result.Status.PUBLISHED)
     results = list(results.annotate(in_team=Count("registration__team_membership__team__members"))
                    .order_by("rank", "position", "registration__person__full_name"))
-    winning = Counter((result.rank, result.position, _team_of(result.registration)) for result in results)
+    winning = Counter((result.rank, result.position, result.registration.team) for result in results)
     found = {}
     for result in results:
-        team, person = _team_of(result.registration), result.registration.person
+        team, person = result.registration.team, result.registration.person
         everyone = team is not None and winning[result.rank, result.position, team] == result.in_team
         key = (result.rank, result.position, team if everyone else person)
         found.setdefault(key, Prize(result.position, team.name if everyone else person.display_name, is_team=everyone)).results.append(result)
@@ -54,8 +54,3 @@ def entrants(event) -> dict[str, tuple[str, list]]:
         return {f"person-{one.pk}": (f"{one.person.display_name} {one.person.student_id or ''}".strip(), [one]) for one in people}
     teams = event.teams.prefetch_related("members__registration").order_by("name")
     return {f"team-{team.pk}": (team.name, [member.registration for member in team.members.all()]) for team in teams if team.members.all()}
-
-
-def _team_of(registration):
-    membership = getattr(registration, "team_membership", None)
-    return membership and membership.team

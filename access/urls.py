@@ -10,6 +10,7 @@ urlpatterns = [
     path("manage/<slug:slug>/people/give/", views.give, name="event_give_job"),
     path("manage/<slug:slug>/people/<int:pk>/", views.job, name="event_job"),
     path("manage/<slug:slug>/people/<int:pk>/remove/", views.remove, name="event_job_remove"),
+    path("door/<slug:slug>/join/<str:token>/", views.volunteer_join, name="volunteer_join"),
     # The pages this one took the place of.
     re_path(r"^manage/(?P<slug>[-\w]+)/hackathon/(?:helpers|supervisors|volunteers)/(?:add/|\d+/)?$",
             RedirectView.as_view(pattern_name="event_people")),

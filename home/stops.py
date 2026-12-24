@@ -7,10 +7,10 @@ from dataclasses import dataclass, field
 
 from django.db.models import Count, Q
 from django.urls import reverse
-from django.utils.text import get_text_list
+from django.utils.text import capfirst, get_text_list
 
 from access.models import EventJob
-from checkin.models import CheckIn
+from attendance.selectors import as_it_stands, days_without_a_list, lists_of, rounds_without_a_list, where_to_tick
 from events.blocks import BLOCKS
 from events.models import Event
 from events.selectors import missing_in_report, places, report_numbers
@@ -217,20 +217,31 @@ def _next_for_judging(event) -> tuple[str, list[str], str, str]:
 def _who_came(event, rights) -> Stop | None:
     if not event.has("names"):
         return None
-    stop = Stop("Who came", "clipboard", "Attendance is taken room by room.", now=is_on(event))
-    if not event.has_one_list:
+    stop = Stop("Who came", "clipboard", _how_many_came(event), now=is_on(event))
+    if not event.has_name_lists:
         if rights.is_admin:
-            stop.url, stop.button = _to("hackathon_manage_attendance", event), "Attendance"
+            stop.url, stop.button = _to("classroom_lists", event), "Attendance"
         elif rights.can("see_floors"):
             stop.url, stop.button = _to("hackathon_floors", event), "See the rooms"
         return stop
-    here = CheckIn.objects.filter(event=event, undone_at=None).count()
-    stop.says = f"{here} of {places(event).count()} {'were' if event.is_over else 'are'} here." if here or event.is_over else "Nobody is ticked yet."
     if rights.can("take_attendance"):
-        stop.url, stop.button = _to("door", event), "Tick names"
+        stop.url, stop.button = where_to_tick(event), "Tick names"
     stop.links = [("Counts", _to("door_counts", event))] if event.has("pass") else []
-    stop.links.append(("List to print", _to("door_list", event)))
+    stop.links.append(("List to print", _to("who_came_print", event)))
+    lists = lists_of(event)
+    if rights.can_everywhere("take_attendance") and (len(lists) > 1 or days_without_a_list(event, lists) or rounds_without_a_list(event, lists)):
+        stop.links.append(("Lists", _to("name_lists", event)))
     return stop
+
+
+def _how_many_came(event) -> str:
+    everyone, room_by_room = places(event), not event.has_name_lists
+    if event.is_over or room_by_room:
+        says = f"{everyone.who_came().count()} of {everyone.count()} were here."
+        return f"Attendance is taken room by room. {says}" if room_by_room else says
+    name, here, total = as_it_stands(event)
+    says = f"{here} of {total} are here." if here else "nobody is ticked yet."
+    return f"{name}: {says}" if name else capfirst(says)
 
 
 def _winners(event, rights) -> Stop | None:

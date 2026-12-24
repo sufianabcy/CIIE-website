@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import TemplateView
 
-from . import exports, setup_views, views
+from . import setup_views, views
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -12,7 +12,6 @@ urlpatterns = [
     path("manage/", views.manage, name="manage"),
     path("manage/<slug:slug>/report/", views.report, name="event_report"),
     path("manage/<slug:slug>/registration/", views.toggle_registration, name="event_toggle_registration"),
-    path("manage/<slug:slug>/export/<slug:kind>/", exports.export, name="event_export"),
     # Making an event, and changing it
     path("events/new/", setup_views.new, name="event_new"),
     path("events/new/when/", setup_views.new_when, name="event_new_when"),

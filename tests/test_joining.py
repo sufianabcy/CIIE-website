@@ -1,5 +1,5 @@
 """Getting a place at an event and giving it back, whichever way somebody comes in: the website, a leader, an Excel sheet, an
-organiser's page or the desk at the door."""
+organiser's page or the list of who came."""
 
 from datetime import timedelta
 from importlib import import_module
@@ -9,7 +9,7 @@ from django.apps import apps
 from django.urls import reverse
 from django.utils import timezone
 
-from checkin.services import WalkInError, check_in, walk_in
+from attendance.services import AttendanceError, add_someone, list_to_tick
 from events.models import Question
 from hackathon import services as sheets
 from hackathon.models import Team
@@ -24,6 +24,7 @@ from teams.signup import register_team
 from tests.excel import xlsx
 from tests.reading import main_words
 from tests.signing_up import new_team as boxes
+from tests.ticking import tick_here
 
 Source = Registration.Source
 
@@ -189,16 +190,16 @@ def test_nobody_signs_up_once_the_winners_are_shown(client, make_event, make_per
     assert "The winners are here already, so sign-up is over." in page and event.registrations.count() == 1
 
 
-def test_the_desk_at_the_door_uses_the_same_way_in(make_event, make_person, organiser):
-    event = make_event()
+def test_whoever_is_added_at_the_door_uses_the_same_way_in(make_event, make_person, organiser):
+    on = list_to_tick(make_event())
     asha = make_person(full_name="Asha Rao", email="asha@example.com")
-    come = lambda name, **details: walk_in(event, **{"name": name, "email": "", "kl_id": "", "phone": "", "kind": "walk_in", "by": organiser, **details})  # noqa: E731
-    assert come("As Typed", email="asha@example.com").registration.person == asha
-    new = come("Ravi Kumar", kl_id="2300011112").registration
+    come = lambda name, **details: add_someone(on, name=name, by=organiser, **details)[0].registration  # noqa: E731
+    assert come("As Typed", email="asha@example.com").person == asha
+    new = come("Ravi Kumar", kl_id="2300011112")
     assert (new.person.email, new.person.institution, new.source) == ("2300011112@kluniversity.in", "KL University", Source.WALK_IN)
     for _ in range(2):
         make_person(contact_email="shared@example.com")
-    with pytest.raises(WalkInError, match="More than one person has this email, so an ID is needed too."):
+    with pytest.raises(AttendanceError, match="More than one person has this email, so an ID is needed too."):
         come("Who", email="shared@example.com")
 
 
@@ -281,10 +282,10 @@ def by_ticking_them(client, event, place):
 def test_whoever_was_here_keeps_their_place_and_their_team(client, make_event, admin_user, team_at, kind, remove):
     event = make_event(kind=kind, team_size_min=1, team_size_max=4)
     places, team = team_at(event, "Rockets", "Asha Rao", "Ravi Kumar")
-    check_in(places["Ravi Kumar"], by=admin_user, method="manual")
+    tick_here(places["Ravi Kumar"], by=admin_user)
     client.force_login(admin_user)
     said = " ".join(messages_after(remove(client, event, places["Ravi Kumar"])))
-    assert "Ravi Kumar was already marked as here, so they keep their place." in said
+    assert "Ravi Kumar was marked as here, so they keep their place." in said
     remove(client, event, places["Asha Rao"])
     assert names(team) == ["Ravi Kumar"] and leader(team) == "Ravi Kumar"
     assert list(event.registrations.filter(status="confirmed")) == [places["Ravi Kumar"]]
@@ -313,7 +314,7 @@ def test_when_somebody_can_give_their_place_back(client, ideathon, admin_user, t
     assert give_back() == ["The organisers have locked teams. Tell the organisers if you can't come."]
     ideathon.students_form_teams = True
     ideathon.save()
-    check_in(asha, by=admin_user, method="manual")
+    tick_here(asha, by=admin_user)
     assert give_back() == ["You were already marked as here, so you keep your place."]
     ideathon.starts_at = timezone.now() - timedelta(minutes=1)
     ideathon.save()
@@ -324,8 +325,9 @@ def test_when_somebody_can_give_their_place_back(client, ideathon, admin_user, t
 
 def test_cancelling_many_says_who_stayed(ideathon, admin_user, team_at):
     places, team = team_at(ideathon, "Rockets", "Asha Rao", "Ravi Kumar", "Meera Iyer")
-    check_in(places["Ravi Kumar"], by=admin_user, method="manual")
-    assert cancel_all(places.values(), by=admin_user) == (2, ["Ravi Kumar was already marked as here, so they keep their place."])
+    tick_here(places["Ravi Kumar"], by=admin_user)
+    gone, [reason] = cancel_all(places.values(), by=admin_user)
+    assert gone == 2 and reason.startswith("Ravi Kumar was marked as here")
     assert names(team) == ["Ravi Kumar"]
 
 

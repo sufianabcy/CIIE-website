@@ -3,9 +3,10 @@
 from django.apps import apps as global_apps
 from django.contrib.auth.management import create_permissions
 
-ADMIN_APPS = ["people", "events", "registrations", "checkin", "results", "hackathon", "mailer", "ops", "pghistory", "account", "socialaccount", "auth"]
-# Rows that are never deleted, even by admins: they deactivate, cancel or undo instead.
-NEVER_DELETE = {"person", "registration", "checkin", "scanlog", "result", "event", "outboxemail", "backuprun", "sitesettings"}
+ADMIN_APPS = ["people", "events", "registrations", "attendance", "checkin", "results", "hackathon", "mailer", "ops", "pghistory", "account", "socialaccount", "auth"]
+# Rows that are never deleted, even by admins: they deactivate, cancel or undo instead. (checkin is the table from before
+# attendance.Presence: its rights are still there.)
+NEVER_DELETE = {"person", "registration", "presence", "checkin", "scanlog", "result", "event", "outboxemail", "backuprun", "sitesettings"}
 # Jobs at events took the place of these groups. They still say who was in them, and allow nothing.
 UNUSED = ["Coordinator", "Supervisor", "Volunteer", "Faculty"]
 

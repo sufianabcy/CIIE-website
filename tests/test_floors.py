@@ -9,12 +9,14 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from access.services import change_job, give_job
+from attendance.services import make_links, note
 from hackathon import rooms as room_tools
 from hackathon import services
 from hackathon.models import Assignment, Attendance, Criterion, Room, Round, Score, Team, TeamMember, parse_room_code
 from people.models import Person
 from registrations.services import register
 from tests.excel import rows_of, xlsx
+from tests.reading import words
 
 
 def text_of_xlsx(content):
@@ -179,13 +181,8 @@ def test_volunteers_never_see_marks(client, judged):
 
 def test_volunteer_switches_and_other_hackathons(client, judged, make_event):
     event, v = judged["event"], judged["volunteer"]
-    team = Team.objects.filter(event=event).first()
-    reg = team.members.first().registration
     client.force_login(v.person)
     mark = reverse("hackathon_attendance_mark", args=[event.slug])
-    # Student attendance is taken with attendance links now; the old team marking is refused.
-    assert client.post(mark, {"round": judged["round"].pk, "team": team.pk, "present": "1", "members": [reg.pk]}).status_code == 404
-    assert not Attendance.objects.filter(team=team).exists()
     faculty = judged["faculty"][0]
     client.post(mark, {"round": judged["round"].pk, "faculty": faculty.pk, "present": "1"})
     live = Attendance.objects.get(faculty=faculty, undone_at__isnull=True)
@@ -212,15 +209,37 @@ def test_an_organisers_attendance_and_floor_switches(client, judged, organiser):
     event = judged["event"]
     row, _ = give_job(event, organiser, "organiser")
     client.force_login(organiser)
-    team = Team.objects.filter(event=event).first()
     assert client.get(reverse("hackathon_floors", args=[event.slug])).status_code == 200
     change_job(row, switches={"take_attendance": False, "see_floors": False})
     assert client.get(reverse("hackathon_floors", args=[event.slug])).status_code == 403
     faculty = judged["faculty"][0]
     response = client.post(reverse("hackathon_attendance_mark", args=[event.slug]), {"round": judged["round"].pk, "faculty": faculty.pk, "present": "1"})
     assert response.status_code == 403
-    assert client.post(reverse("hackathon_attendance_mark", args=[event.slug]), {"round": judged["round"].pk, "team": team.pk,
-                                                                               "present": "1"}).status_code == 404
+
+
+def test_by_floor_says_how_attendance_was_taken_last(client, judged, admin_user):
+    """On the page, on paper and in Excel, for each team."""
+    event = judged["event"]
+    team = Team.objects.filter(event=event, room__isnull=False).select_related("room").first()
+    mate, _ = register(event=event, person=Person.objects.create_user(email="mate@example.com", full_name="Mate"))
+    TeamMember.objects.create(team=team, registration=mate)
+    first = team.members.exclude(registration=mate).get().registration
+    client.force_login(admin_user)
+    floors, excel = reverse("hackathon_floors", args=[event.slug]), reverse("hackathon_floors_export", args=[event.slug])
+
+    def in_excel():
+        header, *rows = rows_of(client.get(excel).content)
+        return next(row for row in rows if row[header.index("Team")] == team.name)[header.index("Attendance (last taken)")]
+
+    assert in_excel() == "Not taken"
+    earlier = timezone.now() - timedelta(hours=2)
+    for name, opens_at, here in (("Morning check", earlier, [first, mate]), ("After lunch", earlier + timedelta(hours=1), [first])):
+        [on] = make_links(event, [team.room], name, opens_at, 60, by=admin_user)
+        for registration in (first, mate):
+            note(on, registration, registration in here, by=admin_user, how="link")
+    assert in_excel() == "After lunch: 1 of 2"
+    assert "After lunch: 1 of 2 here" in words(client.get(floors).content.decode())
+    assert "After lunch: 1 of 2" in words(client.get(f"{floors}?print=1").content.decode())
 
 
 def test_the_file_of_new_logins_has_volunteers_too(client, judged, admin_user):
@@ -252,7 +271,7 @@ def test_rooms_volunteers_and_member_allocations_import(client, hack, admin_user
 
 
 def test_exports_have_block_floor_and_room(client, judged, admin_user):
-    from events.exports import build_export
+    from home.exports import build_export
 
     event = judged["event"]
     rows = rows_of(build_export(event, "allocations", admin_user)[1], "Allocations")

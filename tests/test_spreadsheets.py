@@ -7,7 +7,7 @@ from io import BytesIO
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from events.exports import build_export
+from home.exports import build_export
 from events.models import Question
 from hackathon import imports, services
 from hackathon.models import ImportUpload, Team

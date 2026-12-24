@@ -1,5 +1,5 @@
-{% load humanize %}
-{% with r=result.registration p=result.registration.person %}
+{% comment %}What became of a scan or a search. result: DoorResult (checkin/services.py). on: the list of names.{% endcomment %}
+{% with p=result.registration.person presence=result.presence %}
 {% if result.outcome == "search" %}
   <div class="card mt-3 shadow-sm">
     <div class="card-header">Found {{ result.matches|length }} match{{ result.matches|length|pluralize:"es" }}. Check the name and photo ID, then check them in.</div>
@@ -12,8 +12,8 @@
           </div>
           {% if not m.is_confirmed %}
             <span class="badge text-bg-secondary">Cancelled</span>
-          {% elif m.active_checkin %}
-            <span class="badge text-bg-warning">Already in, {{ m.active_checkin.checked_in_at|time:"g:i A" }}</span>
+          {% elif m.is_here %}
+            <span class="badge text-bg-warning">Already in, {{ m.presence.at|time:"g:i A" }}</span>
           {% else %}
             <button class="btn btn-success" hx-post="{% url 'door_check_in_found' event.slug m.pk %}" hx-target="#result" hx-include="#gate-field">Check in</button>
           {% endif %}
@@ -33,20 +33,18 @@
     {% if p %}<div class="door-name">{{ p.full_name|default:p.email }}</div>
       <div class="door-detail">{% if p.student_id %}KL ID {{ p.student_id }} · {% endif %}{{ p.institution }}</div>
     {% endif %}
-    {% if result.outcome == "already" and result.checkin %}
-      <div class="door-detail">{{ result.checkin.checked_in_at|time:"g:i A" }} by {{ result.checkin.checked_in_by.full_name|default:result.checkin.checked_in_by.email }}{% if result.checkin.gate %}, {{ result.checkin.gate }}{% endif %}</div>
+    {% if result.outcome == "already" %}
+      <div class="door-detail">{{ presence.at|time:"g:i A" }} by {{ presence.by.display_name }}{% if presence.gate %}, {{ presence.gate }}{% endif %}</div>
     {% endif %}
+    {% if presence and on.name %}<div class="door-detail">{{ on.label }}</div>{% endif %}
     {% if result.message %}<div class="door-detail">{{ result.message }}</div>{% endif %}
     {% if result.outcome == "not_found" %}<div class="door-detail">Send them to the help desk.</div>{% endif %}
     <div class="door-actions">
       <button type="button" class="btn btn-light btn-lg" data-dismiss-result>Next (Enter)</button>
-      {% if result.outcome == "checked_in" and result.checkin %}
-        <form hx-post="{% url 'door_undo' event.slug result.checkin.pk %}" hx-target="#result" class="d-inline">
-          <input type="hidden" name="reason" value="Undone at the door">
-          <button class="btn btn-outline-light" type="submit">Undo</button>
-        </form>
+      {% if result.outcome == "checked_in" %}
+        <form hx-post="{% url 'door_undo' event.slug presence.pk %}" hx-target="#result" class="d-inline"><button class="btn btn-outline-light" type="submit">Undo</button></form>
       {% endif %}
-      {% if result.outcome == "not_found" %}<a class="btn btn-outline-light" href="{% url 'door_walk_in' event.slug %}">Walk-in desk</a>{% endif %}
+      {% if result.outcome == "not_found" %}<a class="btn btn-outline-light" href="{% url 'who_came_add' event.slug on.pk %}">Walk-in desk</a>{% endif %}
     </div>
   </div>
 {% endif %}

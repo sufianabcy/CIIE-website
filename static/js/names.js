@@ -1,15 +1,23 @@
-// The list of names on the day (checkin/names.html). It gets shorter while someone types a name or an ID, and Enter ticks
-// the one who is left, so a row of ID numbers can be typed in one after the other.
+// The list of names on the day (attendance/who_came.html). It gets shorter while someone types a name or an ID, and Enter
+// ticks the one who is left, so a row of ID numbers can be typed in one after the other. An ID or an email that nobody on the
+// list has goes along to the page that adds someone.
 (function () {
   "use strict";
   var box = document.querySelector("[data-find]");
   if (!box) return;
   var says = document.querySelector("[data-find-says]"), onlyMissing = document.querySelector("[data-only-missing]");
-  var start = says.textContent;
+  var add = document.querySelector("[data-find-add]"), addPage = add.getAttribute("href"), start = says.textContent;
 
   function say(words, isWrong) {
     says.textContent = words;
-    says.classList.toggle("is-wrong", !!isWrong);
+    says.parentNode.classList.toggle("is-wrong", !!isWrong);
+    add.hidden = true;
+  }
+  function offerToAdd() {
+    var typed = box.value.trim();
+    say("Nobody on the list matches.");
+    add.href = /[\d@]/.test(typed) ? addPage + "?id=" + encodeURIComponent(typed) : addPage;
+    add.hidden = false;
   }
   function all() { return Array.prototype.slice.call(document.querySelectorAll("#names [data-name]")); }
   function isHere(row) { return row.querySelector(".tick").getAttribute("aria-pressed") === "true"; }
@@ -35,7 +43,7 @@
   box.addEventListener("input", function () {
     var left = shorten();
     if (!box.value.trim()) say(start);
-    else if (!left.length) say("Nobody on the list matches.");
+    else if (!left.length) offerToAdd();
     else if (left.length > 1) say(left.length + " people match.");
     else if (isHere(left[0])) say(left[0].dataset.who + " is here already.");
     else say("Enter ticks " + left[0].dataset.who + ".");

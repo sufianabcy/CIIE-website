@@ -157,7 +157,7 @@ def test_teams_and_students_tabs_show_the_links(client, hack, admin_user, make_p
     client.post(reverse("hackathon_manage_team_edit", args=[hack.slug, team.pk]), {"member_action": "leader", "member": member.pk})
     member.refresh_from_db()
     assert member.is_leader and not TeamMember.objects.get(registration=lead).is_leader
-    from events.exports import build_export
+    from home.exports import build_export
 
     rows = rows_of(build_export(hack, "teams", admin_user)[1], "Teams")
     first = rows[0].index("Member 1 name (leader)")

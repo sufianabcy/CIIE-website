@@ -31,9 +31,9 @@ def test_an_event_starts_with_the_blocks_of_its_kind_and_keeps_them(make_event):
     assert list(Event.objects.with_block("teams")) == [ideathon]
 
 
-def test_names_are_ticked_on_one_list_unless_there_are_rooms(make_event):
-    assert make_event(kind="session").has_one_list and make_event(kind="pitching").has_one_list
-    assert not make_event(kind="hackathon").has_one_list
+def test_names_are_ticked_on_lists_unless_there_are_rooms(make_event):
+    assert make_event(kind="session").has_name_lists and make_event(kind="pitching").has_name_lists
+    assert not make_event(kind="hackathon").has_name_lists
 
 
 def test_the_first_kinds_have_what_their_blocks_need():

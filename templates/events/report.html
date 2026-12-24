@@ -7,11 +7,11 @@
   <div>
     <span class="eyebrow">Event report</span>
     <h1 class="heading-3">{{ event.title }}</h1>
-    <p>Counts come from check-ins, never typed in. Status: <strong class="text-body">{{ event.get_report_status_display }}</strong>{% if event.is_practice %} <span class="tag tag-blue ms-1">practice event, keep out of reports</span>{% endif %}</p>
+    <p>Who came is counted from the attendance, never typed in. Status: <strong class="text-body">{{ event.get_report_status_display }}</strong>{% if event.is_practice %} <span class="tag tag-blue ms-1">practice event, keep out of reports</span>{% endif %}</p>
   </div>
   <div class="tool-actions">
     <a class="btn btn-quiet btn-sm" href="{% url 'event_report_details' event.slug %}">{% include "ui/icon.html" with name="gear" %}Change what it says</a>
-    {% if event.has_one_list and "pass" in event.blocks %}<a class="btn btn-quiet btn-sm" href="{% url 'door_counts' event.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>{% endif %}
+    {% if "pass" in event.blocks %}<a class="btn btn-quiet btn-sm" href="{% url 'door_counts' event.slug %}">{% include "ui/icon.html" with name="chart" %}Counts</a>{% endif %}
   </div>
 </header>
 
@@ -47,7 +47,8 @@
         <tr><th>Student lead</th><td>{{ event.student_lead_name|default:"-" }} {% if event.student_lead_id %}({{ event.student_lead_id }}){% endif %}</td></tr>
         <tr><th>Registered online</th><td>{{ numbers.registered_online }}</td></tr>
         <tr><th>Attended</th><td>{{ numbers.attended }} (KL students: {{ numbers.kl_attended }})</td></tr>
-        <tr><th>How they were checked in</th><td>{% if "pass" in event.blocks %}Scans {{ numbers.scanned }}, search {{ numbers.found_by_search }}, walk-ins {{ numbers.walk_ins }}, manual adds {{ numbers.manual_adds }}, outage backfill {{ numbers.backfilled }}{% else %}Ticked on the list {{ numbers.ticked }}, added on the day {{ numbers.walk_ins }}{% endif %}</td></tr>
+        {% if numbers.each_time %}<tr><th>Each time</th><td>{% for name, n in numbers.each_time %}{{ name }}: {{ n }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}
+        <tr><th>How they were noted</th><td>{% for name, n in numbers.how %}{{ name }}: {{ n }}{% if not forloop.last %}<br>{% endif %}{% empty %}-{% endfor %}</td></tr>
         {% if "winners" in event.blocks %}<tr><th>Winners</th><td>{% for prize in prizes %}{{ prize.name }}: {{ prize.winner }}{% if not forloop.last %}<br>{% endif %}{% empty %}-{% endfor %}</td></tr>{% endif %}
       </table>
     </div>
