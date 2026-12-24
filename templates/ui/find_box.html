@@ -1,0 +1,6 @@
+{% comment %}A box that makes a list shorter while someone types (static/js/find_in_list.js). It shows by itself on a list with more than one row. words: what
+can be found.{% endcomment %}
+<div data-find-box hidden>
+  <label class="visually-hidden" for="find">{{ words }}</label>
+  <input class="form-control form-control-lg" type="search" id="find" placeholder="{{ words }}" autocomplete="off" autocapitalize="off" spellcheck="false" data-find>
+</div>

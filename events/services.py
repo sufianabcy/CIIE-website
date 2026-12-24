@@ -8,7 +8,7 @@ on the website.
 
 from django.apps import apps as global_apps
 from django.db import transaction
-from django.db.models import Max, ProtectedError
+from django.db.models import ProtectedError
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -19,6 +19,7 @@ from access.services import give_job
 from . import notify
 from .blocks import FIRST_KINDS, in_order, missing_from
 from .models import Event, EventKind, Question
+from .ordering import last, move
 
 Status = Event.Status
 NOT_AN_EVENT = {"faculty-requests"}  # the other pages under /manage/
@@ -226,7 +227,7 @@ def save_question(question) -> Question:
     """A new question goes to the end of the list. What may still change once people have answered is in Question.clean()."""
     if not question.pk:
         question.key = _new_key(question.event, question.label)
-        question.position = (question.event.questions.aggregate(last=Max("position"))["last"] or 0) + 1
+        question.position = last(question.event.questions.all()) + 1
     question.save()
     return question
 
@@ -234,14 +235,7 @@ def save_question(question) -> Question:
 @transaction.atomic
 def move_question(question, *, up: bool) -> None:
     """Swap it with the one before or after it."""
-    order = list(question.event.questions.all())
-    here = order.index(question)
-    there = here - 1 if up else here + 1
-    if 0 <= there < len(order):
-        order[here], order[there] = order[there], order[here]
-    for position, other in enumerate(order, start=1):
-        if other.position != position:
-            Question.objects.filter(pk=other.pk).update(position=position)
+    move(question, question.event.questions.all(), up=up)
 
 
 @transaction.atomic
@@ -265,7 +259,7 @@ def save_kind(kind) -> EventKind:
         while EventKind.objects.filter(slug=slug).exists():
             slug, n = f"{base}-{n}", n + 1
         kind.slug = slug
-        kind.position = (EventKind.objects.aggregate(last=Max("position"))["last"] or 0) + 1
+        kind.position = last(EventKind.objects.all()) + 1
     kind.save()
     return kind
 

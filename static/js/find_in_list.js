@@ -1,10 +1,11 @@
-// Everyone who has a place (registrations/people.html). The list gets shorter while someone types a name, a team or an ID, and
-// the bar at the bottom says how many are ticked.
+// A list that gets shorter while someone types what they look for: people (registrations/people.html), teams, problems. What can be
+// found is in data-name of each row, and the words for how many match are on the list. Where rows can be ticked, the bar at the
+// bottom says how many are.
 (function () {
   "use strict";
-  var list = document.querySelector("[data-people]");
+  var list = document.querySelector("[data-list]");
   if (!list) return;
-  var box = document.querySelector("[data-find]"), says = document.querySelector("[data-find-says]");
+  var box = document.querySelector("[data-find]"), says = document.querySelector("[data-find-says]"), words = list.dataset;
   var tickAll = list.querySelector("[data-tick-all]"), ticked = list.querySelector("[data-ticked]");
   var rows = Array.prototype.slice.call(list.querySelectorAll("[data-name]"));
 
@@ -20,12 +21,12 @@
     tickAll.indeterminate = n > 0 && n < below.length;
   }
   function shorten() {
-    var words = box.value.trim().toLowerCase().split(/\s+/);
+    var typed = box.value.trim().toLowerCase().split(/\s+/);
     rows.forEach(function (row) {
-      row.hidden = !words.every(function (word) { return row.dataset.name.indexOf(word) > -1; });
+      row.hidden = !typed.every(function (word) { return row.dataset.name.indexOf(word) > -1; });
     });
     var n = shown().length;
-    says.textContent = !box.value.trim() ? "" : !n ? "Nobody on this list matches." : n === 1 ? "1 person matches." : n + " people match.";
+    says.textContent = !box.value.trim() ? "" : !n ? words.none : n === 1 ? words.one : n + " " + words.many;
     count();
   }
 

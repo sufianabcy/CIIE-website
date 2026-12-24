@@ -20,11 +20,8 @@ show: the key of this one; total: how many have a place.{% endcomment %}
 
 {% if total %}
 {% if lists|length > 1 %}<nav class="list-tabs" aria-label="Which people">{% for key, words, count in lists %}<a class="btn btn-sm {% if key == show %}btn-ink{% else %}btn-quiet{% endif %}" href="?{% if key %}show={{ key }}{% endif %}"{% if key == show %} aria-current="page"{% endif %}>{{ words }} {{ count }}</a>{% endfor %}</nav>{% endif %}
-<div data-find-box hidden>
-  <label class="visually-hidden" for="find">Find a name{% if "teams" in event.blocks %}, a team{% endif %} or an ID</label>
-  <input class="form-control form-control-lg" type="search" id="find" placeholder="Find a name{% if 'teams' in event.blocks %}, a team{% endif %} or an ID" autocomplete="off" autocapitalize="off" spellcheck="false" data-find>
-</div>
-<form class="people mb-4" method="post" action="{% url 'participants_ticked' event.slug %}" data-people>{% csrf_token %}
+{% if "teams" in event.blocks %}{% include "ui/find_box.html" with words="Find a name, a team or an ID" %}{% else %}{% include "ui/find_box.html" with words="Find a name or an ID" %}{% endif %}
+<form class="people mb-4" method="post" action="{% url 'participants_ticked' event.slug %}" data-list data-none="Nobody on this list matches." data-one="1 person matches." data-many="people match.">{% csrf_token %}
   <div class="over-list">
     {% if can.edit_teams and people|length > 1 %}<label class="tick-all" hidden><input class="form-check-input" type="checkbox" data-tick-all>Tick everyone below</label>{% endif %}
     <span class="caption-2 text-secondary" role="status" data-find-says></span>
@@ -68,4 +65,4 @@ show: the key of this one; total: how many have a place.{% endcomment %}
 {% endif %}
 </div>
 {% endblock %}
-{% block extra_body %}<script src="{% static 'js/people.js' %}" defer></script>{% endblock %}
+{% block extra_body %}<script src="{% static 'js/find_in_list.js' %}" defer></script>{% endblock %}
