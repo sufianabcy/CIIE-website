@@ -1,7 +1,8 @@
 """Faculty first, rooms second: random allocation, automatic room assignment, safe room moves,
 attendance and the floor-wise view.
 
-The rule everywhere: in one round, all of one faculty member's teams are in one room.
+The rule of a hackathon: in one round, all of one faculty member's teams are in one room. At the other kinds of event a judge
+can have teams in several rooms, and goes from one to the next.
 """
 
 import random
@@ -243,13 +244,15 @@ def apply_plan(round_) -> int:
 
 
 def why_not_move(teams, room) -> list[str]:
-    """Why these teams can't go to this room together, or []: they don't fit, or someone who judges them would have teams in
-    two rooms in one round."""
+    """Why these teams can't go to this room together, or []: they don't fit, or, at a hackathon, someone who judges them would
+    have teams in two rooms in one round."""
     reasons, moving, one = [], {team.pk for team in teams}, teams[0] if len(teams) == 1 else None
     there = room.teams.exclude(pk__in=moving).count()
     if room.capacity and there + len(moving) > room.capacity:
         reasons.append(f"{room.name} already has {there} of {room.capacity} teams." if one else
                        f"{room.name} holds {room.capacity} teams; {there} are already there and you picked {len(moving)}.")
+    if not room.event.is_hackathon:
+        return reasons
     judging = Assignment.objects.filter(team__in=moving).select_related("faculty__person", "round")
     for a in {(a.round_id, a.faculty_id): a for a in judging}.values():
         if not Assignment.objects.filter(round=a.round, faculty=a.faculty).exclude(team__in=moving).exclude(team__room=room).exists():
@@ -281,7 +284,7 @@ def save_team(team, *, by) -> Team:
 @transaction.atomic
 def delete_room(room) -> None:
     """Its teams have no room then. TeamError says why it has to stay."""
-    if Assignment.objects.filter(team__room=room).exists():
+    if room.event.is_hackathon and Assignment.objects.filter(team__room=room).exists():
         raise TeamError(f"Faculty are allocated to teams in {room.name}. Move the teams or remove the allocations first.")
     try:
         clear_room(room)

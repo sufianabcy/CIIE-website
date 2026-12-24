@@ -204,12 +204,13 @@ def test_ticked_teams_move_to_a_room_together(ideathon, organiser, team_of, page
     assert "3 teams are in L503 now." in move(rockets, owls, bees, sure="1", room=l503.pk)
     assert "L502 holds 2 teams; 0 are already there and you picked 3." in move(rockets, owls, bees, sure="1", room=l502.pk)
     judge_of(Round.objects.create(event=ideathon, name="Round 1"), rockets, owls)
-    assert "Move their whole group instead." in move(rockets, sure="1", room=l502.pk)
+    assert "Rockets is in L502 now." in move(rockets, sure="1", room=l502.pk)  # their judge goes from room to room
     assert "2 teams are in L502 now." in move(rockets, owls, sure="1", room=l502.pk)
     assert "Rockets is in no room now." in move(rockets, sure="1", room="none")
     assert tabs(page_of(organiser, "event_teams", ideathon.slug))[-1] == "No room 1"
+    Room.objects.filter(pk=l503.pk).update(capacity=1)
     page = page_of(organiser, "event_team_details", ideathon.slug, rockets.pk, send={"name": "Rockets", "room": l503.pk})
-    assert "moving only this team would put them in two rooms" in page and ideathon.teams.get(pk=rockets.pk).room is None
+    assert "L503 already has 1 of 1 teams." in page and ideathon.teams.get(pk=rockets.pk).room is None
 
 
 # --- Rooms ----------------------------------------------------------------------------------------
@@ -232,9 +233,7 @@ def test_rooms_with_their_teams(ideathon, organiser, make_person, team_of, page_
     assert rows(page, "room") == ["L502 1 of 1 team Rockets Looked after by Kavya Nair"] and "has no room" not in page
     assert "Saved." in page_of(organiser, "event_room", slug, l502.pk, send={"name": "L503", "capacity": ""})
     assert "There is already a room" not in page_of(organiser, "event_room", slug, l502.pk)
-    judges = judge_of(Round.objects.create(event=ideathon, name="Round 1"), rockets)
-    assert "Faculty are allocated to teams in L503." in page_of(organiser, "event_room_delete", slug, l502.pk, send={})
-    judges.assignments.all().delete()
+    judge_of(Round.objects.create(event=ideathon, name="Round 1"), rockets)
     assert "L503 is deleted." in page_of(organiser, "event_room_delete", slug, l502.pk, send={})
     assert not ideathon.rooms.exists() and ideathon.teams.get().room is None
 

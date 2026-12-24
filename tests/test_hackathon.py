@@ -24,6 +24,7 @@ from spreadsheets.reading import NotExcel
 from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of, xlsx
 from tests.marking import typed_marks
+from tests.reading import words
 
 GOOD_PASSWORD = "river-lantern-42"
 
@@ -965,8 +966,8 @@ def test_import_auto_matches_by_header_and_shows_columns_by_letter(client, hack,
     page = client.get(reverse("hackathon_import", args=[hack.slug, ImportUpload.objects.get().pk]))
     body = page.content.decode()
     assert "What is each column?" in body
-    # One row per Excel column, with its letter, name, an example value and the guessed use.
-    assert re.search(r"<strong>A</strong></td>\s*<td>Student Name</td>\s*<td[^>]*>Asha</td>", body)
+    # Each Excel column with its letter, its name, an example of what is in it and the guessed use.
+    assert "A &ensp;Student Name Asha " in words(body)
     assert re.search(r'name="col_3".*?<option value="f:shirt" selected>', body, re.S)
     assert [c["target"] for c in page.context["columns"]] == ["name", "email", None, "f:shirt", "student_id"]
     assert "Not matched to any field, so ignored: C (column 3): Shoe size" in body
