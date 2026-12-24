@@ -1,0 +1,1 @@
+{% comment %}How many of a team came, for its judge. here: the places of those who are here, or None while nobody can tell. many: how many are in the team.{% endcomment %}{% if here|length == many %}Everyone is here{% elif here %}{{ here|length }} of {{ many }} are here{% else %}Nobody is here yet{% endif %}

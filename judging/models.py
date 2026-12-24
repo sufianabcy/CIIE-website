@@ -185,6 +185,11 @@ class Assignment(models.Model):
     def is_submitted(self) -> bool:
         return self.submitted_at is not None
 
+    @property
+    def is_begun(self) -> bool:
+        """As SheetQuerySet.begun() finds it, for a sheet whose scores are at hand."""
+        return bool(self.is_submitted or self.remarks or self.scores.all())
+
     def total(self):
         return sum((s.marks for s in self.scores.all()), Decimal("0"))
 

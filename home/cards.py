@@ -11,7 +11,7 @@ from access.selectors import events_where
 from attendance.selectors import as_it_stands, open_links, where_to_tick
 from events.models import Event
 from events.selectors import with_counts
-from judging.selectors import JudgedRound, rounds_to_judge
+from judging.selectors import round_to_mark, rounds_to_judge
 from teams.selectors import teams_to_mentor
 from times.selectors import by_time
 
@@ -64,7 +64,7 @@ def _give_marks(job) -> list[Card]:
     if not rounds:
         card.note = NO_TEAMS
         return [] if event.is_over else [card]
-    shown = _round_to_show(rounds)
+    shown = round_to_mark(rounds)
     card.note = " · ".join([shown.round.name, *shown.rooms, *_next_team(event, shown)])
     card.done, card.total, card.counted = shown.done, len(shown.assignments), "teams marked"
     if shown.round.state == "open":
@@ -83,13 +83,6 @@ def _next_team(event, judged) -> list[str]:
     """When the next team of this judge is on, and which one it is, if the teams have times."""
     left = [sheet for sheet in by_time(event, judged.round, judged.assignments) if sheet.time and not sheet.submitted_at]
     return [f"{left[0].team.name} is on {moment(left[0].time.starts_at)}"] if left else []
-
-
-def _round_to_show(rounds) -> JudgedRound:
-    """An open round with teams left to mark, or another open one; else the next one to open; else the last."""
-    opened = [r for r in rounds if r.round.state == "open"]
-    ahead = [r for r in rounds if r.round.state in ("upcoming", "not scheduled")]
-    return ([r for r in opened if not r.finished] or opened or ahead or rounds[-1:])[0]
 
 
 # --- Volunteers -------------------------------------------------------------------------------------

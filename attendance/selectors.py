@@ -178,6 +178,35 @@ def team_group(on, team) -> Group:
     return Group(team, with_presence(on, on.event.registrations.with_a_place().filter(team_membership__team=team)))
 
 
+def who_is_here(event, teams) -> dict[int, set[int]]:
+    """{team: the registrations of those in it who are here}, for these teams on a day of the event. It goes by the list to tick
+    on now or, with rooms, by the last list of today on which somebody of the team was noted. A team isn't in it while nobody
+    can tell."""
+    if not 1 <= day_of(event, timezone.now()) <= day_of(event, event.ends_at):
+        return {}
+    if event.has("rooms"):
+        return _here_in_their_rooms(event, teams)
+    on = list_now(lists_of(event))
+    if on is None or not on.presences.filter(is_here=True).exists():
+        return {}
+    here = {team.pk: set() for team in teams}
+    of_theirs = on.presences.filter(is_here=True, registration__team_membership__team__in=teams)
+    for team, person in of_theirs.values_list("registration__team_membership__team", "registration"):
+        here[team].add(person)
+    return here
+
+
+def _here_in_their_rooms(event, teams) -> dict[int, set[int]]:
+    here, taken = {}, {}
+    noted = Presence.objects.filter(list__event=event, list__room__isnull=False, list__opens_at__date=timezone.localdate(), team__in=teams)
+    for team, on, person, is_here in noted.order_by("list__opens_at", "list").values_list("team", "list", "registration", "is_here"):
+        if taken.get(team) != on:
+            taken[team], here[team] = on, set()
+        if is_here:
+            here[team].add(person)
+    return here
+
+
 def noted_about(registration) -> list[Presence]:
     """What the lists say about one person, the oldest first: where they were here, and in which classroom they were missing."""
     noted = registration.presences.select_related("list__round").order_by("at")

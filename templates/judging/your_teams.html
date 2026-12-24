@@ -1,45 +1,71 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Your teams · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
 <div class="page-mid">
-  <a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>
-  <header class="tool-head">
-    <div>
-      <span class="eyebrow">{{ role.person.display_name }}</span>
-      <h1 class="heading-3">{{ event.title }}</h1>
-      <p>The teams you mark, round by round. You see only your own marks.</p>
-    </div>
-  </header>
-  {% for judged in rounds %}{% with round=judged.round rooms=judged.rooms %}
-  <section class="mb-5">
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-      <h2 class="heading-5 mb-0">{{ round.name }}</h2>
-      {% if round.state == 'open' %}<span class="tag tag-green">Open{% if round.closes_at %} until {{ round.closes_at|date:"j M, g:i A" }}{% endif %}</span>
-      {% elif round.state == 'upcoming' %}<span class="tag tag-blue">Opens {{ round.opens_at|date:"j M, g:i A" }}</span>
-      {% elif round.state == 'closed' %}<span class="tag">Marking closed</span>
-      {% else %}<span class="tag tag-blue">No time yet</span>{% endif %}
-    </div>
-    <p class="caption-2 text-secondary">{% if rooms %}{% include "ui/icon.html" with name="pin" %}{{ rooms|join:", " }} · {% endif %}{{ judged.done }} of {{ judged.assignments|length }} submitted</p>
-    <ul class="reg-list">
-      {% for a in judged.assignments %}
-      <li><a class="reg-row mark-row" href="{% url 'judge_sheet' a.pk %}">
-        <span>{% if a.time %}<strong class="d-block" data-testid="on-at">{% include "times/_when.html" with time=a.time %}</strong>{% endif %}<span class="r-title">{% if a.team.number %}{{ a.team.number }}. {% endif %}{{ a.team.name }}</span>{% if a.team.project_title %} · {{ a.team.project_title }}{% endif %}<br>
-          <span class="caption-2 text-secondary">{% for m in a.team.members.all %}{{ m.registration.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if a.team.room %} · {{ a.team.room.name }}{% endif %}</span></span>
-        <span class="d-flex align-items-center gap-2">
-          {% if a.submitted_at %}<span class="tag tag-green">Submitted · {{ a.total.normalize }}</span>{% elif a.scores.all %}<span class="tag tag-amber">Draft</span>{% else %}<span class="tag">To mark</span>{% endif %}
-          {% include "ui/icon.html" with name="arrow-right" %}
-        </span>
-      </a></li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endwith %}{% empty %}
-  <div class="empty-state">
-    <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
-    <h2 class="heading-5">You have no teams yet</h2>
-    <p>The organisers still have to choose which teams you mark in each round. Check back soon.</p>
+<a class="back-link" href="{% url 'my_events' %}">{% include "ui/icon.html" with name="arrow-left" %}My events</a>
+<header class="tool-head tool-head-tight">
+  <div>
+    <span class="eyebrow">{{ event.title }}</span>
+    <h1 class="heading-3">Your teams</h1>
   </div>
-  {% endfor %}
+</header>
+
+{% if judged %}
+{% include "judging/_round_tabs.html" %}
+<div class="mb-4" data-testid="round">
+  <p class="mb-2">{% include "judging/_when_to_mark.html" %}{% if round.state != 'open' and round.state != 'closed' %} You can look at your teams already.{% endif %}{% if place %} Your teams are in <strong>{{ place }}</strong>.{% endif %}</p>
+  {% include "ui/progress.html" with done=judged.done total=sheets|length counted="teams marked" %}
+</div>
+<p class="alert alert-warning" role="status" data-waits hidden></p>
+
+{% if next %}{% with team=next.team %}
+<section class="next-step mb-4" aria-labelledby="next-team" data-testid="next">
+  <div>
+    <p class="eyebrow mb-1">Next{% if next.time %}: {% include "times/_when.html" with time=next.time %}{% endif %}</p>
+    <h2 class="heading-5" id="next-team">{% if team.number and not team.has_number_name %}{{ team.number }}. {% endif %}{{ team.name }}</h2>
+    {% if team.project_title and team.project_title != team.name %}<p>{{ team.project_title }}</p>{% endif %}
+    {% if next.here is not None %}<p class="caption-2">{% include "judging/_who_is_here.html" with here=next.here many=team.members.all|length %}</p>{% endif %}
+    {% if next.is_begun %}<p class="caption-2">Your marks are saved, but not submitted yet.</p>{% endif %}
+  </div>
+  <a class="btn btn-primary" href="{% url 'judge_sheet' next.pk %}" aria-describedby="next-team">{% if next.is_begun %}Go on{% else %}Give marks{% endif %}{% include "ui/icon.html" with name="arrow-right" %}</a>
+</section>
+{% endwith %}{% elif not left %}
+<section class="next-step is-quiet mb-4" data-testid="all-done">
+  <div>
+    <h2 class="heading-5">All done. Thank you!</h2>
+    <p>You marked every one of your teams in {{ round.name }}.</p>
+  </div>
+</section>
+{% elif round.state == 'closed' %}
+<p class="alert alert-warning">{{ left|length }} of your teams {{ left|length|pluralize:"has,have" }} no marks from you. The organisers can open the round again if you ask them.</p>
+{% endif %}
+
+<h2 class="heading-6 mb-2">All your teams</h2>
+<ol class="names mb-5">
+  {% for sheet in sheets %}{% with team=sheet.team time=sheet.time %}
+  {% if several_days or several_places %}{% ifchanged time.starts_at|date:"Y-m-d" sheet.where %}<li class="turn-note">{% if several_days %}{{ time.starts_at|date:"D j M"|default:"No time yet" }}{% endif %}{% if several_days and several_places %}, {% endif %}{% if several_places %}{{ sheet.where|default:"no place yet"|capfirst }}{% endif %}</li>{% endifchanged %}{% endif %}
+  <li data-testid="my-team">
+    <a class="turn{% if not has_times %} is-plain{% endif %}" href="{% url 'judge_sheet' sheet.pk %}" data-shelf="{% url 'judge_sheet' sheet.pk %}" data-saved-at="{{ sheet.updated_at|date:'Uu' }}"{% if sheet.is_submitted %} data-is-submitted{% endif %}>
+      {% if time %}<time datetime="{{ time.starts_at|date:'c' }}">{{ time.starts_at|date:"g:i A" }}</time>{% elif has_times %}<span class="caption-2 text-secondary">No time</span>{% endif %}
+      <span class="tick-name">{% if team.number and not team.has_number_name %}{{ team.number }}. {% endif %}{{ team.name }}
+        {% if team.project_title and team.project_title != team.name %}<small>{{ team.project_title }}</small>{% endif %}
+        <small>{% for member in team.members.all %}{{ member.registration.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</small>
+        {% if sheet.is_submitted %}<small>You gave {{ sheet.total.normalize }} of {{ round.out_of.normalize }} marks</small>{% elif sheet.here is not None %}<small>{% include "judging/_who_is_here.html" with here=sheet.here many=team.members.all|length %}</small>{% endif %}
+      </span>
+      {% if sheet.is_submitted %}<span class="tag tag-green">Submitted</span>{% elif sheet.is_begun %}<span class="tag tag-amber" data-state>Not submitted</span>{% else %}<span class="tag" data-state>To mark</span>{% endif %}
+    </a>
+  </li>
+  {% endwith %}{% endfor %}
+</ol>
+{% else %}
+<div class="empty-state">
+  <div class="empty-icon">{% include "ui/icon.html" with name="users" %}</div>
+  <h2 class="heading-5">You have no teams yet</h2>
+  <p>The organisers still have to choose which teams you mark. Check back soon.</p>
+</div>
+{% endif %}
 </div>
 {% endblock %}
+{% block extra_body %}{% if judged %}<script src="{% static 'js/marks.js' %}" defer data-marks-of="{{ request.user.pk }}" data-now="{% now 'Uu' %}"></script>{% endif %}{% endblock %}

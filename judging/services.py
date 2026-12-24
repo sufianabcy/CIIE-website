@@ -57,15 +57,18 @@ def _check_ratings(assignment, ratings: dict):
             raise ValidationError(f"{criterion.label}: choose from 1 to {STAR_SCALE} stars.")
 
 
-def _put_ratings(assignment, ratings: dict):
-    """Store the stars given. A criterion left without stars keeps what it had (nothing, or marks typed in before
-    star ratings): an unrated criterion never counts as zero."""
+def _put_ratings(assignment, ratings: dict) -> bool:
+    """Store the stars given, and say whether any of them are new. A criterion left without stars keeps what it had (nothing,
+    or marks typed in before star ratings): an unrated criterion never counts as zero."""
+    given, is_new = {score.criterion_id: score for score in assignment.scores.all()}, False
     for criterion, value in ratings.items():
-        if value is None:
+        score = given.get(criterion.pk) or Score(assignment=assignment)
+        if value is None or score.rating == value:
             continue
-        score = Score.objects.filter(assignment=assignment, criterion=criterion).first() or Score(assignment=assignment, criterion=criterion)
         score.criterion, score.rating = criterion, value
         score.save()
+        is_new = True
+    return is_new
 
 
 def unrated(assignment) -> list:
@@ -77,24 +80,26 @@ def unrated(assignment) -> list:
 @transaction.atomic
 def save_ratings(assignment, ratings: dict, remarks: str, submit: bool, extras: dict | None = None):
     """Faculty saving their own marksheet. ratings: {criterion: 1-5 stars or None}. extras: comments, red flags,
-    self-score, recommendation and "advance anyway" from the marksheet. Submitting needs every criterion rated."""
+    self-score, recommendation and "advance anyway" from the marksheet. Submitting needs every criterion rated. The page sends
+    the whole sheet along after every star, so only what is new is stored."""
     assignment = Assignment.objects.select_for_update().select_related("round").get(pk=assignment.pk)
     if assignment.is_submitted:
         raise MarkingClosed("These marks are already submitted. Ask an admin if something needs changing.")
     if not assignment.round.is_open():
         raise MarkingClosed(f"Marking for {assignment.round} is closed.")
     _check_ratings(assignment, ratings)
-    _put_ratings(assignment, ratings)
+    is_new = _put_ratings(assignment, ratings)
     if submit:
         missing = unrated(assignment)
         if missing:
             raise ValidationError("Rate every criterion before submitting: " + ", ".join(c.label for c in missing) + ".")
-    assignment.remarks = remarks
-    for key, value in (extras or {}).items():
-        setattr(assignment, key, value if value is not None or key == "self_score" else getattr(assignment, key))
-    if submit:
         assignment.submitted_at = timezone.now()
-    assignment.save()
+    for key, value in {"remarks": remarks, **(extras or {})}.items():
+        if value != getattr(assignment, key) and (value is not None or key == "self_score"):
+            setattr(assignment, key, value)
+            is_new = True
+    if is_new or submit:
+        assignment.save()
     return assignment
 
 

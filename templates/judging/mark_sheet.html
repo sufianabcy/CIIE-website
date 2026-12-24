@@ -1,103 +1,78 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Marks · {{ team.name }}{% endblock %}
-{% block extra_body %}{{ bands|json_script:"bands" }}
-<script>
-  (function () {
-    var bands = JSON.parse(document.getElementById("bands").textContent);
-    function band(marks, max) {
-      if (marks === "" || isNaN(marks) || !max) return "";
-      var pct = marks * 100 / max;
-      for (var i = 0; i < bands.length; i++) if (pct >= bands[i].min) return bands[i].name;
-      return bands.length ? bands[bands.length - 1].name : "";
-    }
-    function marksIn(row) {
-      var picked = row.querySelector(".star-input:checked");
-      if (picked) return parseFloat(picked.dataset.marks);
-      var typed = row.querySelector("[data-typed]");
-      return typed ? parseFloat(typed.dataset.typed) : NaN;
-    }
-    function update() {
-      var total = 0, max = 0, any = false;
-      document.querySelectorAll(".mark-field").forEach(function (row) {
-        var m = parseFloat(row.dataset.max), v = marksIn(row);
-        row.querySelector("[data-band]").textContent = band(v, m);
-        if (!isNaN(v)) { total += v; any = true; }
-        max += m;
-      });
-      var tb = document.querySelector("[data-total-band]");
-      if (tb) tb.textContent = any ? band(total, max) : "";
-    }
-    document.addEventListener("change", update);
-    update();
-  })();
-</script>
-{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'judge_teams' event.slug %}">{% include "ui/icon.html" with name="arrow-left" %}All your teams</a>
-<header class="tool-head">
+<a class="back-link" href="{% url 'judge_teams' event.slug %}?round={{ round.pk }}">{% include "ui/icon.html" with name="arrow-left" %}All your teams</a>
+<header class="tool-head tool-head-tight">
   <div>
     <span class="eyebrow">{{ round.name }} · {{ event.title }}</span>
-    <h1 class="heading-3">{% if team.number %}{{ team.number }}. {% endif %}{{ team.name }}</h1>
+    <h1 class="heading-3">{% if team.number and not team.has_number_name %}{{ team.number }}. {% endif %}{{ team.name }}</h1>
+    {% if team.project_title and team.project_title != team.name %}<p>{{ team.project_title }}</p>{% endif %}
+    {% if time or team.room or here is not None %}
+    <p class="meta">{% if time %}<span>{% include "ui/icon.html" with name="clock" %}{% include "times/_when.html" %}</span>{% elif team.room %}<span>{% include "ui/icon.html" with name="pin" %}{{ team.room }}</span>{% endif %}{% if here is not None %}<span>{% include "ui/icon.html" with name="users" %}{% include "judging/_who_is_here.html" with many=people|length %}</span>{% endif %}</p>
+    {% endif %}
   </div>
 </header>
-{% if guidance %}<div class="alert alert-info" data-testid="marksheet-guidance" style="white-space:pre-wrap">{{ guidance }}</div>{% endif %}
-<div class="row g-3 mb-4" data-testid="marksheet-details">
-  <div class="col-lg">
-    <div class="panel h-100">
-      <h2 class="panel-title">Team</h2>
-      {% include "teams/_details.html" with mentor=team.mentor_display %}
-    </div>
-  </div>
-  {% if round.focus or round.suggested_questions or event.is_hackathon %}
-  <div class="col-lg">
-    <div class="panel h-100">
-      {% if round.focus %}<h2 class="panel-title">Focus of this round</h2><p style="white-space:pre-wrap">{{ round.focus }}</p>{% endif %}
-      {% if round.suggested_questions %}<h2 class="panel-title">Suggested questions</h2><p class="mb-0" style="white-space:pre-wrap">{{ round.suggested_questions }}</p>{% endif %}
-      {% if not round.focus and not round.suggested_questions %}<h2 class="panel-title">{{ round.name }}</h2><p class="text-secondary mb-0">No focus or questions set for this round.</p>{% endif %}
-    </div>
-  </div>
-  {% endif %}
-  {% if band_rows %}
-  <div class="col-lg">
-    <div class="panel h-100" data-testid="marksheet-bands">
-      <h2 class="panel-title">Bands</h2>
-      <ul class="mb-0 caption-2">{% for b in band_rows %}<li><strong>{{ b.name }}</strong> {{ b.min_percent }}–{{ b.max_percent }}%{% if b.meaning %}: {{ b.meaning }}{% endif %}</li>{% endfor %}</ul>
-    </div>
-  </div>
-  {% endif %}
-</div>
-<div class="marksheet">
-    {% if assignment.is_submitted %}
-      <div class="alert alert-success">Submitted {{ assignment.submitted_at|date:"j M, g:i A" }}. Ask the organisers if something needs changing.</div>
-    {% elif not is_open %}
-      <div class="alert alert-warning">{% if round.state == 'upcoming' %}Marking for {{ round.name }} opens {{ round.opens_at|date:"j M, g:i A" }}.{% elif round.state == 'closed' %}Marking for {{ round.name }} is closed.{% else %}{{ round.name }} has no time yet. The organisers still have to choose it.{% endif %}</div>
+
+{% if sheet.is_submitted %}
+<div class="alert alert-success">Submitted {{ sheet.submitted_at|date:"D j M, g:i A" }}. Ask the organisers if something needs changing.</div>
+{% elif not editable %}
+<div class="alert alert-warning">{% include "judging/_when_to_mark.html" %}</div>
+{% endif %}
+
+<div class="mark-page mb-5">
+  <div class="mark-about">
+    <details data-open-on-laptop data-testid="marksheet-details">
+      <summary>About the team</summary>
+      <dl class="detail-list">
+        {% include "teams/_idea.html" %}
+        {% if team.mentor_display %}<div><dt>Mentor</dt><dd>{{ team.mentor_display }}</dd></div>{% endif %}
+        <div><dt>In the team</dt><dd>{% for place in people %}{{ place.person.display_name }}{% if place.person.student_id %} ({{ place.person.student_id }}){% endif %}{% if place.person.branch %} · {{ place.person.branch }}{% endif %}{% if place.pk in here %} <span class="tag tag-green">Here</span>{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}Nobody yet{% endfor %}</dd></div>
+      </dl>
+    </details>
+    {% if guidance or round.focus or round.suggested_questions or band_rows %}
+    <details data-open-on-laptop data-testid="marksheet-guidance">
+      <summary>What to look for</summary>
+      <dl class="detail-list">
+        {% if guidance %}<div><dt>For all judges</dt><dd>{{ guidance|linebreaksbr }}</dd></div>{% endif %}
+        {% if round.focus %}<div><dt>This round</dt><dd>{{ round.focus|linebreaksbr }}</dd></div>{% endif %}
+        {% if round.suggested_questions %}<div><dt>Questions you can ask</dt><dd>{{ round.suggested_questions|linebreaksbr }}</dd></div>{% endif %}
+        {% if band_rows %}<div data-testid="marksheet-bands"><dt>Bands</dt><dd>{% for band in band_rows %}<strong>{{ band.name }}</strong> {{ band.min_percent }}–{{ band.max_percent }}%{% if band.meaning %}: {{ band.meaning }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</dd></div>{% endif %}
+      </dl>
+    </details>
     {% endif %}
-    <form method="post" class="form-card" novalidate data-marks>{% csrf_token %}
-      <fieldset {% if not editable %}disabled{% endif %}>
-      {% for row in form.rows %}
-        {% include "judging/_stars.html" with show_details=True %}
-      {% empty %}
-        <p class="text-secondary">The {% if event.is_hackathon %}rubric{% else %}mark sheet{% endif %} for this round isn't ready yet.</p>
-      {% endfor %}
-      {% for f in form.comment_rows %}<div class="mt-3"><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
-      {% if form.red_flags %}<fieldset class="mt-3"><legend class="form-label">Red flags</legend>{% for cb in form.red_flags %}<label class="mark-check">{{ cb.tag }}<span>{{ cb.choice_label }}</span></label>{% endfor %}</fieldset>{% endif %}
-      {% if form.self_score %}<div class="mt-3"><label class="form-label" for="{{ form.self_score.id_for_label }}">{{ form.self_score.label }}</label>{{ form.self_score }}{% for e in form.self_score.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}</div>{% endif %}
-      {% if form.recommendation %}<div class="mt-3"><label class="form-label" for="{{ form.recommendation.id_for_label }}">{{ form.recommendation.label }}</label>{{ form.recommendation }}</div>{% endif %}
-      {% if form.advance_anyway %}<label class="mark-check mt-3">{{ form.advance_anyway }}<span>{{ form.advance_anyway.label }}</span></label>{% endif %}
-      <div class="mt-4 mb-3"><label class="form-label" for="{{ form.remarks.id_for_label }}">Remarks (optional)</label>{{ form.remarks }}</div>
-      <div class="mark-actions">
-      {% if form.rows %}
-        <div class="mark-total"><span>Total</span><strong><span data-marks-total>{% if total is not None %}{{ total.normalize }}{% else %}0{% endif %}</span> / {{ out_of.normalize }}</strong> <span class="tag" data-total-band></span></div>
+  </div>
+
+  <form method="post" class="form-card mark-form" novalidate autocomplete="off" data-marks data-shelf="{{ request.path }}" data-saved-at="{{ sheet.updated_at|date:'Uu' }}" data-team="{{ team.name }}"{% if sheet.is_submitted %} data-is-submitted{% endif %}>{% csrf_token %}
+    <fieldset {% if not editable %}disabled{% endif %}>
+    {% for row in form.rows %}
+      {% include "judging/_stars.html" with show_details=True %}
+    {% empty %}
+      <p class="text-secondary">The {% if event.is_hackathon %}rubric{% else %}mark sheet{% endif %} for this round isn't ready yet.</p>
+    {% endfor %}
+    {% for f in form.comment_rows %}<div class="mt-3"><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
+    {% if form.red_flags %}<fieldset class="mt-3"><legend class="form-label">Red flags</legend>{% for cb in form.red_flags %}<label class="mark-check">{{ cb.tag }}<span>{{ cb.choice_label }}</span></label>{% endfor %}</fieldset>{% endif %}
+    {% if form.self_score %}<div class="mt-3"><label class="form-label" for="{{ form.self_score.id_for_label }}">{{ form.self_score.label }}</label>{{ form.self_score }}{% for e in form.self_score.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}</div>{% endif %}
+    {% if form.recommendation %}<div class="mt-3"><label class="form-label" for="{{ form.recommendation.id_for_label }}">{{ form.recommendation.label }}</label>{{ form.recommendation }}</div>{% endif %}
+    {% if form.advance_anyway %}<label class="mark-check mt-3">{{ form.advance_anyway }}<span>{{ form.advance_anyway.label }}</span></label>{% endif %}
+    <div class="mt-3"><label class="form-label" for="{{ form.remarks.id_for_label }}">Remarks (optional)</label>{{ form.remarks }}</div>
+    {% if form.rows %}
+    <div class="mark-bar">
+      <p class="mark-sum"><span>Total</span> <strong><span data-marks-total>{{ sheet.total.normalize }}</span> / {{ round.out_of.normalize }}</strong> <span class="tag" data-total-band></span></p>
+      <p class="mark-says" role="status" data-says{% if not editable %} hidden{% endif %}></p>
+      {% if editable %}
+      <button class="btn btn-primary" type="submit" name="submit">{% include "ui/icon.html" with name="check-circle" %}Submit marks</button>
+      <noscript><button class="btn btn-quiet" type="submit" name="save">Save draft</button></noscript>
       {% endif %}
-      {% if form.rows and editable %}
-      <div class="d-flex flex-wrap gap-2 mt-3 mark-buttons">
-        <button class="btn btn-quiet" type="submit" name="save">Save draft</button>
-        <button class="btn btn-primary" type="submit" name="submit" onclick="return confirm('Submit these marks? You won\'t be able to change them afterwards.')">{% include "ui/icon.html" with name="check-circle" %}Submit marks</button>
-      </div>
-      {% endif %}
-      </div>
-      </fieldset>
-    </form>
+    </div>
+    {% endif %}
+    </fieldset>
+  </form>
 </div>
+{% endblock %}
+{% block extra_body %}
+{% if bands %}{{ bands|json_script:"bands" }}{% endif %}
+<script src="{% static 'js/stars.js' %}" defer></script>
+<script src="{% static 'js/marks.js' %}" defer data-marks-of="{{ request.user.pk }}" data-now="{% now 'Uu' %}"></script>
 {% endblock %}

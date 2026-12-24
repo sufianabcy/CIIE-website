@@ -1165,11 +1165,9 @@ a.mark-row .icon { color: var(--muted); }
   .mark-descriptors { grid-template-columns: 1fr; }
   .mark-field { flex-direction: column; align-items: stretch; gap: 10px; }
   .mark-input .form-control { width: 112px; height: 52px; font-size: 20px; }
-  .marksheet .form-card, [data-testid="marksheet-details"] .panel { padding: 18px; }
-  /* Total and the buttons stay in reach while scrolling the marksheet. */
+  /* The button stays in reach while scrolling: attendance/take.html */
   .mark-actions { position: sticky; bottom: 0; z-index: 5; margin: 0 -18px -18px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
                   background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 var(--r-3xl) var(--r-3xl); }
-  .mark-actions .mark-total { padding: 10px 14px; }
   .mark-actions .mark-buttons { margin-top: 10px !important; }
   .mark-actions .mark-buttons .btn { flex: 1; justify-content: center; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
 }
@@ -1197,10 +1195,10 @@ fieldset[disabled] .star { cursor: default; }
 .star-marks .tag:empty { display: none; }
 .star-note { max-width: 240px; text-align: right; }
 @media (max-width: 767.98px) {
-  .mark-stars { align-items: flex-start; }
+  .mark-stars { flex-flow: row wrap; align-items: center; gap: 4px 12px; }
   .star { width: 48px; height: 48px; }
   .star svg { width: 34px; height: 34px; }
-  .star-note { text-align: left; max-width: none; }
+  .star-note { flex-basis: 100%; text-align: left; max-width: none; }
 }
 .mark-total { display: flex; align-items: baseline; justify-content: space-between; padding: var(--s-200); border-radius: var(--r-2xl); background: var(--surface-2); }
 .mark-total > span { font-weight: 600; color: var(--muted); }

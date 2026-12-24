@@ -127,8 +127,7 @@ def test_faculty_mark_from_start_to_finish(client, event, admin_user, django_cap
     for text in ("Sample guidance for judges", "Sample strong A", "Sample weak B", "Sample focus one", "Sample question one?",
                  *PROMPTS, "Sample flag one.", "Student self-score (out of 20)", "Sample meaning for the top band", "data-band"):
         assert text in sheet, text
-    # The live bands script runs in the page body, not inside the <title>.
-    assert sheet.index('id="bands"') > sheet.index("</title>") and "function band(" in sheet.split("</title>", 1)[1]
+    assert '<script id="bands" type="application/json">[{' in sheet.split("</title>", 1)[1] and "js/stars.js" in sheet
     assert "Sample: keep going" not in sheet  # recommendations are only for the final round
 
     client.post(url, marks_post(assignment, ["4", "3"], red_flags="Sample flag one.", self_score="15"))

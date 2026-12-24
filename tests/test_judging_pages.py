@@ -327,8 +327,8 @@ def test_a_judge_is_told_when_a_round_has_no_time_yet(client, ideathon, judge_at
     over = make_round(ideathon, "First look", closes_at=timezone.now() - timedelta(minutes=1))
     sheets = give(judge, later, *team) + give(judge, over, *team)
     client.force_login(judge.person)
-    teams = words(client.get(reverse("judge_teams", args=[ideathon.slug])).content.decode())
-    assert "Final No time yet" in teams and "First look Marking closed" in teams
+    teams = [words(client.get(f"{reverse('judge_teams', args=[ideathon.slug])}?round={round_.pk}").content.decode()) for round_ in (later, over)]
+    assert "Final has no time yet. The organisers still have to open it." in teams[0] and "Marking for First look is closed." in teams[1]
     said = [client.get(reverse("judge_sheet", args=[sheet.pk])).content.decode() for sheet in sheets]
     assert "Final has no time yet." in said[0] and "Marking for First look is closed." in said[1]
 

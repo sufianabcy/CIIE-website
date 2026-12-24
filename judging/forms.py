@@ -244,7 +244,7 @@ class MarksForm(forms.Form):
                 error_messages={"invalid_choice": f"Choose from 1 to {STAR_SCALE} stars."},
             )
         self.fields["remarks"] = forms.CharField(
-            required=False, max_length=2000, initial=assignment.remarks,
+            label="Remarks", required=False, max_length=2000, initial=assignment.remarks,
             widget=forms.Textarea(attrs={"class": "form-control", "rows": 3}),
         )
         x = self.extras

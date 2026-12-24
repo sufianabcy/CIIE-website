@@ -40,17 +40,26 @@ class JudgedRound:
 
 
 def rounds_to_judge(job: EventJob, *also) -> list[JudgedRound]:
-    """The rounds in which this judge has teams that are still in the running. also: what else to fetch with each team."""
+    """The rounds in which this judge has teams that are still in the running, and those teams by number and name. also: what
+    else to fetch with each team."""
     mine = defaultdict(list)
-    for assignment in job.assignments.select_related("team__room", "team__mentor").prefetch_related(*also).order_by("team__name"):
+    for assignment in job.assignments.select_related("team__room", "team__mentor").prefetch_related(*also):
         mine[assignment.round_id].append(assignment)
     out = []
     for round_ in job.event.rounds.prefetch_related("criteria"):
         ids = rubric.eligible_team_ids(round_)
         teams = [a for a in mine[round_.pk] if ids is None or a.team_id in ids]
         if teams:
-            out.append(JudgedRound(round_, teams))
+            out.append(JudgedRound(round_, sorted(teams, key=lambda a: team_number_order(a.team))))
     return out
+
+
+def round_to_mark(rounds: list[JudgedRound]) -> JudgedRound | None:
+    """The round that a judge looks at now: an open one with teams left to mark, or another open one; else the next one to
+    open; else the last."""
+    opened = [judged for judged in rounds if judged.round.state == "open"]
+    ahead = [judged for judged in rounds if judged.round.state in ("upcoming", "not scheduled")]
+    return ([judged for judged in opened if not judged.finished] or opened or ahead or rounds[-1:] or [None])[0]
 
 
 def chosen_round(rounds, asked=None) -> Round | None:

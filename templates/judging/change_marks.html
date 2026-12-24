@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Change marks · {{ assignment.team.name }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -37,3 +38,4 @@
   </div>
 </div>
 {% endblock %}
+{% block extra_body %}<script src="{% static 'js/stars.js' %}" defer></script>{% endblock %}

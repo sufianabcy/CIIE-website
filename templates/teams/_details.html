@@ -1,9 +1,8 @@
-{% comment %}What a team makes, when it is on, where it sits and who is in it, at this event. times: {a round: when it is on in it}; members: the people in it;
-mentor: also show who mentors it.{% endcomment %}
+{% comment %}What a team makes, when it is on, where it sits and who is in it, at this event. times: {a round: when it is on in it}; members:
+the people in it.{% endcomment %}
 <dl class="detail-list mb-0">
   {% for each, time in times.items %}<div><dt>{% if times|length > 1 %}{{ each }}{% else %}On at{% endif %}</dt><dd><strong>{% include "times/_when.html" %}</strong></dd></div>{% endfor %}
   {% include "teams/_idea.html" %}
   {% if "rooms" in event.blocks %}<div><dt>Room</dt><dd>{{ team.room|default:"—" }}</dd></div>{% endif %}
-  {% if mentor %}<div><dt>Mentor</dt><dd>{{ mentor }}</dd></div>{% endif %}
   <div><dt>Members</dt><dd>{% for p in members %}{{ p.display_name }}{% if p.student_id %} ({{ p.student_id }}){% endif %}{% if p.branch %} · {{ p.branch }}{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</dd></div>
 </dl>
