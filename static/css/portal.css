@@ -842,10 +842,15 @@ main#main.main-flush { padding-top: 0; }
 .week-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .week-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; background: var(--surface-3); }
 .week-legend i.b { background: var(--blue); }
-/* Mini pass in the phone tile */
-.mini-pass { width: 116px; height: 116px; margin-bottom: auto; border-radius: var(--r-2xl); background: #fff; padding: 10px; transform: rotate(-8deg); transition: transform var(--t-base) var(--ease); box-shadow: var(--shadow-lift); }
-.tile:hover .mini-pass { transform: rotate(0deg) scale(1.04); }
-.mini-pass svg { width: 100%; height: 100%; display: block; }
+/* The list at the door, drawn: names, with a tick by whoever is here */
+.drawn-names { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 13px; line-height: 20px; font-weight: 600; text-align: left; }
+.drawn-names li { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.drawn-names li::before { content: ""; flex: none; width: 20px; height: 20px; border-radius: 6px; border: 1px solid #cdbf9f; background: center / 14px no-repeat; }
+.drawn-names .is-here::before { border-color: var(--blue); background-color: var(--blue); background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m5 10 3.5 3.5L15 7'/%3e%3c/svg%3e"); }
+@keyframes tick { from { border-color: #cdbf9f; background-color: transparent; background-size: 0; } }
+/* The list in the tile about the door */
+.mini-list { align-self: flex-start; margin-bottom: auto; border-radius: var(--r-2xl); background: #fff; color: #003049; padding: 14px 18px 14px 14px; transform: rotate(-4deg); transition: transform var(--t-base) var(--ease); box-shadow: var(--shadow-lift); }
+.tile:hover .mini-list { transform: rotate(0deg) scale(1.04); }
 /* Team avatars */
 .team-stack { display: flex; margin-bottom: auto; }
 .team-stack span { width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--surface); display: grid; place-items: center; font-weight: 600; font-size: 16px; color: var(--on-accent); margin-left: -12px; transition: transform var(--t-base) var(--ease); }
@@ -908,10 +913,8 @@ main#main.main-flush { padding-top: 0; }
 .screen .s-toast { margin-top: auto; border-radius: 14px; background: #003049; color: var(--on-accent); padding: 10px 12px; font-size: 13px; line-height: 20px; display: flex; gap: 8px; align-items: center; }
 [data-bs-theme="dark"] .screen .s-toast { background: #fdf0d5; color: #003049; }
 .screen .s-toast .icon { color: #22c55e; width: 18px; height: 18px; vertical-align: 0; }
-.screen .s-qr { width: 156px; height: 156px; margin: 4px auto 0; background: #fff; padding: 8px; border-radius: 12px; border: 1px solid #e2d5b8; }
-.screen .s-qr svg { width: 100%; height: 100%; display: block; }
-.screen .s-code { text-align: center; font-family: var(--mono); font-weight: 600; font-size: 20px; letter-spacing: .12em; }
-.screen .s-name { text-align: center; font-weight: 600; font-size: 16px; }
+.screen .drawn-names { gap: 14px; font-size: 15px; }
+.screen.is-active .drawn-names .is-new::before { animation: tick 300ms var(--ease) 800ms both; }
 .screen.is-active .s-pop { animation: pop 700ms var(--ease) 900ms both; }
 @keyframes pop { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
 
@@ -1390,9 +1393,6 @@ body { background-color: var(--bg); background-image: var(--grain); }
 .m-pass .mp-title { font-size: 18px; line-height: 22px; font-weight: 700; letter-spacing: -0.02em; margin-top: 10px; }
 .m-pass .mp-when { font-size: 12px; line-height: 16px; opacity: .7; margin-top: 2px; }
 .m-pass .mp-perf { border-top: 2px dashed rgba(0, 48, 73, .25); margin: 12px -18px; }
-.m-pass .mp-qr { width: 92px; height: 92px; margin: 0 auto; display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-.m-pass .mp-qr i { background: var(--navy); border-radius: 2px; }
-.m-pass .mp-qr i.o { background: transparent; }
 .m-cert { display: grid; gap: 6px; justify-items: center; text-align: center; white-space: normal; padding: 18px; }
 .m-cert .icon { width: 32px; height: 32px; }
 .m-cert small { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }

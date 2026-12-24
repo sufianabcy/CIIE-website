@@ -12,7 +12,7 @@
   {"@type": "Question", "name": "Who can take part?", "acceptedAnswer": {"@type": "Answer", "text": "Most events are for KL students, and some are open to students from other colleges. Each event page says who can join."}},
   {"@type": "Question", "name": "Do I need a team?", "acceptedAnswer": {"@type": "Answer", "text": "Many events, hackathons especially, are team events. The event page and its registration form say whether you need a team."}},
   {"@type": "Question", "name": "What do winners get?", "acceptedAnswer": {"@type": "Answer", "text": "Winning teams take home funds or certificates. Each event page explains what is on offer."}},
-  {"@type": "Question", "name": "Can I cancel?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Open your pass and cancel any time before the event starts. Your seat goes to someone else."}}
+  {"@type": "Question", "name": "Can I cancel?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Open the event and give your place back any time before it starts."}}
 ]}
 </script>
 {% endblock %}
@@ -53,7 +53,7 @@
         <div class="hero-proof">
           <span><strong>Free</strong> entry</span><span class="sep" aria-hidden="true"></span>
           <span><strong>Funds or certificates</strong> for winners</span><span class="sep" aria-hidden="true"></span>
-          <span>Pass on your <strong>phone</strong></span>
+          <span>Nothing to <strong>print</strong></span>
         </div>
       </div>
 
@@ -72,7 +72,7 @@
               <div class="pass-top">
                 <img class="logo-light" src="{% static 'img/logo-mark-light.webp' %}" alt="" width="96" height="18">
                 <img class="logo-dark" src="{% static 'img/logo-mark-dark.webp' %}" alt="" width="96" height="18">
-                <span class="eyebrow">Entry pass</span>
+                <span class="eyebrow">{% if next_event %}Next event{% else %}Coming up{% endif %}</span>
               </div>
               <div class="pass-title">{% if next_event %}{{ next_event.title }}{% else %}Your next {{ CLUB_NAME }} event{% endif %}</div>
               <div class="pass-when">{% if next_event %}{{ next_event.starts_at|date:"D j M, g:i A" }}{% if next_event.venue %} · {{ next_event.venue }}{% endif %}{% else %}Free entry · KL University{% endif %}</div>
@@ -91,7 +91,7 @@
               <span class="core">{% include "ui/icon.html" with name="star-four" %}</span>
             </div>
           </div></div>
-          <div class="obj float-chip fc-1"><div class="float"><span class="chip">{% include "ui/icon.html" with name="check-circle" %}Checked in</span></div></div>
+          <div class="obj float-chip fc-1"><div class="float"><span class="chip">{% include "ui/icon.html" with name="check-circle" %}You're in</span></div></div>
           <div class="obj float-chip fc-2"><div class="float"><span class="chip">{% include "ui/icon.html" with name="sparkle" %}Free entry</span></div></div>
           <div class="obj float-chip fc-3"><div class="float"><span class="chip">{% include "ui/icon.html" with name="trophy" %}Funds or certificates</span></div></div>
         </div>
@@ -136,7 +136,7 @@
         <span class="marquee-item">Free entry {% include "ui/icon.html" with name="star-four" %}</span>
         <span class="marquee-item">Come as a team {% include "ui/icon.html" with name="star-four" %}</span>
         <span class="marquee-item">Funds or certificates {% include "ui/icon.html" with name="star-four" %}</span>
-        <span class="marquee-item">Pass on your phone {% include "ui/icon.html" with name="star-four" %}</span>
+        <span class="marquee-item">Nothing to print {% include "ui/icon.html" with name="star-four" %}</span>
         <span class="marquee-item">Built around your classes {% include "ui/icon.html" with name="star-four" %}</span>
       </div>
       {% endfor %}
@@ -218,9 +218,9 @@
         <p>Most events are built for teams. Bring your friends, split the work and pitch together.</p>
       </article>
       <article class="tile b-narrow" data-reveal>
-        <div class="mini-pass" aria-hidden="true">{{ hero_qr|safe }}</div>
-        <h3>Your pass lives on your phone</h3>
-        <p>Show the QR at the door. A screenshot works even with no signal.</p>
+        <div class="mini-list" aria-hidden="true">{% include "events/_names_drawing.html" %}</div>
+        <h3>Just say your name</h3>
+        <p>There's nothing to print or show. The team at the door finds you on the list and puts a tick by your name.</p>
       </article>
       <article class="tile tile-blue b-wide" data-reveal style="--d: 1">
         <div class="tile-icon">{% include "ui/icon.html" with name="lightning" %}</div>
@@ -248,8 +248,8 @@
             <span class="sd">Fill in your profile once. After that, registering is a single tap.</span><span class="bar"></span>
           </button></li>
           <li><button class="how-step" type="button" role="tab" aria-selected="false" data-step>
-            <span class="step-num">3</span><span class="st">Show your pass at the door</span>
-            <span class="sd">Your QR pass is on your phone and in your inbox. One scan and you are in.</span><span class="bar"></span>
+            <span class="step-num">3</span><span class="st">Say your name at the door</span>
+            <span class="sd">There's nothing to print. The team puts a tick by your name on the list, and you are in.</span><span class="bar"></span>
           </button></li>
         </ol>
       </div>
@@ -277,14 +277,12 @@
                 <div class="s-card"><div class="t">Campus ideathon</div><div class="m">Sat 10:00 AM · Seminar hall</div><div class="s-btn mt-1">Register</div></div>
                 <div class="s-card"><div class="t">Pitch day</div><div class="m">Fri 4:00 PM · Auditorium</div></div>
               {% endfor %}
-              <div class="s-toast s-pop">{% include "ui/icon.html" with name="check-circle" %}You're registered. Your pass is ready.</div>
+              <div class="s-toast s-pop">{% include "ui/icon.html" with name="check-circle" %}You're registered. See you there!</div>
             </div>
             <div class="screen" data-screen>
-              <div class="s-h">Your pass</div>
-              <div class="s-qr">{{ hero_qr|safe }}</div>
-              <div class="s-code">K7QM-4XPA</div>
-              <div class="s-name">Ananya Reddy</div>
-              <div class="s-toast s-pop">{% include "ui/icon.html" with name="check-circle" %}Checked in at Gate 1</div>
+              <div class="s-h">Who came</div>
+              <div class="s-card">{% include "events/_names_drawing.html" %}</div>
+              <div class="s-toast s-pop">{% include "ui/icon.html" with name="check-circle" %}Ananya Reddy is here</div>
             </div>
           </div>
         </div>
@@ -301,7 +299,7 @@
       <div data-reveal><div class="n" data-count-to="{{ upcoming_count }}">{{ upcoming_count }}</div><div class="l">upcoming events</div></div>
       <div data-reveal style="--d: 1"><div class="n" data-count-to="{{ events_run }}">{{ events_run }}</div><div class="l">events run</div></div>
       <div data-reveal style="--d: 2"><div class="n" data-count-to="{{ registered_total }}">{{ registered_total }}</div><div class="l">registrations</div></div>
-      <div data-reveal style="--d: 3"><div class="n" data-count-to="{{ checked_in_total }}">{{ checked_in_total }}</div><div class="l">check ins at the door</div></div>
+      <div data-reveal style="--d: 3"><div class="n" data-count-to="{{ came_total }}">{{ came_total }}</div><div class="l">times someone came</div></div>
     </div>
   </div>
 </section>
@@ -344,11 +342,11 @@
           </details>
           <details>
             <summary>Can I cancel my registration?<span class="pm">{% include "ui/icon.html" with name="plus" %}</span></summary>
-            <div class="answer">Yes. Open your pass and choose Cancel my registration any time before the event starts. Your seat goes to someone else.</div>
+            <div class="answer">Yes. Open the event under My events and give your place back any time before it starts. At a team event, you leave your team too.</div>
           </details>
           <details>
             <summary>How do I get in on the day?<span class="pm">{% include "ui/icon.html" with name="plus" %}</span></summary>
-            <div class="answer">Open your pass on your phone, or a screenshot of it, and show the QR at the door. A screenshot works without signal, and you can also read out your code.</div>
+            <div class="answer">Say your name or your KL ID to the team at the door, and they put a tick by your name. There's nothing to print. A few events scan a pass instead: then it is under My events, and a screenshot of it works without signal.</div>
           </details>
           <details>
             <summary>Do events give SIL points?<span class="pm">{% include "ui/icon.html" with name="plus" %}</span></summary>
@@ -356,7 +354,7 @@
           </details>
           <details>
             <summary>Can I just walk in without registering?<span class="pm">{% include "ui/icon.html" with name="plus" %}</span></summary>
-            <div class="answer">The door team can sometimes add walk ins when seats are free, but registering is the only way to be sure of your seat.</div>
+            <div class="answer">Sometimes. The team at the door can add you when there is room, but registering first is the only way to be sure.</div>
           </details>
         </div>
       </div>
@@ -371,7 +369,7 @@
       <div>
         <span class="eyebrow" style="color: rgba(253, 240, 213, .7)"><span class="idx">05</span>One minute</span>
         <h2 class="heading-2 mt-3" id="cta-title" data-split>Your next event is one minute away</h2>
-        <p>Pick an event and register. Your pass is ready before you close the tab, and the door team scans it in a second.</p>
+        <p>Pick an event and register. On the day, say your name at the door and you are in.</p>
         <a class="btn btn-primary btn-lg btn-arrow" href="{% url 'event_list' %}" data-magnetic>See upcoming events {% include "ui/icon.html" with name="arrow-right" %}</a>
       </div>
       <div class="morph-stage" data-morph aria-hidden="true">
@@ -380,17 +378,17 @@
             <div class="m-c">Register for free {% include "ui/icon.html" with name="arrow-right" %}</div>
             <div class="m-c"><span class="m-spinner"></span></div>
             <div class="m-c dark">{% include "ui/icon.html" with name="check" %}</div>
-            <div class="m-c dark">{% include "ui/icon.html" with name="check-circle" %}You're in. Your pass is ready.</div>
+            <div class="m-c dark">{% include "ui/icon.html" with name="check-circle" %}You're in. See you there!</div>
             <div class="m-c dark">
               <div class="m-pass">
-                <div class="mp-top"><span>Entry pass</span><span>Free</span></div>
+                <div class="mp-top"><span>On the list</span><span>Free</span></div>
                 <div class="mp-title">{% if next_event %}{{ next_event.title|truncatechars:34 }}{% else %}Campus ideathon{% endif %}</div>
                 <div class="mp-when">{% if next_event %}{{ next_event.starts_at|date:"D j M, g:i A" }}{% else %}Sat 10:00 AM · Seminar hall{% endif %}</div>
                 <div class="mp-perf"></div>
-                <div class="mp-qr">{% for c in "1110111100010110111011011010000010111011010101110110011011011110111" %}<i{% if c == "0" %} class="o"{% endif %}></i>{% endfor %}</div>
+                {% include "events/_names_drawing.html" %}
               </div>
             </div>
-            <div class="m-c dark">{% include "ui/icon.html" with name="scan" %}Checked in at Gate 1</div>
+            <div class="m-c dark">{% include "ui/icon.html" with name="check-circle" %}There you are. Come on in!</div>
             <div class="m-c"><div class="m-cert">{% include "ui/icon.html" with name="trophy" %}<small>Winning team</small><span>Funds or certificates</span></div></div>
             <div class="m-c">Register for free {% include "ui/icon.html" with name="arrow-right" %}</div>
           </div>

@@ -225,7 +225,7 @@
     onView(paths, function (inView) { if (inView) flow.play(); else flow.pause(); });
   }
 
-  // 9. One shape morphs through the whole journey: register, wait, done, pass, door, certificate.
+  // 9. One shape morphs through the whole journey: register, wait, done, the list, the door, winners.
   // Every style is worked out from the time alone, with closed form springs (a value that changes
   // target several times is the sum of one spring per change), so the loop never drifts.
   var stage = doc.querySelector("[data-morph]");
@@ -241,7 +241,7 @@
       [1.35, 60, 60, 30, crimson, "Registering"],
       [2.35, 60, 60, 30, sky, "Done"],
       [3.05, 300, 60, 30, cream, "You're in"],
-      [4.55, 224, 288, 22, cream, "Your pass"],
+      [4.55, 224, 236, 22, cream, "On the list"],
       [7.05, 286, 60, 30, sky, "At the door"],
       [8.55, 268, 168, 20, crimson, "Winners"],
       [10.75, 210, 60, 30, crimson, "Register"]
