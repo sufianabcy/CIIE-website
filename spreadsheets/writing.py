@@ -12,13 +12,14 @@ from django.http import HttpResponse
 from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE as NOT_FOR_EXCEL
-from openpyxl.styles import Font, PatternFill
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.page import PageMargins
 from openpyxl.worksheet.properties import PageSetupProperties
 
 TEXT, MOMENT, DAY = "@", "d mmm yyyy, h:mm AM/PM", "d mmm yyyy"  # how Excel shows a cell
 NAVY = PatternFill("solid", fgColor="003049")
+LEFT = Alignment(horizontal="left")
 WHITE, BOLD, AMBER = (Font(name="Calibri", bold=True, color=color) for color in ("FFFFFF", "000000", "B45309"))
 NARROWEST, WIDEST = 10, 50  # columns, in characters
 LOOK_AT = 200  # the rows that decide how wide a column is
@@ -36,6 +37,14 @@ def _put(cell, value, *, as_text=False) -> None:
         cell.number_format = TEXT
     elif isinstance(value, datetime.date):
         cell.number_format = MOMENT if isinstance(value, datetime.datetime) else DAY
+        cell.alignment = LEFT  # under its heading, and not against the words in the next column
+
+
+def _long(value) -> int:
+    """How many characters Excel needs to show it."""
+    if isinstance(value, datetime.date):
+        return len("23 Dec 2026, 10:30 AM" if isinstance(value, datetime.datetime) else "23 Dec 2026")
+    return len(str(value or ""))
 
 
 def _name(title) -> str:
@@ -72,7 +81,7 @@ class Book:
         looked_at = [headings, *rows[:LOOK_AT], *wide_enough_for]
         for column in range(1, len(headings) + 1):
             look = sheet.column_dimensions[get_column_letter(column)]
-            longest = max(len(str(row[column - 1] or "")) for row in looked_at if column <= len(row))
+            longest = max(_long(row[column - 1]) for row in looked_at if column <= len(row))
             look.width = min(max(longest + 2, NARROWEST), WIDEST)
             if column in text:
                 look.number_format = TEXT  # also for what is typed in later

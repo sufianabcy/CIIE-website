@@ -66,6 +66,8 @@ def test_times_are_the_ones_in_india():
     sheet = opened(book)
     assert sheet["A2"].value == datetime(2026, 12, 24, 2, 0) and sheet["A2"].number_format == "d mmm yyyy, h:mm AM/PM"
     assert sheet["B2"].value.date() == date(2026, 12, 24) and sheet["B2"].number_format == "d mmm yyyy"
+    assert (sheet.column_dimensions["A"].width, sheet.column_dimensions["B"].width) == (23, 13)  # as long as they look, not as stored
+    assert sheet["A2"].alignment.horizontal == "left"
 
 
 def test_columns_that_are_empty_can_stay_out():
