@@ -7,7 +7,6 @@ All names, IDs and emails here are made up.
 from importlib import import_module
 
 import pytest
-from django.apps import apps as django_apps
 from django.db import IntegrityError, connection, transaction
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
@@ -15,13 +14,15 @@ from django.utils import timezone
 from access.services import give_job
 from attendance.services import make_links, note
 from hackathon import services
-from hackathon.models import Assignment, Attendance, Room, Round, Team, TeamMember
+from hackathon.models import Assignment, Attendance, Round
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
+from teams.models import Room, Team, TeamMember
 from teams.services import TeamError, locked_reason, not_in_a_team
 from teams.signup import register_team
 from tests.excel import xlsx
+from tests.old_portal import old_names
 from tests.signing_up import new_team
 
 
@@ -190,7 +191,7 @@ def test_the_migration_merges_or_reports_existing_duplicates(hack, capsys):
     moved = student(hack, 2, team=spare, leader=True)  # nothing recorded: merged into the kept one
     Attendance.objects.create(round=Round.objects.get(event=hack), team=attended, present=True,
                               marked_by=Person.objects.get(email="judge@example.com"))  # attendance: never merged
-    migration.merge_duplicate_team_names(django_apps, None)
+    migration.merge_duplicate_team_names(old_names, None)
     with connection.cursor() as cursor:
         cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")  # as at the end of migration 0014's own transaction
     with connection.schema_editor() as editor:

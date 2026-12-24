@@ -10,8 +10,8 @@ the Excel sheets, signing up as a team, and what students do with their own team
 from django.db import IntegrityError, transaction
 from django.db.models import Count
 
-from hackathon.models import Assignment, Score, Team, TeamMember, clean_team_name
 from registrations.models import Registration
+from teams.models import Team, TeamMember, clean_team_name
 
 
 class TeamError(Exception):
@@ -59,7 +59,7 @@ def locked_reason(event) -> str:
     """Why students can't make teams or change their own right now, or "" when they can."""
     if not event.students_form_teams:
         return "The organisers have locked teams."
-    if Assignment.objects.filter(round__event=event).exists():
+    if event.teams.filter(assignments__isnull=False).exists():
         if not event.is_hackathon:
             return "Teams can't change any more, because the judges know which ones they mark."
         return "Teams are locked: faculty have been allocated to judge them."
@@ -195,7 +195,7 @@ def made_up_teams(event) -> tuple[list[Team], list[tuple[Team, str]]]:
         if not named_after(team, team.members.all()[0].registration.person):
             continue
         reasons = [label for label, used in (("allocations", team.assignments.exists()),
-                                             ("marks", Score.objects.filter(assignment__team=team).exists()),
+                                             ("marks", team.assignments.filter(scores__isnull=False).exists()),
                                              ("attendance", team.presences.exists() or team.attendance.exists()),
                                              ("a round decision", team.outcomes.exists())) if used]
         if reasons:

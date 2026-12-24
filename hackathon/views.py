@@ -25,6 +25,7 @@ from registrations.models import Registration
 from spreadsheets.reading import NotExcel, column_letter, sheet_names
 from spreadsheets.writing import download
 from teams import services as team_tools
+from teams.models import Room, Team, TeamMember
 from teams.selectors import own_place
 from teams.signup import bring_teammate, create_team
 
@@ -32,7 +33,7 @@ from . import imports, judging_views, rubric, services
 from .day_views import RandomForm
 from .exports import credentials_file
 from .forms import AllocateForm, CredentialsForm, MarksForm, MoveTeamForm, UploadForm
-from .models import Assignment, Room, Round, Team, TeamMember
+from .models import Assignment, Round
 from .samples import sample_file
 from .selectors import rounds_for_students, rounds_to_judge, teams_to_mentor
 

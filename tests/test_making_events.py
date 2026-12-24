@@ -12,9 +12,9 @@ from access.services import give_job, let_start_events
 from events import services
 from events.forms import WhatForm, WhenForm, WhoForm
 from events.models import Event, EventKind
-from hackathon.models import Team
 from mailer.models import OutboxEmail
 from registrations.services import register
+from teams.models import Team
 
 pytestmark = pytest.mark.django_db
 Stage, Status = Event.Stage, Event.Status

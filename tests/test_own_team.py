@@ -5,10 +5,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from events.models import Event, Question
-from hackathon.models import Room, Team
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import add_person
+from teams.models import Room, Team
 from teams.services import join, membership_of, new_team
 from tests.signing_up import new_team as boxes
 

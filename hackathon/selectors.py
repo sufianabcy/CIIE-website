@@ -10,9 +10,10 @@ from access.models import EventJob
 from access.parts import RUN_EVENT
 from access.selectors import events_where
 from events.models import Event
+from teams.models import Team, team_number_order
 
 from . import rubric
-from .models import Assignment, Round, RoundOutcome, Team, team_number_order
+from .models import Assignment, Round, RoundOutcome
 
 
 # --- Rooms ------------------------------------------------------------------------------------------

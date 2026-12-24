@@ -16,10 +16,10 @@ from people.finder import clean_id, find
 from people.models import normalise_email
 from spreadsheets.reading import Table, column_letter, column_name, plain, read_table
 from spreadsheets.writing import Book
+from teams.models import Team, TeamMember
 
 from . import services
 from .fields import clean_value, ensure_fields
-from .models import TeamMember
 
 
 @dataclass(frozen=True)
@@ -177,8 +177,6 @@ def _sheet_data(headers, rows, mapping):
 
 def team_preview(event, headers, rows, mapping, line_numbers, mode) -> dict:
     """What the import will do with teams, before anything is saved: a one-line summary and warnings (real row numbers)."""
-    from .models import Team
-
     column = services.team_column_for(mode)
     if mapping.get(column) is None:
         return {"summary": "", "warnings": []}

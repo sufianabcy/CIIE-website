@@ -15,9 +15,10 @@ from access.services import change_job, give_job
 from home.exports import build_export
 from tests.marking import typed_marks
 from hackathon import rubric_file, services
-from hackathon.models import Room, Round, RoundOutcome, Team, TeamMember
+from hackathon.models import Round, RoundOutcome
 from people.models import Person
 from registrations.services import register
+from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of
 
 SAMPLE = Path(__file__).with_name("rubric_sample.json")

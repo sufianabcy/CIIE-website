@@ -9,8 +9,9 @@ from django.urls import reverse
 from access.models import EventJob
 from access.services import change_job, give_job
 from hackathon.imports import kinds_for, targets
-from hackathon.models import ImportUpload, Team, TeamMember
+from hackathon.models import ImportUpload
 from registrations.services import register
+from teams.models import Team, TeamMember
 from tests.excel import xlsx
 
 pytestmark = pytest.mark.django_db

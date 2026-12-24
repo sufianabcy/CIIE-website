@@ -17,7 +17,7 @@ from tests.old_portal import OldPortal, old_portal
 
 BEFORE = {
     "attendance": None, "access": None, "checkin": "0004_ticked_on_the_list", "events": "0006_students_form_teams",
-    "hackathon": "0020_star_ratings", "people": "0005_designation_and_constants",
+    "hackathon": "0020_star_ratings", "people": "0005_designation_and_constants", "teams": None,
 }
 OLD_TABLES = [
     "hackathon_eventfaculty", "hackathon_eventfacultyevent", "hackathon_supervisor", "hackathon_supervisorevent",

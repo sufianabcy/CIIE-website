@@ -21,9 +21,10 @@ from access.selectors import event_for
 from attendance.selectors import open_links
 from events.models import Event
 from spreadsheets.writing import Book, download
+from teams.models import Room
 
 from . import rooms as room_tools
-from .models import Assignment, Attendance, Room, Round
+from .models import Assignment, Attendance, Round
 from .selectors import volunteer_rooms
 
 

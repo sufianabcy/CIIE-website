@@ -8,11 +8,12 @@ from django.utils import timezone
 from access.services import give_job
 from attendance.services import add_list, list_to_tick, make_links, untick
 from events.models import Event
-from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
+from hackathon.models import Assignment, Criterion, Round, Score
 from home.cards import cards_for
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import RegistrationError, register
+from teams.models import Room, Team, TeamMember
 from tests.signing_up import new_team
 from tests.excel import xlsx
 from tests.test_team_import import choose, upload

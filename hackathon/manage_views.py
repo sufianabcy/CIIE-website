@@ -33,13 +33,14 @@ from registrations.models import Registration
 from registrations.selectors import everyone_at
 from registrations.services import RegistrationError, add_person, cancel, cancel_all
 from teams import services as team_tools
+from teams.models import Room, Team, clean_room_code, clean_team_number, parse_room_code, team_number_order
 from teams.selectors import teams_in_order
 
 from . import fields as detail_fields
 from . import judging_views, services
 from . import rooms as room_tools
 from .forms import BaseCriterionFormSet
-from .models import Assignment, Criterion, FieldDefinition, Room, Round, Team
+from .models import Assignment, Criterion, FieldDefinition, Round
 from .selectors import events_to_copy_from
 
 
@@ -322,8 +323,6 @@ class TeamForm(forms.ModelForm):
         return name
 
     def clean_number(self):
-        from .models import clean_team_number
-
         number = clean_team_number(self.cleaned_data.get("number"))
         if number and Team.objects.filter(event=self.instance.event, number=number).exclude(pk=self.instance.pk).exists():
             raise ValidationError("Another team already has this number.")
@@ -337,8 +336,6 @@ def teams(request, slug):
     can_edit = can(request.user, "edit_teams", event)
     low, high = team_tools.size_limits(event)
     rows = []
-    from .models import team_number_order
-
     team_list = sorted(Team.objects.filter(event=event).select_related("room", "mentor").prefetch_related("members__registration__person"),
                        key=team_number_order)
     for t in team_list:
@@ -508,8 +505,6 @@ class RoomForm(forms.ModelForm):
         self.instance.event = event
 
     def clean_name(self):
-        from .models import clean_room_code, parse_room_code
-
         name = clean_room_code(self.cleaned_data["name"])
         if not parse_room_code(name):
             raise ValidationError("Use a room number like L502: the block letters, then the floor, then the two-digit room.")
@@ -972,8 +967,6 @@ def allocations(request, slug):
     ]
     extra = {}
     if can_edit:
-        from .models import team_number_order
-
         by_room = {}
         for team in sorted(Team.objects.filter(event=event).select_related("room"), key=team_number_order):
             by_room.setdefault(team.room, []).append(team)

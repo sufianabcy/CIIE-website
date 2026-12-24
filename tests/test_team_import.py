@@ -5,10 +5,11 @@ from django.db import IntegrityError, transaction
 from django.urls import reverse
 from openpyxl import Workbook
 
-from hackathon.models import FieldDefinition, ImportMapping, ImportUpload, Team, TeamMember
+from hackathon.models import FieldDefinition, ImportMapping, ImportUpload
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
+from teams.models import Team, TeamMember
 from tests.excel import rows_of, xlsx
 from tests.signing_up import new_team
 

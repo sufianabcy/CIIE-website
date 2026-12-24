@@ -13,9 +13,10 @@ from access.models import EventJob
 from access.services import give_job
 from events.models import Event
 from hackathon import services
-from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
+from hackathon.models import Assignment, Criterion, Round, Score
 from home.cards import cards_for
 from registrations.services import register
+from teams.models import Room, Team, TeamMember
 from tests.excel import xlsx
 from tests.test_people_page import Page, refused
 

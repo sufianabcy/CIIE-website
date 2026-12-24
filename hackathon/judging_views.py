@@ -17,10 +17,11 @@ from django.views.decorators.cache import never_cache
 
 from access.rules import Rights
 from access.selectors import event_for
+from teams.models import team_number_order
 
 from . import judging, rubric
 from .judging_forms import RoundForm, ShareOutForm, SheetsForm, mark_sheet
-from .models import Assignment, Round, team_number_order
+from .models import Assignment, Round
 from .selectors import events_to_copy_from, rounds_with_counts, standings
 
 

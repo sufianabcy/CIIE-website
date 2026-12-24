@@ -5,23 +5,23 @@ from datetime import timedelta
 from importlib import import_module
 
 import pytest
-from django.apps import apps
 from django.urls import reverse
 from django.utils import timezone
 
 from attendance.services import AttendanceError, add_someone, list_to_tick
 from events.models import Question
 from hackathon import services as sheets
-from hackathon.models import Team
 from mailer.models import OutboxEmail
 from people.models import Person
 from registrations.models import Registration
 from registrations.selectors import signup_state
 from registrations.services import RegistrationError, add_person, cancel, cancel_all, register
 from results.models import Result
+from teams.models import Team
 from teams.services import TeamError, join, membership_of, new_team
 from teams.signup import register_team
 from tests.excel import xlsx
+from tests.old_portal import old_names
 from tests.reading import main_words
 from tests.signing_up import new_team as boxes
 from tests.ticking import tick_here
@@ -337,7 +337,7 @@ def test_the_teams_of_the_version_before_lose_whoever_gave_their_place_back(idea
     alone, solo = team_at(ideathon, "Solo Act", "Kiran Das")
     gone = [places["Asha Rao"].pk, alone["Kiran Das"].pk]
     Registration.objects.filter(pk__in=gone).update(status=Registration.Status.CANCELLED)
-    import_module("hackathon.migrations.0024_no_place_no_team").take_out(apps, None)
+    import_module("hackathon.migrations.0024_no_place_no_team").take_out(old_names, None)
     assert names(rockets) == ["Neha Joshi", "Ravi Kumar"] and leader(rockets) == "Ravi Kumar"
     assert names(solo) == [] and Team.objects.filter(pk=solo.pk).exists()
 

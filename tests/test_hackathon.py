@@ -15,12 +15,13 @@ from access.services import change_job, give_job
 from home.exports import build_export
 from events.models import Event, EventKind, Question
 from hackathon import services
-from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
+from hackathon.models import Assignment, Criterion, Round, Score
 from people.models import Person
 from people.services import MAX_FAILED_SIGNINS, issue_temp_password
 from registrations.models import Registration
 from registrations.services import register
 from spreadsheets.reading import NotExcel
+from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of, xlsx
 from tests.marking import typed_marks
 

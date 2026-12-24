@@ -7,11 +7,11 @@ from django.utils import timezone
 
 from access.services import change_job, give_job
 from events.models import Question
-from hackathon.models import Team
 from mailer.models import OutboxEmail
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import add_person, register
+from teams.models import Team
 from teams.services import join, new_team
 from tests.reading import main_words
 from tests.ticking import tick_here

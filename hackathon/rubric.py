@@ -5,9 +5,9 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from .models import (
-    DEFAULT_BANDS, DEFAULT_PROMPTS, DEFAULT_RECOMMENDATIONS, Assignment, Round, RoundOutcome, RubricSettings, Score, Team,
-)
+from teams.models import Team
+
+from .models import DEFAULT_BANDS, DEFAULT_PROMPTS, DEFAULT_RECOMMENDATIONS, Assignment, Round, RoundOutcome, RubricSettings, Score
 
 DEFAULT_WEIGHTS = {1: Decimal("0.25"), 2: Decimal("0.35"), 3: Decimal("0.40")}
 

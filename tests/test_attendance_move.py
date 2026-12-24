@@ -10,12 +10,12 @@ from attendance.models import AttendanceList, ChangeRequest, Presence
 from attendance.selectors import how_many
 from attendance.services import list_to_tick, make_links, note
 from events.models import Event
-from hackathon.models import Room
 from people.models import Person
 from registrations.models import Registration
+from teams.models import Room
 from tests.old_portal import OldPortal, old_portal
 
-BEFORE = {"attendance": None, "checkin": "0004_ticked_on_the_list", "hackathon": "0024_no_place_no_team"}
+BEFORE = {"attendance": None, "checkin": "0004_ticked_on_the_list", "hackathon": "0024_no_place_no_team", "teams": None}
 OLD_TABLES = [
     "checkin_checkin", "checkin_checkinevent",
     "hackathon_attendancesession", "hackathon_attendancesessionevent", "hackathon_sessionmark",

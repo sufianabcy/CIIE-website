@@ -18,11 +18,12 @@ from attendance.selectors import groups_on, list_now, lists_of, noted_about, peo
 from attendance.services import AttendanceError, add_list, list_to_tick, note, one_for_each_day, one_for_each_round, remove_list, rename_list, untick
 from events.selectors import report_numbers, with_counts
 from events.models import Event
-from hackathon.models import Round, RoundOutcome, Team, TeamMember
+from hackathon.models import Round, RoundOutcome
 from home.exports import build_export
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import RegistrationError, cancel, register
+from teams.models import Team, TeamMember
 from tests.reading import words
 
 pytestmark = pytest.mark.django_db

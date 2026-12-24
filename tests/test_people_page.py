@@ -16,9 +16,10 @@ from access.parts import ORGANISER_PARTS, PRESETS
 from access.services import change_job, give_job
 from events.models import Event
 from hackathon import services
-from hackathon.models import Assignment, Attendance, Criterion, Room, Round, Score, Team, TeamMember
+from hackathon.models import Assignment, Attendance, Criterion, Round, Score
 from people.models import Person
 from registrations.services import register
+from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of, xlsx
 
 Job = EventJob.Job

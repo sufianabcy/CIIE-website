@@ -4,8 +4,8 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 
 from events.models import Event
-from hackathon.models import Team, team_number_order
 from registrations.models import Registration
+from teams.models import Team, team_number_order
 
 
 def teams_in_order(event) -> list[Team]:

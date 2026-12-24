@@ -33,7 +33,7 @@ class AttendanceList(models.Model):
         help_text="It has only the teams that go on to this round.",
     )
     room = models.ForeignKey(
-        "hackathon.Room", null=True, blank=True, on_delete=models.PROTECT, related_name="attendance_lists",
+        "teams.Room", null=True, blank=True, on_delete=models.PROTECT, related_name="attendance_lists",
         help_text="It has only the teams in this classroom.",
     )
     token = models.CharField(max_length=40, unique=True, default=new_token, editable=False)
@@ -104,7 +104,7 @@ class Presence(models.Model):
     list = models.ForeignKey(AttendanceList, on_delete=models.CASCADE, related_name="presences")
     registration = models.ForeignKey("registrations.Registration", on_delete=models.PROTECT, related_name="presences")
     team = models.ForeignKey(
-        "hackathon.Team", null=True, blank=True, on_delete=models.SET_NULL, related_name="presences",
+        "teams.Team", null=True, blank=True, on_delete=models.SET_NULL, related_name="presences",
         help_text="The one they were in at that moment.",
     )
     is_here = models.BooleanField("here")

@@ -3,10 +3,11 @@
 from django.urls import reverse
 
 from access.services import give_job
-from hackathon.models import Assignment, Criterion, Room, Round, Score, Team, TeamMember
+from hackathon.models import Assignment, Criterion, Round, Score
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
+from teams.models import Room, Team, TeamMember
 from tests.test_final_marks import marked  # noqa: F401
 
 

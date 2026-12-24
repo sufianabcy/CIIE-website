@@ -5,10 +5,10 @@ from django.urls import reverse
 
 from access.services import give_job
 from hackathon import services
-from hackathon.models import Team, TeamMember
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
+from teams.models import Team, TeamMember
 from tests.signing_up import new_team
 from tests.excel import xlsx
 from tests.test_team_import import choose, upload

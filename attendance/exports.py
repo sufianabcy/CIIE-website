@@ -3,7 +3,7 @@
 from django.utils import timezone
 
 from events.exports import PERSON_HEADERS, id_label, name_of, only_if_filled, person_columns
-from hackathon.models import team_number_order
+from teams.models import team_number_order
 
 from .models import ChangeRequest, Presence
 from .selectors import classrooms, first_presences, lists_of, people_on

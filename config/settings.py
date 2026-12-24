@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "events",
     "access",
     "registrations",
+    "teams",
     "attendance",
     "checkin",
     "results",

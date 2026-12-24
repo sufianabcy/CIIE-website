@@ -10,8 +10,9 @@ from django.utils.text import get_text_list
 from events.exports import PERSON_HEADERS, about_this_file, only_if_filled, person_columns
 from registrations.answers import answers_of
 from spreadsheets.writing import Book
+from teams.models import Team, TeamMember, team_number_order
 
-from .models import Assignment, Round, Team, TeamMember, team_number_order
+from .models import Assignment, Round
 from .services import mentor_conflicts, room_rule_warnings
 
 

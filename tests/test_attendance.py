@@ -17,11 +17,11 @@ from attendance.models import AttendanceList, ChangeRequest, Presence
 from attendance.selectors import classrooms, noted_about
 from events.selectors import report_numbers
 from hackathon.bulk import clear_students_and_teams
-from hackathon.models import Room, Team, TeamMember
 from home.exports import build_export
 from people.models import Person
 from registrations.models import Registration
 from registrations.services import register
+from teams.models import Room, Team, TeamMember
 from tests.excel import rows_of
 
 PASSWORD = "Quiet-Harbour-Lamp-71"

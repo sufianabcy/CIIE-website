@@ -28,11 +28,10 @@ from registrations.answers import read_answer
 from registrations.models import Registration
 from registrations.services import RegistrationError, add_person
 from spreadsheets.reading import Table, match_columns, plain, read_table
+from teams.models import Room, Team, TeamMember, clean_room_code, clean_team_name, clean_team_number, parse_room_code
 from teams.services import TeamError, drop_if_empty, find_team, join, leave, membership_of, named_after, new_team
 
-from .models import (
-    STAR_SCALE, Assignment, Room, Round, Score, Team, TeamMember, clean_team_name, clean_team_number, member_conflict, room_conflict,
-)
+from .models import STAR_SCALE, Assignment, Round, Score, member_conflict, room_conflict
 
 # --- Reading Excel ------------------------------------------------------------
 
@@ -228,8 +227,6 @@ def claim_teams(job) -> list[Team]:
 
 
 def get_room(event, name) -> Room | None:
-    from .models import clean_room_code, parse_room_code
-
     name = clean_room_code(name) if parse_room_code(name) else " ".join((name or "").split())
     if not name:
         return None
@@ -714,8 +711,6 @@ def import_rooms(event, upload, columns=None, only_rows=None) -> ImportReport:
         if only_rows is not None and line not in only_rows:
             continue
         data, _ = _row_data(headers, row, columns)
-        from .models import clean_room_code, parse_room_code
-
         name = clean_room_code(data.get("name"))
         if not name:
             report.problems.append(f"Row {line}: no room number.")
@@ -1187,8 +1182,6 @@ def set_volunteer_rooms(job, rooms):
 
 def rooms_from_text(event, text) -> tuple[list, list[str]]:
     """("L502, L503" -> [Room, Room], [codes not found in this event])."""
-    from .models import clean_room_code
-
     rooms, unknown = [], []
     for part in re.split(r"[,;/\n]+", str(text or "")):
         code = clean_room_code(part)

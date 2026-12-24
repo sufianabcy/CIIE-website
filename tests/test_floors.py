@@ -12,9 +12,10 @@ from access.services import change_job, give_job
 from attendance.services import make_links, note
 from hackathon import rooms as room_tools
 from hackathon import services
-from hackathon.models import Assignment, Attendance, Criterion, Room, Round, Score, Team, TeamMember, parse_room_code
+from hackathon.models import Assignment, Attendance, Criterion, Round, Score
 from people.models import Person
 from registrations.services import register
+from teams.models import Room, Team, TeamMember, parse_room_code
 from tests.excel import rows_of, xlsx
 from tests.reading import words
 

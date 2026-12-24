@@ -11,10 +11,10 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from access.rules import Rights
-from hackathon.models import Team, team_number_order
 from hackathon.rubric import eligible_team_ids
 from hackathon.selectors import volunteer_rooms
 from registrations.models import Registration
+from teams.models import Team, team_number_order
 
 from .models import AttendanceList, Presence
 

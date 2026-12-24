@@ -13,8 +13,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from attendance.selectors import last_taken
+from teams.models import Room, Team, team_number_order
 
-from .models import Assignment, Attendance, Room, Round, Team, member_conflict, volunteer_conflict
+from .models import Assignment, Attendance, Round, member_conflict, volunteer_conflict
 
 
 # --- Faculty to teams ---------------------------------------------------------------------
@@ -65,8 +66,6 @@ def random_allocate(round_, per_team=1, copy_from=None, only_unallocated=True, s
     if leftover:
         notes.append(f"{', '.join(str(f) for f in leftover)} not used: faculty split into panels of {per_team}.")
     if teams_per_jury:
-        from .models import team_number_order
-
         by_room = defaultdict(list)
         for team in teams:
             by_room[team.room_id].append(team)

@@ -17,8 +17,9 @@ from openpyxl.styles import PatternFill
 from access.services import give_job
 from home.exports import build_export
 from hackathon import services
-from hackathon.models import Round, Team, TeamMember
+from hackathon.models import Round
 from people.models import Person
+from teams.models import Room, Team, TeamMember
 from teams.services import TeamError, name_team, not_in_a_team
 from tests.excel import rows_of
 
@@ -267,8 +268,6 @@ def test_choosing_team_number_without_a_number_column_is_explained(client, hack,
 
 def test_teams_lock_once_faculty_are_allocated(client, hack, admin_user):
     """Allocations lock teams, so the leader can no longer rename."""
-    from hackathon.models import Room
-
     client.force_login(admin_user)
     step(client, start(client, hack, sheet_file()), "import")
     team2 = Team.objects.get(event=hack, number="2")

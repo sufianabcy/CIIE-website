@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from access.services import change_job, give_job
 from people.models import Person
+from teams.models import Room, Team
 
 ADD = "/admin/people/person/add/"
 
@@ -178,7 +179,6 @@ def test_a_race_at_save_time_becomes_a_message(client, admin_user, monkeypatch):
 
 
 def test_portal_forms_turn_clashes_into_form_errors(client, admin_user, make_person, make_event):
-    from hackathon.models import Room, Team
     from registrations.services import register
 
     event = make_event(kind="hackathon")

@@ -15,9 +15,10 @@ from checkin.services import forget as forget_scans
 from people.finder import find
 from registrations.models import Registration
 from registrations.services import cancel
+from teams.models import Room, Team
 from teams.services import drop_if_empty, is_used
 
-from .models import Assignment, Attendance, PersonDetails, Room, RoundOutcome, Team
+from .models import Assignment, Attendance, PersonDetails, RoundOutcome
 
 REPLACE_KINDS = ("students", "teams", "faculty")
 

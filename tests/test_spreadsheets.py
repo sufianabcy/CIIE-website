@@ -10,10 +10,11 @@ from openpyxl import Workbook, load_workbook
 from home.exports import build_export
 from events.models import Question
 from hackathon import imports, services
-from hackathon.models import ImportUpload, Team
+from hackathon.models import ImportUpload
 from registrations.services import register
 from spreadsheets.reading import NotExcel, column_name, match_columns, plain, read_table, sheet_names
 from spreadsheets.writing import Book
+from teams.models import Team
 from tests.excel import rows_of, xlsx
 from tests.source import source_files
 

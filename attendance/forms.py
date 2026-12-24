@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 
 from events.fields import MomentInput
-from hackathon.models import Room
+from teams.models import Room
 
 from .models import Presence
 

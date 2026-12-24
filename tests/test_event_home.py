@@ -12,13 +12,14 @@ from access.rules import Rights
 from access.services import change_job, give_job
 from attendance.services import add_list
 from events.models import Event
-from hackathon.models import Criterion, Room, Round, Team
+from hackathon.models import Criterion, Round
 from hackathon.rubric import decide
 from hackathon.services import allocate_teams, save_ratings
 from home.cards import cards_for
 from home.stops import coming_later, stops_of
 from home.words import moment
 from registrations.services import register
+from teams.models import Room, Team
 from tests.ticking import tick_here
 
 pytestmark = pytest.mark.django_db

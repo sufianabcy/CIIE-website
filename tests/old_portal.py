@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 
+from django.apps import apps
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
@@ -27,6 +28,16 @@ class OldPortal:
     def move(self):
         """What the next deploy does."""
         bring_forward()
+
+
+class OldNames:
+    """Today's tables, for a migration from before the teams and the rooms came out of the hackathon app: old_names.get_model(...)."""
+
+    def get_model(self, app, name):
+        return apps.get_model("teams" if app == "hackathon" and name in ("Room", "Team", "TeamMember") else app, name)
+
+
+old_names = OldNames()
 
 
 def bring_forward():
