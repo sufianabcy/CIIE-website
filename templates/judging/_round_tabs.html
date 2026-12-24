@@ -1,4 +1,5 @@
-{% comment %}The rounds of an event side by side, where a page shows one of them. rounds: all of them. round: the one shown.{% endcomment %}
+{% comment %}The rounds of an event side by side, where a page shows one of them. rounds: all of them. round: the one shown. all_count:
+the page can also show all of them together, and does so while it shows none.{% endcomment %}
 {% if rounds|length > 1 %}
-<nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Rounds">{% for each in rounds %}<a class="btn btn-sm {% if each == round %}btn-ink{% else %}btn-quiet{% endif %}" href="?round={{ each.pk }}"{% if each == round %} aria-current="page"{% endif %}>{{ each.name }}</a>{% endfor %}</nav>
+<nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Rounds">{% if all_count %}<a class="btn btn-sm {% if not round %}btn-ink{% else %}btn-quiet{% endif %}" href="?"{% if not round %} aria-current="page"{% endif %}>All rounds</a>{% endif %}{% for each in rounds %}<a class="btn btn-sm {% if each == round %}btn-ink{% else %}btn-quiet{% endif %}" href="?round={{ each.pk }}"{% if each == round %} aria-current="page"{% endif %}>{{ each.name }}</a>{% endfor %}</nav>
 {% endif %}

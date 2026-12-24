@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from django import forms
 
-from events.fields import MomentInput
+from events.fields import MomentInput, with_a_line
 
 from . import rubric
 from .models import STAR_SCALE, Criterion, Round, RubricSettings, marks_for_rating
@@ -159,11 +159,16 @@ def mark_sheet(round_, data=None) -> BaseMarkSheet:
 
 
 class SheetsForm(forms.ModelForm):
-    """What goes for all the mark sheets of an event."""
+    """What goes for all the mark sheets of an event, and what makes the best team."""
+
+    all_rounds_count = forms.TypedChoiceField(
+        label="Which team is the best one?", coerce=lambda value: value == "True", widget=forms.RadioSelect, choices=[
+            (False, with_a_line("The best one in the last round", "The rounds before only say who gets there.")),
+            (True, with_a_line("The best one in all rounds together", "You can say how much each round counts."))])
 
     class Meta:
         model = RubricSettings
-        fields = ["guidance", "eliminate_teams"]
+        fields = ["guidance", "eliminate_teams", "all_rounds_count"]
         labels = {"guidance": "A note for the judges", "eliminate_teams": "Only some teams go on to the next round"}
         help_texts = {"guidance": "It stands at the top of every mark sheet.",
                       "eliminate_teams": "After a round an admin ticks the teams that go on. Off: every team is in every round."}
@@ -171,8 +176,37 @@ class SheetsForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.rounds = list(self.instance.event.rounds.all())
         if not self.instance.event.has("rounds"):
             del self.fields["eliminate_teams"]
+        if len(self.rounds) < 2:
+            del self.fields["all_rounds_count"]
+            self.rounds = []
+        for round_ in self.rounds:
+            self.fields[f"share_{round_.pk}"] = forms.IntegerField(
+                label=round_.name, required=False, min_value=0, max_value=100,
+                initial=None if round_.weight is None else round(round_.weight * 100))
+
+    def shares(self) -> list:
+        """The boxes that say how much each round counts, out of 100."""
+        return [self[f"share_{round_.pk}"] for round_ in self.rounds]
+
+    def clean(self):
+        cleaned = super().clean()
+        shares = [cleaned.get(f"share_{round_.pk}") for round_ in self.rounds]
+        if cleaned.get("all_rounds_count") and any(share is not None for share in shares) and not any(self[name].errors for name in self.fields):
+            together = sum(share or 0 for share in shares)
+            if None in shares or together != 100:
+                raise forms.ValidationError(f"Together the rounds have to count 100. They count {together} now.")
+        return cleaned
+
+    def save(self, commit=True):
+        if self.cleaned_data.get("all_rounds_count"):
+            for round_ in self.rounds:
+                share = self.cleaned_data[f"share_{round_.pk}"]
+                round_.weight = None if share is None else Decimal(share) / 100
+                round_.save(update_fields=["weight"])
+        return super().save(commit)
 
 
 class ShareOutForm(forms.Form):

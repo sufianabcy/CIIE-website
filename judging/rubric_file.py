@@ -86,6 +86,14 @@ def round_dict(round_) -> dict:
     }
 
 
+def _weights(rounds) -> list:
+    """How much each round counts. In a file they add up to 1, so of three rounds that count the same the last one has 0.34."""
+    weights = [rubric.weight(round_) for round_ in rounds]
+    if weights and all(round_.weight is None for round_ in rounds):
+        weights[-1] += 1 - sum(weights)
+    return [_number(weight) for weight in weights]
+
+
 def export_rubric(event) -> dict:
     settings_row = rubric.settings_for(event)
     rounds = list(Round.objects.filter(event=event).prefetch_related("criteria"))
@@ -95,7 +103,7 @@ def export_rubric(event) -> dict:
         "guidance": settings_row.guidance,
         "bands": band_rows(event),
         "self_score_out_of": settings_row.self_score_max,
-        "round_weights": [_number(rubric.weight(r)) for r in rounds],
+        "round_weights": _weights(rounds) if settings_row.all_rounds_count else None,
         "recommendations": list(settings_row.recommendations or []),
         "red_flags": list(settings_row.red_flags or []),
         "rounds": [round_dict(r) for r in rounds],
@@ -399,5 +407,6 @@ def apply(event, spec) -> dict:
     settings_row.self_score_max = spec["self_score_out_of"]
     settings_row.recommendations = spec["recommendations"]
     settings_row.red_flags = spec["red_flags"]
+    settings_row.all_rounds_count = event.is_hackathon or spec["round_weights"] is not None
     settings_row.save()
     return result

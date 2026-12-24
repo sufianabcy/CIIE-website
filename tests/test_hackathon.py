@@ -953,7 +953,7 @@ def test_import_auto_matches_by_header_and_shows_columns_by_letter(client, hack,
     body = page.content.decode()
     assert "What is each column?" in body
     # Each Excel column with its letter, its name, an example of what is in it and the guessed use.
-    assert "A &ensp;Student Name Asha " in words(body)
+    assert "A Student Name Asha " in words(body)
     assert re.search(r'name="col_3".*?<option value="f:shirt" selected>', body, re.S)
     assert [c["target"] for c in page.context["columns"]] == ["name", "email", None, "f:shirt", "student_id"]
     assert "Not matched to any field, so ignored: C (column 3): Shoe size" in body

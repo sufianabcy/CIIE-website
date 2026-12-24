@@ -221,7 +221,7 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .said-more > summary { padding-top: var(--s-100); border-top: 1px solid var(--line); font-weight: 600; cursor: pointer; }
 .said-more .said { margin-top: var(--s-100); }
 
-/* The teams of a round, the best first: hackathon/standings.html, whose rows fold out, and hackathon/who_goes_on.html, to tick */
+/* The teams of a round, the best first: judging/marks.html, whose rows fold out, and judging/who_goes_on.html, to tick */
 .place-mark { display: grid; place-items: center; min-width: 32px; height: 32px; border-radius: var(--r-full); background: var(--surface-2); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .names summary { cursor: pointer; list-style: none; }
 .names summary::-webkit-details-marker { display: none; }
@@ -237,7 +237,7 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .goes-on { display: flex; align-items: center; gap: var(--s-100); white-space: nowrap; }
 .goes-on .form-control { width: 88px; }
 
-/* The lines of a mark sheet while it is made: hackathon/round.html */
+/* The lines of a mark sheet while it is made: judging/round.html */
 .sheet-line { margin: 0 0 var(--s-100); padding: var(--s-200); border: 1px solid var(--line); border-radius: var(--r-2xl); }
 .sheet-line:has(.sheet-drop :checked) { opacity: .5; }
 .sheet-boxes { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: var(--s-100); }
@@ -249,7 +249,7 @@ a.place-who:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px
 .form-more { margin-bottom: var(--s-300); }
 .form-more > summary { margin-bottom: var(--s-200); font-weight: 600; }
 
-/* What is on a mark sheet: hackathon/rounds.html */
+/* What is on a mark sheet: judging/rounds.html */
 .sheet-list { margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; }
 .sheet-list li { display: flex; justify-content: space-between; gap: var(--s-200); padding: 6px 0; border-top: 1px solid var(--line); }
 .sheet-list li:last-child { font-weight: 600; }
@@ -278,7 +278,7 @@ a.turn:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .turn-note { padding: var(--s-75) var(--s-200); background: var(--surface-2); font-size: 14px; line-height: 20px; color: var(--muted); }
 @media print { .print-part + .print-part { break-before: page; } }
 
-/* A long list to tick: hackathon/judge_teams.html */
+/* A long list to tick: judging/judge.html */
 .tick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s-75); margin: 0 0 var(--s-300); padding: 0; list-style: none; }
 .tick-list .choice { width: 100%; height: 100%; align-items: flex-start; }
 .tick-list .choice:has(:disabled) { background: var(--surface-2); cursor: default; opacity: .75; }
@@ -287,8 +287,13 @@ a.turn:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .mate-line { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--s-100); margin-bottom: var(--s-200); }
 @media (max-width: 575.98px) { .mate-line { padding-bottom: var(--s-200); border-bottom: 1px solid var(--line); } }
 
-/* Boxes that only matter with another answer: the answers of a question to pick from, the times of sign-up, and a new team */
+/* A short box for each round, next to each other: judging/mark_sheets.html */
+.share-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-100); align-items: end; }
+
+/* Boxes that only matter with another answer: the answers of a question to pick from, the times of sign-up, a new team, and how
+   much each round counts */
 .choices-only { display: none; }
 form:has([name="kind"]:is([value="choice"], [value="multi_choice"]):checked) .choices-only { display: block; }
 form:has([name="entry"]:not([value="signup"]):checked) .field:has([name^="registration_"][type="datetime-local"]) { display: none; }
 form:has([name="team-lead"]):not(:has([name="team-lead"][value="yes"]:checked)) .team-boxes { display: none; }
+form:has([name="all_rounds_count"][value="False"]:checked) .shares { display: none; }

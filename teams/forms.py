@@ -5,9 +5,8 @@ import re
 
 from django import forms
 from django.db.models import Count
-from django.utils.html import format_html
 
-from events.fields import MomentInput
+from events.fields import MomentInput, with_a_line
 from people.finder import id_or_email
 from people.models import Person
 
@@ -87,8 +86,8 @@ class SignUpTeamForm(NewTeamForm):
     whose teams have more than one person."""
 
     lead = forms.ChoiceField(label="Do you have a team?", widget=forms.RadioSelect, choices=[
-        ("yes", format_html("<strong>I lead a team</strong><small>Name it and add your teammates. They get a place too, and an email.</small>")),
-        ("no", format_html("<strong>Not yet, or I don't lead it</strong><small>You get a place on your own. A leader can add you, or you start a team later.</small>")),
+        ("yes", with_a_line("I lead a team", "Name it and add your teammates. They get a place too, and an email.")),
+        ("no", with_a_line("Not yet, or I don't lead it", "You get a place on your own. A leader can add you, or you start a team later.")),
     ])
     field_order = ["lead", "name"]
 

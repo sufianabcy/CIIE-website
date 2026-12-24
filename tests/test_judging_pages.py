@@ -34,12 +34,6 @@ def ideathon(make_event, organiser):
 
 
 @pytest.fixture
-def judge_at(make_person):
-    """A new judge: judge_at(event, "Prof. Asha")."""
-    return lambda event, name="Prof. One": give_job(event, make_person(full_name=name), Job.JUDGE)[0]
-
-
-@pytest.fixture
 def boss(client, admin_user):
     client.force_login(admin_user)
     return admin_user

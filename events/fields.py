@@ -1,6 +1,12 @@
 """Boxes that several forms ask for."""
 
 from django import forms
+from django.utils.html import format_html
+
+
+def with_a_line(name, line):
+    """Something to pick, with a line under it that says what it is."""
+    return format_html("<strong>{}</strong><small>{}</small>", name, line)
 
 
 class MomentInput(forms.DateTimeInput):

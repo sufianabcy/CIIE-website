@@ -1,10 +1,11 @@
 """Reading pages the way a person does: the words, without the code around them."""
 
 import re
+from html import unescape
 
 
 def words(html) -> str:
-    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
+    return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
 
 
 def main_words(answer) -> str:

@@ -7,7 +7,7 @@ import pytest
 from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 
-from judging.models import Assignment, Round, Score
+from judging.models import Assignment, Round, RubricSettings, Score
 from tests.old_portal import OldPortal, old_portal
 
 
@@ -46,3 +46,14 @@ def test_marks_from_before_are_still_there_and_their_history_goes_on(old):
     ContentType.objects.clear_cache()
     for model in (Round, Assignment, Score):
         assert ContentType.objects.get_for_model(model).pk == kinds[model._meta.model_name]
+
+
+def test_all_rounds_count_at_the_hackathons_from_before(old):
+    """And at the other events, the last round decided who is filled in as the winner."""
+    now = timezone.now()
+    for kind in ("hackathon", "ideathon"):
+        event = old.table("events.Event").create(title=kind, slug=kind, kind=old.table("events.EventKind").get(slug=kind),
+                                                 starts_at=now, ends_at=now + timedelta(hours=5), status="published")
+        old.table("hackathon.RubricSettings").create(event=event)
+    old.move()
+    assert dict(RubricSettings.objects.values_list("event__slug", "all_rounds_count")) == {"hackathon": True, "ideathon": False}

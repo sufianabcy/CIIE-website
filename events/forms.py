@@ -4,16 +4,10 @@ from django import forms
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.formats import date_format
-from django.utils.html import format_html
 
 from .blocks import BLOCKS
-from .fields import MomentInput
+from .fields import MomentInput, with_a_line
 from .models import Event, EventKind, Question
-
-
-def _with_a_line(name, line):
-    """Something to pick, with a line under it that says what it is."""
-    return format_html("<strong>{}</strong><small>{}</small>", name, line)
 
 
 class KindField(forms.ModelChoiceField):
@@ -22,7 +16,7 @@ class KindField(forms.ModelChoiceField):
     widget = forms.RadioSelect
 
     def label_from_instance(self, kind):
-        return _with_a_line(kind.name, kind.summary)
+        return with_a_line(kind.name, kind.summary)
 
 
 class WhatForm(forms.ModelForm):
@@ -90,7 +84,7 @@ class WhoForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         event = self.instance
-        self.fields["entry"].choices = [(entry, _with_a_line(*event.in_words(entry))) for entry in event.entries]
+        self.fields["entry"].choices = [(entry, with_a_line(*event.in_words(entry))) for entry in event.entries]
         self.initial["entry"] = event.entry
         if len(event.entries) == 1:
             self.fields.clear()

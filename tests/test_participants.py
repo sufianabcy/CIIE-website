@@ -174,7 +174,7 @@ def test_someone_new_needs_a_name_and_an_id_or_an_email(ask, ideathon, make_pers
     assert "Give their email or their KL ID." in main_words(page) and "(optional)" not in main_words(page).split("More about them")[0]
     make_person(full_name="Ravi Kumar", email="ravi@example.com", student_id="2300011112")
     page = ask("participant_new", ideathon, data={"d-f_name": "Asha Rao", "d-f_student_id": "2300011111", "d-f_email": "ravi@example.com"})
-    assert "whose KL ID is 2300011112" in main_words(page).replace("&#x27;", "'")
+    assert "whose KL ID is 2300011112" in main_words(page)
     page = ask("participant_new", ideathon, data={"d-f_name": "Asha Rao", "d-f_student_id": "2300011111", "d-f_phone": "12"})
     assert page.context["more_open"] and not ideathon.registrations.exists()
 
@@ -249,7 +249,7 @@ def test_the_ticked_people_get_a_team(ask, ideathon, place):
     page = ask("participants_ticked", ideathon, data={**sure, "team": rockets.pk})
     assert said(page) == ["2 people are in Rockets now."] and page.redirect_chain[-1][0] == reverse("participants", args=[ideathon.slug])
     full = ask("participants_ticked", ideathon, data={"ids": kiran.pk, "do": "team", "sure": 1, "team": rockets.pk})
-    assert "Rockets has 3 members; teams here have at most 3, so 1 more won't fit." in main_words(full).replace("&#x27;", "'")
+    assert "Rockets has 3 members; teams here have at most 3, so 1 more won't fit." in main_words(full)
     assert said(ask("participants_ticked", ideathon, data={"ids": [asha.pk, kiran.pk], "do": "team", "sure": 1, "new_name": " Comets "})) == ["2 people are in Comets now."]
     assert teams_of(ideathon) == {"Comets": ["Asha Rao", "Kiran Das"], "Rockets": ["Meera Iyer", "Ravi Kumar"]}
 
@@ -334,8 +334,9 @@ def test_the_answers_question_by_question(ask, ideathon, answered):
     }
     text = main_words(page)
     assert "7 of 8 answered, and could pick more than one" in text and "An old question" not in text and "Show all 7" in text
-    assert "Thing &lt;0&gt; Student 0" in text and "1 person still has to answer" in text
+    assert "Thing <0> Student 0" in text and "1 person still has to answer" in text
     html = page.content.decode()
+    assert "Thing &lt;0&gt;" in html and "Thing <0>" not in html
     assert '<a href="https://example.com/mine" target="_blank" rel="noopener nofollow">' in html and 'href="javascript:' not in html
     who = ask("participants", ideathon, show="unanswered")
     assert [somebody.person.full_name for somebody in who.context["people"]] == ["Fatima Sheikh"] and "Answers missing 1" in main_words(who)

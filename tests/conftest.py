@@ -87,6 +87,12 @@ def event(make_event, organiser):
 
 
 @pytest.fixture
+def judge_at(make_person):
+    """A new judge: judge_at(event, "Prof. Asha")."""
+    return lambda event, name="Prof. One": give_job(event, make_person(full_name=name), "judge")[0]
+
+
+@pytest.fixture
 def place_of(make_person):
     """The place that somebody with this name gets at an event."""
 

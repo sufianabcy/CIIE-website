@@ -1,0 +1,15 @@
+{% extends "judging/marks.html" %}
+{% comment %}How the teams did in all rounds together, the best first. rows: [(selectors.Place, [(round, its marks there, out of 100, or None)])].
+shares: {round: how much it counts, in percent}, unless they count the same.{% endcomment %}
+{% block explained %}The best team comes first. {% if shares %}{% for round, percent in shares.items %}{{ round.name }} counts {{ percent }}%{% if not forloop.last %}, {% endif %}{% endfor %}.{% else %}Every round counts the same.{% endif %} Open a round to see what each judge gave.{% endblock %}
+{% block standings %}
+<ol class="names mb-4">
+  {% for row, in_rounds in rows %}
+  <li class="tick" data-testid="place">
+    <span class="place-mark">{{ row.place|default:"–" }}</span>
+    <span class="tick-name">{{ row.team.name }}<small>{% if row.scores %}{% for round, percent in in_rounds %}{{ round.name }} {% if percent is None %}–{% else %}{{ percent.normalize }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}{% else %}No marks yet{% endif %}</small></span>
+    <span class="tick-when">{% if row.total is not None %}<strong>{{ row.total.normalize }}</strong> <small>out of 100</small>{% endif %}</span>
+  </li>
+  {% endfor %}
+</ol>
+{% endblock %}

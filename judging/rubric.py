@@ -13,11 +13,12 @@ DEFAULT_WEIGHTS = {1: Decimal("0.25"), 2: Decimal("0.35"), 3: Decimal("0.40")}
 
 
 def settings_for(event) -> RubricSettings:
-    """What goes for all the mark sheets of an event. A hackathon starts with more on them than the other kinds."""
+    """What goes for all the mark sheets of an event. A hackathon starts with more on them than the other kinds, and there all
+    rounds count. At the others the last round decides, since only the best teams get to it."""
     if event.is_hackathon:
         start = {"recommendations": DEFAULT_RECOMMENDATIONS}
     else:
-        start = {"self_score_max": None, "eliminate_teams": event.has("rounds")}
+        start = {"self_score_max": None, "eliminate_teams": event.has("rounds"), "all_rounds_count": False}
     row, _ = RubricSettings.objects.get_or_create(event=event, defaults={"bands": DEFAULT_BANDS, **start})
     return row
 
@@ -55,12 +56,20 @@ def prompts(round_) -> list[str]:
 
 
 def weight(round_) -> Decimal:
+    """How much a round counts, out of 1: what was chosen for it, or else as much as the others."""
     if round_.weight is not None:
         return round_.weight
     rounds = list(Round.objects.filter(event=round_.event).values_list("position", flat=True))
-    if len(rounds) == 3 and round_.position in DEFAULT_WEIGHTS:
+    if round_.event.is_hackathon and len(rounds) == 3 and round_.position in DEFAULT_WEIGHTS:
         return DEFAULT_WEIGHTS[round_.position]
     return (Decimal(1) / len(rounds)).quantize(Decimal("0.01")) if rounds else Decimal(0)
+
+
+def shares(rounds) -> dict[int, Decimal]:
+    """{round id: how much it counts}, for all the rounds of an event. They are 1 together, also when the weights are not."""
+    weights = {round_.pk: weight(round_) for round_ in rounds}
+    together = sum(weights.values()) or 1
+    return {pk: each / together for pk, each in weights.items()}
 
 
 def weights_problem(event) -> str:
@@ -228,7 +237,8 @@ def copy_rubric(source_event, target_event):
         dst.save(update_fields=["key_criterion"])
         made += 1
     src_settings, dst_settings = settings_for(source_event), settings_for(target_event)
-    for field in ("bands", "red_flags", "self_score_max", "recommendations", "guidance", "eliminate_teams"):
+    same = ["bands", "red_flags", "self_score_max", "recommendations", "guidance", "eliminate_teams"]
+    for field in same + ([] if target_event.is_hackathon else ["all_rounds_count"]):  # at a hackathon they always do
         setattr(dst_settings, field, getattr(src_settings, field))
     dst_settings.save()
     return made

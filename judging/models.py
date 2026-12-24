@@ -255,7 +255,8 @@ DEFAULT_RECOMMENDATIONS = ["Pursue as a startup", "Refine and re-test", "Pivot t
 
 
 class RubricSettings(models.Model):
-    """Per hackathon: scoring bands, red flags, the self-score scale and recommendation categories."""
+    """What goes for all the mark sheets of an event: bands, red flags, the self-score scale, the recommendations to pick from,
+    whether every team is in every round, and what makes the best one."""
 
     event = models.OneToOneField("events.Event", on_delete=models.CASCADE, related_name="rubric_settings")
     bands = models.JSONField(default=list, help_text="Highest first: name and the lowest percentage, e.g. Strong from 85%.")
@@ -267,6 +268,10 @@ class RubricSettings(models.Model):
         "teams are eliminated between rounds", default=False,
         help_text="Off: every team goes through every round. On: after each round an admin confirms which teams go on, "
                   "using the round's advance rule; the others stop.",
+    )
+    all_rounds_count = models.BooleanField(
+        default=True, db_default=True,
+        help_text="On: the best team has the best marks in all rounds together. Off: in the last round.",
     )
     recommendations = models.JSONField(default=list, blank=True)
 

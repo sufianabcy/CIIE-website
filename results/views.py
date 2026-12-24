@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 
 from access.rules import can
 from access.selectors import event_for
-from judging.selectors import best_teams
+from judging.selectors import deciding_rounds, first_places, missing_sheets
 
 from . import services
 from .forms import Prizes
@@ -39,20 +39,25 @@ def winners(request, slug):
 @login_required
 def choose(request, slug):
     event = _event(request, slug)
-    who, chosen, round_ = entrants(event), prizes(event), None
+    who, chosen, best, rounds = entrants(event), prizes(event), {}, []
     if chosen:
         keys = {frozenset(one.pk for one in registrations): key for key, (_, registrations) in who.items()}
         initial = [{"name": prize.name, "winner": keys.get(frozenset(result.registration_id for result in prize.results), "")} for prize in chosen]
     else:
-        round_, best = best_teams(event, len(USUAL)) if can(request.user, "see_marks", event) else (None, [])
-        initial = [{"name": name, "winner": f"team-{best[n].pk}" if n < len(best) else ""} for n, name in enumerate(USUAL)]
+        rounds = deciding_rounds(event) if can(request.user, "see_marks", event) else []
+        best = first_places(event, len(USUAL)) if rounds else {}
+        alone = {place: f"team-{teams[0].pk}" for place, teams in best.items() if len(teams) == 1}  # a person decides between the others
+        initial = [{"name": name, "winner": alone.get(place, "")} for place, name in enumerate(USUAL, start=1)]
     form = Prizes(request.POST or None, initial=initial, prefix="prize",
                   form_kwargs={"winners": [(key, name) for key, (name, _) in who.items()]})
     if request.method == "POST" and form.is_valid():
         if services.choose(event, [(name, who[key][1]) for name, key in form.chosen], by=request.user):
             messages.success(request, "Saved. Now someone else looks at them once more.")
         return redirect("event_home" if not form.chosen else "event_winners", slug)
-    return render(request, "results/choose.html", {"event": event, "form": form, "who": who, "from_round": round_, "chosen": chosen})
+    return render(request, "results/choose.html", {
+        "event": event, "form": form, "who": who, "chosen": chosen, "from_rounds": rounds, "missing": missing_sheets(rounds),
+        "same_marks": [teams for teams in best.values() if len(teams) > 1],
+    })
 
 
 @login_required

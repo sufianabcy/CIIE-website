@@ -316,7 +316,7 @@ def test_run_events_lists_what_waits_then_what_comes_then_what_was(run, client, 
     listed = lambda: {title: list(events) for title, events in client.get(reverse("manage")).context["groups"] if events}  # noqa: E731
 
     client.force_login(organiser)
-    assert listed() == {"Now and next": [asked, soon, later], "Past and cancelled": [cancelled, was]}
+    assert listed() == {"Now and next": [soon, asked, later], "Past and cancelled": [cancelled, was]}
     client.force_login(admin_user)
     groups = listed()
     assert groups["Waiting for your yes"] == [asked] and set(groups["Now and next"]) == {soon, later, other}

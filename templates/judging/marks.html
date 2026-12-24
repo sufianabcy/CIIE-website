@@ -10,13 +10,14 @@ missing: how many mark sheets are not in. next_round: where teams can go on to; 
   <div>
     <span class="eyebrow">{{ event.title }}</span>
     <h1 class="heading-3">Marks</h1>
-    <p>The best team comes first. The marks of a team are what its judges gave it on average. Open a team to see each judge's marks.</p>
+    <p>{% block explained %}The best team comes first. The marks of a team are what its judges gave it on average. Open a team to see each judge's marks.{% endblock %}</p>
   </div>
   {% if rows and can.download %}<a class="btn btn-quiet" data-testid="final-marks" href="{% url 'event_export' event.slug 'marks' %}">{% include "ui/icon.html" with name="download" %}Excel file</a>{% endif %}
 </header>
 {% if rows %}
 {% include "judging/_round_tabs.html" %}
 {% include "judging/_missing_sheets.html" %}
+{% block standings %}
 <ol class="names mb-4">
   {% for row in rows %}
   <li data-testid="standing">
@@ -43,6 +44,7 @@ missing: how many mark sheets are not in. next_round: where teams can go on to; 
   {% endfor %}
 </ol>
 {% if next_round and can.is_admin %}<a class="btn btn-primary" href="{% url 'event_who_goes_on' event.slug round.pk %}">{% if decided %}Change{% else %}Choose{% endif %} who goes on to {{ next_round.name }}</a>{% endif %}
+{% endblock %}
 {% else %}
 <div class="empty-state mb-4">
   <div class="empty-icon">{% include "ui/icon.html" with name="star-four" %}</div>

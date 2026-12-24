@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load ui %}
 {% comment %}What goes for all the mark sheets of an event. form: judging.forms.SheetsForm.{% endcomment %}
 {% block title %}All the mark sheets · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
@@ -15,8 +16,17 @@
   <form class="form-card" method="post" novalidate data-validate>{% csrf_token %}
     {% include "ui/field.html" with field=form.guidance %}
     {% if form.eliminate_teams %}<div class="switches">{% include "ui/switch.html" with field=form.eliminate_teams %}</div>{% endif %}
+    {% if form.all_rounds_count %}
+    {% include "ui/field.html" with field=form.all_rounds_count %}
+    <fieldset class="shares mb-4">
+      <legend class="form-label">How much does each round count?</legend>
+      <div class="share-boxes">{% for share in form.shares %}<div><label class="form-label" for="{{ share.auto_id }}">{{ share.label }}</label>{{ share|add_class:"form-control form-control-lg" }}{% for error in share.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>{% endfor %}</div>
+      <div class="form-text">Together they are 100. Leave them all empty, and every round counts the same.</div>
+      {% for error in form.non_field_errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+    </fieldset>
+    {% endif %}
     <button class="btn btn-primary btn-lg w-100" type="submit">Save</button>
   </form>
-  <div class="link-row mt-3"><a href="{% url 'hackathon_rubric_settings' event.slug %}?all=1">More: names for good and bad marks, red flags, how much each round counts</a></div>
+  <div class="link-row mt-3"><a href="{% url 'hackathon_rubric_settings' event.slug %}?all=1">More: names for good and bad marks, and red flags</a></div>
 </div>
 {% endblock %}

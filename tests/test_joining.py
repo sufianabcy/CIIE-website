@@ -148,7 +148,7 @@ def test_someone_can_be_named_once(ideathon, make_person):
 def test_signing_up_without_a_team(client, ideathon, make_person):
     client.force_login(make_person())
     url = reverse("register", args=[ideathon.slug])
-    page = client.get(url).content.decode()
+    page = main_words(client.get(url))
     assert "I lead a team" in page and "Not yet, or I don't lead it" in page
     assert "This field is required." in client.post(url, {"team-name": "Rockets"}).content.decode()  # one of the two
     done = client.post(url, {"team-lead": "no", "team-name": "Left over"}, follow=True)

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% comment %}Choosing who gets which prize. who: everyone who can win something. from_round: the best teams of this round are filled in.{% endcomment %}
+{% comment %}Choosing who gets which prize. who: everyone who can win something. from_rounds: the best teams of these rounds are filled
+in. same_marks: the teams that share a place, so nobody is filled in there. missing: how many mark sheets are not in yet.{% endcomment %}
 {% block title %}Winners · {{ event.title }}{% endblock %}
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block content %}
@@ -13,7 +14,13 @@
   </div>
 </header>
 {% if who %}
-{% if from_round %}<div class="alert alert-info" data-testid="from-round">The teams with the best marks in {{ from_round.name }} are filled in. Change them if you like.</div>{% endif %}
+{% if from_rounds %}
+<div class="alert alert-info" data-testid="best-teams">
+  <p class="mb-0">The teams with the best marks in {% if from_rounds|length == 1 %}{{ from_rounds.0.name }}{% else %}all rounds together{% endif %} are filled in. Change them if you like.</p>
+  {% for teams in same_marks %}<p class="mt-2 mb-0">{% for team in teams %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<strong>{{ team.name }}</strong>{% endfor %} have the same marks, so you choose their places.</p>{% endfor %}
+</div>
+{% if missing %}<div class="alert alert-warning">{{ missing }} mark sheet{{ missing|pluralize }} {{ missing|pluralize:"is,are" }} not in yet, so this can still change.</div>{% endif %}
+{% endif %}
 <form class="form-card" method="post" novalidate>{% csrf_token %}
   {{ form.management_form }}
   {% for error in form.non_form_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}

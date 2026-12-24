@@ -91,7 +91,7 @@ def event_detail(request, slug):
 def manage(request):
     """The events someone runs: for an admin first the ones that wait for a yes, then what comes next, then the past. Everyone
     who runs none, and may not start one, has what they do at events on My events."""
-    events = list(with_counts(events_where(request.user)).select_related("kind").order_by("starts_at"))
+    events = list(with_counts(events_where(request.user)).select_related("kind").order_by("starts_at", "title", "pk"))
     if not events and not may_start_events(request.user):
         return redirect("my_events")
     waiting, ahead, past = [], [], []

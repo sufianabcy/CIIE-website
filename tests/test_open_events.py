@@ -80,7 +80,7 @@ def test_open_for_students_is_a_choice_on_the_page_who_can_come(client, organise
     client.post(reverse("event_publish", args=[event.slug]))  # and it is there, without an admin's yes
     client.logout()
     page = words(client.get(event.get_absolute_url()).content.decode())
-    assert "Open for all KL students" in page and "You don&#x27;t have to sign up. Just come, and say your KL ID at the door." in page
+    assert "Open for all KL students" in page and "You don't have to sign up. Just come, and say your KL ID at the door." in page
     assert "Register for free" not in page
     assert "No sign-up, just come" in client.get(reverse("event_list")).content.decode()
 

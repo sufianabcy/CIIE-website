@@ -1149,7 +1149,7 @@ def rubric_settings(request, slug):
     if not event.is_hackathon and "all" not in request.GET:
         return redirect("event_mark_sheets", slug)
     settings_row = rubric.settings_for(event)
-    rounds = list(Round.objects.filter(event=event))
+    rounds = list(Round.objects.filter(event=event)) if event.is_hackathon else []  # elsewhere, how much they count is on event_mark_sheets
     if request.method == "POST" and request.POST.get("action") == "copy":
         source = get_object_or_404(events_to_copy_from(event, request.user), pk=request.POST.get("source"))
         made = rubric.copy_rubric(source, event)

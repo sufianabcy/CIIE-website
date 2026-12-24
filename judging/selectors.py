@@ -113,11 +113,68 @@ def standings(round_) -> list[Standing]:
     return rows
 
 
-def best_teams(event, many: int) -> tuple[Round | None, list[Team]]:
-    """The last round that has marks, and the teams with the best ones in it."""
-    marked = event.rounds.filter(assignments__submitted_at__isnull=False) if event.has("judges") else event.rounds.none()
-    round_ = marked.order_by("position").distinct().last()
-    return round_, [row.team for row in standings(round_)[:many] if row.score] if round_ else []
+@dataclass
+class Place:
+    """How one team did at the event as a whole."""
+
+    team: Team
+    scores: dict[int, dict]  # {round id: rubric.average_of}, for the rounds in which it has marks
+    percents: dict[int, Decimal]  # {round id: the same, out of 100}
+    total: Decimal | None = None  # all rounds together, out of 100: only where they count, and once it has marks in each of them
+    place: int = 0  # as in Standing
+
+
+def ranking(event) -> list[Place]:
+    """The teams of an event, the best first. Usually the last round decides: a team that has marks in it is before one that
+    only got to an earlier round. Where all rounds count, the teams with marks in the most rounds come first, and among them
+    the one with the best marks in all of these together."""
+    rounds = list(event.rounds.prefetch_related("criteria"))
+    all_count, shares = rubric.settings_for(event).all_rounds_count, rubric.shares(rounds)
+    sheets = defaultdict(list)
+    for round_ in rounds:
+        for sheet in rubric.sheets_of(round_).filter(submitted_at__isnull=False).prefetch_related("scores"):
+            sheets[round_.pk, sheet.team_id].append(sheet)
+    ranked = []
+    for team in event.teams.all():
+        in_these = [round_ for round_ in rounds if (round_.pk, team.pk) in sheets]
+        scores = {round_.pk: rubric.average_of(round_, sheets[round_.pk, team.pk]) for round_ in in_these}
+        row = Place(team, scores, {round_.pk: rubric.percent(round_, scores[round_.pk]["total"]) for round_ in in_these})
+        together = sum((row.percents[pk] * shares[pk] for pk in scores), Decimal(0)).quantize(Decimal("0.01"))
+        if all_count and in_these and len(in_these) == len(rounds):
+            row.total = together
+        if all_count:
+            marks = (len(in_these), together)
+        else:
+            marks = (in_these[-1].position, scores[in_these[-1].pk]["total"]) if in_these else (-1, Decimal(0))
+        ranked.append((marks, row))
+    ranked.sort(key=lambda one: (-one[0][0], -one[0][1], team_number_order(one[1].team)))
+    in_order = [marks for marks, _ in ranked]
+    for marks, row in ranked:
+        row.place = in_order.index(marks) + 1 if row.scores else 0
+    return [row for _, row in ranked]
+
+
+def first_places(event, many: int) -> dict[int, list[Team]]:
+    """{1: the best team, 2: ...}, up to this place. Teams with the same marks are on one place together, and the places after
+    it that they would have filled are not there."""
+    places = defaultdict(list)
+    for row in ranking(event):
+        if 0 < row.place <= many:
+            places[row.place].append(row.team)
+    return dict(places)
+
+
+def deciding_rounds(event) -> list[Round]:
+    """The rounds that say who is best: the last one that has marks, or all of them where all rounds count. None before there
+    are any marks."""
+    rounds = list(event.rounds.annotate(handed_in=Count("assignments__submitted_at"))) if event.has("judges") else []
+    marked = [round_ for round_ in rounds if round_.handed_in]
+    return rounds if marked and rubric.settings_for(event).all_rounds_count else marked[-1:]
+
+
+def missing_sheets(rounds) -> int:
+    """How many mark sheets of these rounds are not in yet."""
+    return sum(rubric.sheets_of(round_).filter(submitted_at__isnull=True).count() for round_ in rounds)
 
 
 def judged_teams(event) -> dict[int, list[Team]]:

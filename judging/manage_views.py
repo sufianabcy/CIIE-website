@@ -27,7 +27,7 @@ from teams.models import team_number_order
 from . import allocation, rubric, services
 from .forms import ChangeMarksForm, RoundForm, ShareOutForm, SheetsForm, mark_sheet
 from .models import Assignment, Round
-from .selectors import chosen_round, events_to_copy_from, rounds_with_counts, standings
+from .selectors import chosen_round, deciding_rounds, events_to_copy_from, missing_sheets, ranking, rounds_with_counts, standings
 
 
 def _event(request, slug, right=RUN_EVENT, block="judges"):
@@ -292,19 +292,25 @@ def judges_clear(request, slug):
 @never_cache
 @login_required
 def marks(request, slug):
-    """The teams of a round, the best first, each with the mark sheets of its judges."""
+    """The teams of a round, the best first, each with the mark sheets of its judges. Where all rounds count, there is also a
+    page with all of them together, and it comes first."""
     event = event_for(request.user, slug, "see_marks", "judges")
     if event.is_hackathon:
         return redirect("hackathon_marks", slug)
-    all_rounds = list(event.rounds.all())
-    marked = [round_ for round_ in all_rounds if round_.assignments.filter(submitted_at__isnull=False).exists()]
-    asked = request.GET.get("round")
-    round_ = next((round_ for round_ in all_rounds if str(round_.pk) == asked), None) or (marked[-1:] or all_rounds[:1] or [None])[0]
+    all_rounds, count = list(event.rounds.all()), deciding_rounds(event)
+    asked = next((round_ for round_ in all_rounds if str(round_.pk) == request.GET.get("round")), None)
+    shown = {"event": event, "can": Rights(request.user, event), "rounds": all_rounds, "all_count": len(count) > 1}
+    if asked is None and len(count) > 1:
+        shares = {round_: round(rubric.shares(all_rounds)[round_.pk] * 100) for round_ in all_rounds}
+        rows = [(row, [(round_, row.percents.get(round_.pk)) for round_ in all_rounds]) for row in ranking(event)]
+        return render(request, "judging/marks_together.html", {
+            **shown, "rows": rows, "missing": missing_sheets(all_rounds), "shares": shares if len(set(shares.values())) > 1 else {}})
+    round_ = asked or (count or all_rounds or [None])[0]
     rows = standings(round_) if round_ else []
     return render(request, "judging/marks.html", {
-        "event": event, "can": Rights(request.user, event), "rounds": all_rounds, "round": round_, "rows": rows,
-        "missing": sum(len(row.missing) for row in rows), "decided": bool(round_) and round_.outcomes.exists(),
-        "next_round": rubric.next_round(round_) if round_ and marked and rubric.eliminating(event) else None,
+        **shown, "round": round_, "rows": rows, "missing": sum(len(row.missing) for row in rows),
+        "decided": bool(round_) and round_.outcomes.exists(),
+        "next_round": rubric.next_round(round_) if round_ and count and rubric.eliminating(event) else None,
     })
 
 
